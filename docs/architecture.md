@@ -1,18 +1,35 @@
 # Architecture
 
-Each flow below is the one the code actually runs; the entry point is the HTTP route named in
-the diagram title.
+## What is protocol and what is application
+
+The registry and backend implement the **Reactive Event Protocol**; the demo runs the milestone
+split-payment **application** on top of it.
+
+| Concern | Layer | Where |
+| --- | --- | --- |
+| Escrow, stage state machine (`LOCKED → OPEN → SUBMITTED → SETTLED/REJECTED`) | protocol | `contracts/src/ReactiveEventRegistry.sol` |
+| Attestation envelope: EIP-712 `EventAttestation`, verifier authorization, `eventId` replay guard, `actionSequence`, deadline | protocol | contract `attest()` + `packages/shared/src/eip712.ts` |
+| Policy commitment (`policyHash`, `policyVersion`) carried in the signed payload | protocol | contract `registerAgreement()`, spec §7 |
+| Evidence envelope: commitment on chain, ciphertext on Walrus, Seal identity = agreement commitment, declared expiry ≥ end + 30 days | protocol | contract `submitEvidence()`, `backend/src/evidence/manifest.ts` |
+| Execution receipt + append-only writeback chain keyed on `eventId` | protocol | `backend/src/events/subscriber.ts`, `GET /api/receipts` |
+| Seal access policy (one package, one object per agreement, `seal_approve` asserts `id` and membership) | protocol | `contracts`/Sui `seal_policy` package |
+| Stage count, per-stage amounts, whether approval releases money | **data** | registration `Policy` argument |
+| Two-milestone split payment, "tests passing ≥ 10" rule, deliverables list, demo copy | **application** | `backend/scripts/demo.ts`, `rule` field |
+
+Adding an SLA, an invoice, or a five-stage construction contract is a registration, not a deploy:
+the V0 contract takes the stage count and amounts as data and can record a decision without moving
+money.
 
 ## Evidence write (`POST /api/agreements/:id/milestones/:m/evidence`)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Contractor
+    participant C as Payee
     participant API as Backend API
     participant Seal as Seal key servers
     participant W as Walrus (upload relay)
-    participant Arc as Arc registry
+    participant Arc as ReactiveEventRegistry
 
     C->>API: manifest (deliverables, metrics)
     API->>API: evidenceHash = keccak256(manifest)
@@ -21,12 +38,12 @@ sequenceDiagram
     API->>W: writeBlob(ciphertext, epochs = termEpochs)
     W-->>API: blobId, Blob objectId, endEpoch
     API->>API: evidenceExpiresAt = endEpoch timestamp
-    API->>Arc: submitMilestone(agreementId, m, evidenceHash, evidenceExpiresAt)
-    Arc-->>API: MilestoneSubmitted (actionSequence += 1)
+    API->>Arc: submitEvidence(agreementId, stageId, evidenceHash, evidenceExpiresAt)
+    Arc-->>API: EvidenceSubmitted (actionSequence += 1)
     API-->>C: blobId, commitment, tx
 ```
 
-## Verification (`POST /api/agreements/:id/milestones/:m/verify`)
+## Verification (`POST /api/agreements/:id/milestones/:m/verify`, or `/api/milestones/:id/decision`)
 
 ```mermaid
 sequenceDiagram
@@ -34,7 +51,7 @@ sequenceDiagram
     participant V as Verifier (per-principal SealClient)
     participant W as Walrus aggregator
     participant Seal as Seal key servers
-    participant Arc as Arc registry
+    participant Arc as ReactiveEventRegistry
     participant Sub as Subscriber
 
     V->>W: GET /v1/blobs/{blobId}
@@ -44,10 +61,13 @@ sequenceDiagram
     V->>V: keccak256(manifest) == onchain evidenceHash?
     V->>V: evaluateRule(agreement.rule, manifest)
     V->>Arc: nextSequence(agreementId)
-    V->>Arc: attest(eventId, ..., actionSequence, signature)
+    V->>Arc: attest({eventId, ..., actionSequence, deadline}, signature)
     Arc-->>V: ExecutionReceipt
     Arc-->>Sub: log ExecutionReceipt
 ```
+
+`/decision` takes the same attestation path when the verifier has decided out of band; it reads the
+evidence commitment from the stage instead of re-decrypting.
 
 ## Receipt writeback (`GET /api/receipts`)
 
