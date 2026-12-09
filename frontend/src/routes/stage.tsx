@@ -120,9 +120,16 @@ export default function StageRoute() {
   );
   const pending = usePendingWithdrawals(detail.data?.agreement.contractor.address);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
+  // Events carry the composite `${agreementId}:${index}`; the URL may carry only the index, so compare
+  // against the resolved stage rather than the raw param or the feed is empty on a bare-index link.
   const milestoneEvents = useMemo(
-    () => feed.events.filter((event) => event.milestoneId === stageId || event.type.startsWith("AGREEMENT")),
-    [feed.events, stageId],
+    () =>
+      feed.events.filter(
+        (event) =>
+          event.type.startsWith("AGREEMENT") ||
+          (stage ? event.milestoneId === stage.id || event.milestoneId === `${agreementId}:${stage.index}` : false),
+      ),
+    [feed.events, stage, agreementId],
   );
 
   async function submit() {
