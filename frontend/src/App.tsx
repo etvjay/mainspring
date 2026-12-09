@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
@@ -7,14 +8,23 @@ import { PersonaProvider } from "@/hooks/persona";
 import { TooltipProvider } from "@/components/ui/misc";
 import { AppShell } from "@/components/app-shell";
 import { EventBridge } from "@/components/event-bridge";
-import DashboardRoute from "@/routes/dashboard";
-import AgreementRoute from "@/routes/agreement";
-import MilestoneRoute from "@/routes/milestone";
-import EvidenceUploadRoute from "@/routes/evidence-upload";
-import VerifyRoute from "@/routes/verify";
-import ChainStateRoute from "@/routes/chain-state";
-import NewAgreementRoute from "@/routes/new-agreement";
-import NotFoundRoute from "@/routes/not-found";
+const DashboardRoute = lazy(() => import("@/routes/dashboard"));
+const AgreementRoute = lazy(() => import("@/routes/agreement"));
+const MilestoneRoute = lazy(() => import("@/routes/milestone"));
+const EvidenceUploadRoute = lazy(() => import("@/routes/evidence-upload"));
+const VerifyRoute = lazy(() => import("@/routes/verify"));
+const ChainStateRoute = lazy(() => import("@/routes/chain-state"));
+const NewAgreementRoute = lazy(() => import("@/routes/new-agreement"));
+const NotFoundRoute = lazy(() => import("@/routes/not-found"));
+
+function RouteFallback() {
+  return (
+    <div className="flex items-center gap-2 py-24 text-[12px] text-muted-foreground">
+      <span className="size-1.5 rounded-full bg-[var(--gold)] animate-dot" aria-hidden />
+      Loading the console…
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,8 +40,9 @@ export default function App() {
           <TooltipProvider>
             <BrowserRouter>
               <EventBridge />
-              <Routes>
-                <Route element={<AppShell />}>
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
+                  <Route element={<AppShell />}>
                   <Route index element={<DashboardRoute />} />
                   <Route path="agreements/new" element={<NewAgreementRoute />} />
                   <Route path="agreements/:agreementId" element={<AgreementRoute />} />
@@ -45,9 +56,10 @@ export default function App() {
                     element={<VerifyRoute />}
                   />
                   <Route path="chain" element={<ChainStateRoute />} />
-                  <Route path="*" element={<NotFoundRoute />} />
-                </Route>
-              </Routes>
+                    <Route path="*" element={<NotFoundRoute />} />
+                  </Route>
+                </Routes>
+              </Suspense>
             </BrowserRouter>
             <Toaster
               theme="dark"

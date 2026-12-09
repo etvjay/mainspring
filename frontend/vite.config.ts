@@ -11,5 +11,17 @@ export default defineConfig({
       "@clause/shared": path.resolve(import.meta.dirname, "../packages/shared/src/index.ts"),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "wallet", test: /node_modules\/(wagmi|viem|@wagmi|@tanstack|@noble|ox)\// },
+            { name: "react", test: /node_modules\/(react|react-dom|react-router|scheduler)\// },
+          ],
+        },
+      },
+    },
+  },
   server: { port: 5173, host: true },
 });
