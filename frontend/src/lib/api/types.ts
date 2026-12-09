@@ -4,7 +4,7 @@ import type {
   MilestoneState,
   PartyRole,
   Verdict,
-} from "@reactive/shared";
+} from "@mainspring/shared";
 
 export type Hex = `0x${string}`;
 export type Role = PartyRole;

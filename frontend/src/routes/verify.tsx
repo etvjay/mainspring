@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,12 +21,20 @@ import { hashTypedData, type Hex } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
 import { api } from "@/lib/api";
 import type { Verdict } from "@/lib/api/types";
-import { ARC, EIP712_DOMAIN, explorerTx, walrusBlob } from "@/config";
+import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { buildAttestationTypedData, sendRegistryAction } from "@/lib/chain/registry";
+import { ATTESTATION_TYPEHASH } from "@mainspring/shared";
+import {
+  attestTx,
+  attestationDeadline,
+  buildAttestationTypedData,
+  idBytes,
+  readNextSequence,
+} from "@/lib/chain/registry";
+import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
 import { epochExpiry, formatBytes, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { StageStateBadge } from "@/components/state-badge";
@@ -40,7 +48,12 @@ import { Separator } from "@/components/ui/misc";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
 
-type Signed = { signature: Hex; digest: Hex; demo: boolean };
+type Signed = {
+  signature: Hex;
+  digest: Hex;
+  demo: boolean;
+  attestation: ReturnType<typeof buildAttestationTypedData>["message"];
+};
 
 export default function VerifyRoute() {
   const { agreementId = "", stageId = "" } = useParams();
@@ -59,40 +72,62 @@ export default function VerifyRoute() {
   const [decrypted, setDecrypted] = useState(false);
   const [decrypting, setDecrypting] = useState(false);
 
+  const apiMilestones = detail.data?.milestones ?? [];
+  const chain = useOnChainAgreement(agreementId, apiMilestones.length);
+  const milestones = withChainState(apiMilestones, chain.data?.stages);
   const agreement = detail.data?.agreement;
-  const stage = detail.data?.milestones.find((item) => item.id === stageId);
+  const stage = milestones.find((item) => item.id === stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
+  const meta = useRegistryMeta();
+  const typehashMismatch = Boolean(
+    meta.data && meta.data.attestationTypehash.toLowerCase() !== ATTESTATION_TYPEHASH.toLowerCase(),
+  );
 
-  const typedData = useMemo(() => {
-    if (!agreement || !stage) return null;
-    return buildAttestationTypedData({ agreement, milestone: stage, verdict, reason });
-  }, [agreement, stage, verdict, reason]);
-
-  const digest = useMemo(() => (typedData ? hashTypedData(typedData) : null), [typedData]);
   const latest = stage?.evidence[stage.evidence.length - 1];
 
   async function signAttestation() {
-    if (!agreement || !stage || !typedData) return;
+    if (!agreement || !stage) return;
+    if (typehashMismatch) {
+      toast.error("Signing disabled: attestation typehash mismatch", {
+        description: "The deployed contract hashes a different Attestation struct than this build.",
+      });
+      return;
+    }
     if (verdict === "REJECT" && reason.trim().length < 8) {
       toast.error("A rejection needs a reason the contractor can act on");
       return;
     }
+    const latest = stage.evidence[stage.evidence.length - 1];
+    if (!latest) {
+      toast.error("No evidence commitment to attest");
+      return;
+    }
     try {
+      const sequence = await readNextSequence(idBytes(agreement.id));
+      const typed = buildAttestationTypedData({
+        agreementId: idBytes(agreement.id),
+        stageId: stage.index,
+        action: verdict === "APPROVE" ? 1 : 2,
+        evidenceHash: latest.evidenceCommitment,
+        actionSequence: sequence,
+        deadline: attestationDeadline(),
+      });
+      const digest = hashTypedData(typed);
       if (status === "connected" && address) {
         const signature = await signer.mutateAsync({
-          domain: typedData.domain,
-          types: typedData.types,
-          primaryType: typedData.primaryType,
-          message: typedData.message,
+          domain: typed.domain,
+          types: typed.types,
+          primaryType: typed.primaryType,
+          message: typed.message,
         });
-        setSigned({ signature: signature as Hex, digest: hashTypedData(typedData), demo: false });
+        setSigned({ signature: signature as Hex, digest, demo: false, attestation: typed.message });
         toast.success("Attestation signed with your wallet");
       } else {
         const bytes = crypto.getRandomValues(new Uint8Array(65));
         const signature = `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
-        setSigned({ signature, digest: hashTypedData(typedData), demo: true });
+        setSigned({ signature, digest, demo: true, attestation: typed.message });
         toast.info("Simulated signature", {
-          description: "No wallet is connected. Connect one to sign the attestation with your key.",
+          description: "No wallet is connected. Connect the verifier wallet to sign with your key.",
         });
       }
     } catch (error) {
@@ -102,28 +137,18 @@ export default function VerifyRoute() {
 
   async function settle() {
     if (!agreement || !stage || !signed) return;
+    const account = (status === "connected" && address) || agreement.verifier.address;
+    if (registryConfigured && status !== "connected") {
+      toast.error("Connect the verifier wallet", {
+        description: "The attestation transaction must be sent by the verifier.",
+      });
+      return;
+    }
     const result = await tx.run({
-      title: verdict === "APPROVE" ? "Release stage payment" : "Reject the submission",
+      title: verdict === "APPROVE" ? "Attest approval on Arc" : "Attest rejection on Arc",
       description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
       execute: async () => {
-        const sent = await sendRegistryAction(
-          verdict === "APPROVE"
-            ? {
-                action: "verify",
-                agreement,
-                milestone: stage,
-                signature: signed.signature,
-                account: (status === "connected" && address) || agreement.verifier.address,
-              }
-            : {
-                action: "reject",
-                agreement,
-                milestone: stage,
-                reason,
-                signature: signed.signature,
-                account: (status === "connected" && address) || agreement.verifier.address,
-              },
-        );
+        const sent = await attestTx({ attestation: signed.attestation, signature: signed.signature, account });
         await api.decideMilestone(stage.id, {
           verdict,
           reason: reason || undefined,
@@ -135,12 +160,14 @@ export default function VerifyRoute() {
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
           queryClient.invalidateQueries({ queryKey: ["agreements"] }),
           queryClient.invalidateQueries({ queryKey: ["events"] }),
+          queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] }),
+          queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] }),
         ]);
         return sent;
       },
     });
     if (result) {
-      toast.success(verdict === "APPROVE" ? "Payment released on Arc" : "Rejection recorded");
+      toast.success(verdict === "APPROVE" ? "Attestation recorded on Arc" : "Rejection recorded");
     }
   }
 
@@ -199,6 +226,20 @@ export default function VerifyRoute() {
               ? `This stage has already been decided (${stage.attestation?.verdict === "APPROVE" ? "approved" : "rejected"}). Evidence stays readable, but the attestation is final.`
               : `This stage is ${stage.state.toLowerCase()}, not awaiting review. You can inspect the evidence, but there is nothing to sign.`}
           </p>
+        </div>
+      ) : null}
+
+      {typehashMismatch ? (
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.06)] p-3.5">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
+          <div>
+            <p className="text-[12px] font-medium text-foreground">Attestation signing is disabled</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+              The deployed registry's ATTESTATION_TYPEHASH ({meta.data?.attestationTypehash.slice(0, 18)}…) does not match
+              this build's Attestation struct ({ATTESTATION_TYPEHASH.slice(0, 18)}…). Signing would be accepted locally and
+              rejected on chain.
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -384,7 +425,7 @@ export default function VerifyRoute() {
                 </span>
                 <ChevronDown className={cn("size-3 transition-transform", showDomain && "rotate-180")} aria-hidden />
               </button>
-              {showDomain && typedData ? (
+              {showDomain ? (
                 <div className="space-y-2 rounded-md border border-[var(--line)] bg-[#08090c] p-2.5">
                   <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Domain</div>
                   <pre className="overflow-x-auto font-mono text-[10px] leading-relaxed text-muted-foreground">
@@ -393,19 +434,25 @@ version: ${EIP712_DOMAIN.version}
 chainId: ${EIP712_DOMAIN.chainId}
 verifying: ${EIP712_DOMAIN.verifyingContract.slice(0, 12)}…`}
                   </pre>
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Message</div>
+                  <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Attestation</div>
                   <pre className="overflow-x-auto font-mono text-[10px] leading-relaxed text-muted-foreground">
-{`agreement: ${typedData.message.agreementId.slice(0, 14)}…
-stage: ${typedData.message.milestoneId.slice(0, 14)}…
-verdict: ${typedData.message.verdict} (${verdict})
-expiryEpoch: ${typedData.message.evidenceExpiryEpoch}
-nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
+{`agreementId: ${idBytes(agreement.id).slice(0, 14)}…
+milestoneId: ${stage.index} (uint32)
+action: ${verdict === "APPROVE" ? 1 : 2} (${verdict})
+evidenceHash: ${(latest?.evidenceCommitment ?? "0x").slice(0, 14)}…
+sequence: read from nextSequence()
+deadline: +1 hour`}
                   </pre>
-                  {digest ? (
+                  <div className="flex items-center gap-1 border-t border-[var(--line)] pt-2">
+                    <span className="text-[10px] text-[var(--muted-2)]">typehash</span>
+                    <span className="truncate font-mono text-[10px] text-foreground">{ATTESTATION_TYPEHASH}</span>
+                    <CopyButton value={ATTESTATION_TYPEHASH} label="Copy typehash" />
+                  </div>
+                  {signed ? (
                     <div className="flex items-center gap-1 border-t border-[var(--line)] pt-2">
                       <span className="text-[10px] text-[var(--muted-2)]">digest</span>
-                      <span className="truncate font-mono text-[10px] text-foreground">{digest}</span>
-                      <CopyButton value={digest} label="Copy digest" />
+                      <span className="truncate font-mono text-[10px] text-foreground">{signed.digest}</span>
+                      <CopyButton value={signed.digest} label="Copy digest" />
                     </div>
                   ) : null}
                 </div>
@@ -431,7 +478,7 @@ nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
                     <Badge variant={signed.demo ? "gold" : "teal"}>{signed.demo ? "demo key" : "wallet"}</Badge>
                   </div>
                   <p className="break-all font-mono text-[10px] text-muted-foreground">{signed.signature.slice(0, 42)}…</p>
-                  <p className="text-[10px] text-[var(--muted-2)]">Digest {signed.digest.slice(0, 18)}…</p>
+                  <p className="text-[10px] text-[var(--muted-2)]">Digest {signed.digest.slice(0, 18)}… · event {signed.attestation.eventId.slice(0, 10)}…</p>
                 </div>
               ) : null}
 
@@ -448,7 +495,7 @@ nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
                   {verdict === "APPROVE" ? `Submit approval · ${usdc(stage.amountUsdc, { symbol: false })}` : "Submit rejection"}
                 </Button>
               ) : (
-                <Button className="w-full" onClick={() => void signAttestation()} disabled={signer.isPending || !awaiting}>
+                <Button className="w-full" onClick={() => void signAttestation()} disabled={signer.isPending || !awaiting || typehashMismatch}>
                   {signer.isPending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <PenLine className="size-3.5" aria-hidden />}
                   {signer.isPending ? "Awaiting signature…" : "Sign attestation"}
                 </Button>

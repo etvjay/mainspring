@@ -16,6 +16,8 @@ import { ARC, EIP712_DOMAIN, REGISTRY_ADDRESS, explorerAddress, registryConfigur
 import { arcPublicClient } from "@/lib/chain/arc";
 import { switchToArc } from "@/lib/chain/wallet";
 import { REGISTRY_ABI } from "@/lib/chain/registry";
+import { useRegistryMeta } from "@/hooks/use-onchain";
+import { ATTESTATION_TYPEHASH } from "@mainspring/shared";
 import { useEventFeed } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { shortAddress, usdc } from "@/lib/format";
@@ -30,8 +32,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/misc";
 import { ErrorState } from "@/components/states";
 
-const WRITE_FUNCTIONS = ["signAgreement", "fundAgreement", "submitMilestone", "verifyMilestone", "rejectMilestone"];
-const VIEW_FUNCTIONS = ["agreementState", "milestoneState"];
+const WRITE_FUNCTIONS = ["registerAgreement", "openStage", "submitEvidence", "attest", "withdraw"];
+const VIEW_FUNCTIONS = ["agreements", "stages", "pendingWithdrawals", "nextSequence"];
 
 export default function ChainStateRoute() {
   const now = useNow(5000);
@@ -40,6 +42,10 @@ export default function ChainStateRoute() {
   const gas = useGasPrice();
   const balance = useBalance({ address, query: { enabled: Boolean(address) } });
   const feed = useEventFeed();
+  const meta = useRegistryMeta();
+  const typehashOk = meta.data
+    ? meta.data.attestationTypehash.toLowerCase() === ATTESTATION_TYPEHASH.toLowerCase()
+    : undefined;
 
   const health = useQuery({
     queryKey: ["rpc-health"],
@@ -228,7 +234,7 @@ export default function ChainStateRoute() {
               <p className="mt-0.5 text-[11px] text-muted-foreground">ReactiveEventRegistry · one address per deployment.</p>
             </div>
             <Badge variant={registryConfigured ? "teal" : "gold"}>
-              {registryConfigured ? "configured" : "not configured"}
+              {registryConfigured ? "live testnet" : "not configured"}
             </Badge>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -247,6 +253,23 @@ export default function ChainStateRoute() {
                     registry. Until then writes are simulated and labelled as such.
                   </p>
                 </div>
+              )}
+              {meta.data ? (
+                <div className="mt-2 space-y-1 border-t border-[var(--line)] pt-2 font-mono text-[10px] text-[var(--muted-2)]">
+                  <p className="truncate">domainSeparator {meta.data.domainSeparator}</p>
+                  <p className="truncate">usdc {meta.data.usdc}</p>
+                  <p>
+                    max {meta.data.maxStages} stages · {meta.data.maxTermEpochs} epochs · dispute tail {meta.data.disputeTail}s
+                  </p>
+                </div>
+              ) : null}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Attestation typehash</span>
+              {typehashOk === undefined ? (
+                <span className="text-[10px] text-[var(--muted-2)]">reading…</span>
+              ) : (
+                <Badge variant={typehashOk ? "teal" : "danger"}>{typehashOk ? "matches build" : "mismatch"}</Badge>
               )}
             </div>
             <div>
@@ -349,8 +372,8 @@ export default function ChainStateRoute() {
             {[
               ["Live", "chain id, block height, gas price, balances"],
               ["Live", "EIP-712 digest and wallet signature"],
-              ["Stubbed", "registry writes (no address in this build)"],
-              ["Stubbed", "agreement index + evidence store"],
+              ["Live", "registry writes, attestations, withdrawals"],
+              ["Stubbed", "agreement index + evidence manifests (mock API)"],
             ].map(([kind, what]) => (
               <div key={what} className="flex items-start gap-2">
                 <Badge variant={kind === "Live" ? "teal" : "gold"} className="mt-0.5 shrink-0">{kind}</Badge>

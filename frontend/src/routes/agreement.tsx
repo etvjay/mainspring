@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   CircleDollarSign,
   ExternalLink,
-  FileSignature,
   Fingerprint,
   ShieldCheck,
   Wallet,
@@ -12,12 +11,13 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import type { Milestone, Role } from "@/lib/api/types";
-import { ARC, EIP712_DOMAIN, REGISTRY_ADDRESS, explorerAddress, explorerTx, registryConfigured } from "@/config";
+import { ARC, EIP712_DOMAIN, REGISTRY_ADDRESS, explorerAddress, explorerTx, registryConfigured, WALRUS } from "@/config";
 import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { sendRegistryAction } from "@/lib/chain/registry";
+import { approveUsdc, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
+import { useOnChainAgreement, withChainAgreement, withChainState } from "@/hooks/use-onchain";
 import { useConnection } from "wagmi";
 import { nextAction, progressOf } from "@/lib/domain";
 import { formatDate, relativeTime, shortAddress, usdc } from "@/lib/format";
@@ -83,16 +83,18 @@ export default function AgreementRoute() {
   const feed = useEventFeed(agreementId);
   const tx = useTxFlow();
   const [fundOpen, setFundOpen] = useState(false);
-  const [signOpen, setSignOpen] = useState(false);
 
-  const agreement = detail.data?.agreement;
+  const apiAgreement = detail.data?.agreement;
   const milestones = detail.data?.milestones ?? EMPTY_MILESTONES;
+  const chain = useOnChainAgreement(agreementId, milestones.length);
+  const agreement = withChainAgreement(apiAgreement, chain.data?.agreement, withChainState(milestones, chain.data?.stages));
+  const effectiveMilestones = withChainState(milestones, chain.data?.stages);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
 
-  const evidence = useMemo(() => milestones.flatMap((milestone) => milestone.evidence.map((item) => ({ milestone, item }))), [milestones]);
-  const progress = progressOf(milestones);
+  const evidence = useMemo(() => effectiveMilestones.flatMap((milestone) => milestone.evidence.map((item) => ({ milestone, item }))), [effectiveMilestones]);
+  const progress = progressOf(effectiveMilestones);
   const remaining = agreement ? Number(agreement.fundedUsdc) - Number(agreement.paidUsdc) : 0;
-  const action = agreement ? nextAction(agreement, milestones) : null;
+  const action = agreement ? nextAction(agreement, effectiveMilestones) : null;
 
   async function refresh() {
     await Promise.all([
@@ -102,49 +104,48 @@ export default function AgreementRoute() {
     ]);
   }
 
-  function accountFor(roleToUse: Role) {
-    if (!agreement) return undefined;
-    if (walletAddress) return walletAddress;
-    return { CLIENT: agreement.client, CONTRACTOR: agreement.contractor, VERIFIER: agreement.verifier }[roleToUse].address;
-  }
-
-  async function sign() {
-    if (!agreement) return;
-    const result = await tx.run({
-      title: "Counter-sign agreement",
-      description: `${agreement.code} · ${agreement.title}`,
-      execute: async () => {
-        const sent = await sendRegistryAction({
-          action: "sign",
-          agreement,
-          account: accountFor(role) ?? agreement.contractor.address,
-        });
-        await api.signAgreement(agreement.id, sent.simulated ? undefined : sent.hash);
-        await refresh();
-        return sent;
-      },
-    });
-    if (result) toast.success("Agreement counter-signed");
-  }
-
   async function fund() {
     if (!agreement) return;
+    if (registryConfigured && !walletAddress) {
+      toast.error("Connect a wallet on Arc Testnet", {
+        description: "Registration moves USDC into the registry and must be signed by the client.",
+      });
+      return;
+    }
+    const account = (walletAddress ?? agreement.client.address) as `0x${string}`;
+    const total = usdc6(agreement.totalUsdc);
     const result = await tx.run({
-      title: "Fund escrow",
+      title: "Register and fund escrow",
       description: `${usdc(agreement.totalUsdc)} into ${agreement.code}`,
       execute: async () => {
-        const sent = await sendRegistryAction({
-          action: "fund",
-          agreement,
-          amountUsdc: agreement.totalUsdc,
-          account: accountFor("CLIENT") ?? agreement.client.address,
+        if (registryConfigured && !simulateTransactions) {
+          const allowance = await readAllowance(account);
+          if (allowance < total) await approveUsdc(total, account);
+        }
+        const policyHash = (agreement.policy.registryObjectId.length === 66
+          ? agreement.policy.registryObjectId
+          : idBytes(agreement.policy.registryObjectId)) as `0x${string}`;
+        const sent = await registerAgreement({
+          agreementId: idBytes(agreement.id),
+          payee: agreement.contractor.address,
+          verifier: agreement.verifier.address,
+          policyHash,
+          policyVersion: Number(agreement.policy.version.replace(/\D/g, "")) || 1,
+          termEpochs: WALRUS.maxEpochs,
+          agreementEnd: Math.floor(Date.now() / 1000) + WALRUS.maxEpochs * WALRUS.epochSeconds,
+          amounts: effectiveMilestones.map((stage) => usdc6(stage.amountUsdc)),
+          releaseOnApproval: true,
+          account,
         });
         await api.fundAgreement(agreement.id, { txHash: sent.simulated ? undefined : sent.hash });
         await refresh();
         return sent;
       },
     });
-    if (result) setFundOpen(false);
+    if (result) {
+      setFundOpen(false);
+      toast.success(result.simulated ? "Escrow registered (simulated)" : "Escrow registered on Arc");
+    }
   }
 
   if (detail.isLoading) {
@@ -170,9 +171,7 @@ export default function AgreementRoute() {
   }
 
   const canFund = role === "CLIENT" && agreement.state !== "COMPLETED" && Number(agreement.fundedUsdc) === 0;
-  const canSign =
-    role === "CONTRACTOR" && agreement.state === "DRAFT" && !agreement.contractor.signedAt;
-  const unsignedClient = agreement.state === "DRAFT" && !agreement.client.signedAt;
+  const onChain = Boolean(chain.data?.agreement);
 
   return (
     <>
@@ -182,17 +181,17 @@ export default function AgreementRoute() {
         description={agreement.description}
         actions={
           <>
-            {canSign ? (
-              <Button size="sm" onClick={() => setSignOpen(true)}>
-                <FileSignature className="size-3.5" aria-hidden />
-                Sign agreement
-              </Button>
-            ) : null}
             {canFund ? (
               <Button size="sm" onClick={() => setFundOpen(true)}>
                 <Wallet className="size-3.5" aria-hidden />
-                Fund escrow
+                Register &amp; fund
               </Button>
+            ) : null}
+            {onChain ? (
+              <Badge variant="teal" className="h-8 px-2.5">
+                <ShieldCheck className="size-3" aria-hidden />
+                live on registry
+              </Badge>
             ) : null}
             {action?.milestoneId ? (
               <Button size="sm" variant="secondary" asChild>
@@ -245,10 +244,11 @@ export default function AgreementRoute() {
         </div>
       </div>
 
-      {unsignedClient || (agreement.state === "DRAFT" && !agreement.contractor.signedAt) ? (
+      {agreement.state === "DRAFT" ? (
         <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-[rgba(240,180,76,0.22)] bg-[rgba(240,180,76,0.06)] px-4 py-2.5 text-[11.5px] text-muted-foreground">
           <Dot tone="gold" />
-          Draft is missing a counter-signature. Escrow cannot be funded until both parties sign.
+          Offchain draft. The registry entry and the USDC escrow are created in one registration transaction — there is no
+          on-chain signature step.
         </div>
       ) : null}
 
@@ -260,10 +260,10 @@ export default function AgreementRoute() {
                 <CardTitle>Stages</CardTitle>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">One release per verified stage, in the order the agreement defines.</p>
               </div>
-              <span className="font-mono text-[10px] text-[var(--muted-2)]">{milestones.length} total</span>
+              <span className="font-mono text-[10px] text-[var(--muted-2)]">{effectiveMilestones.length} total</span>
             </CardHeader>
             <CardContent>
-              {milestones.length ? (
+              {effectiveMilestones.length ? (
                 <StageTimeline agreement={agreement} stages={milestones} role={role} />
               ) : (
                 <EmptyState title="No stages" description="This agreement has no stages yet." />
@@ -394,47 +394,24 @@ export default function AgreementRoute() {
       <Dialog open={fundOpen} onOpenChange={setFundOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Fund escrow</DialogTitle>
+            <DialogTitle>Register and fund escrow</DialogTitle>
             <DialogDescription>
-              Move {usdc(agreement.totalUsdc)} into the registry. USDC is the native gas token on Arc, so the same
-              balance pays the fee.
+              Approve {usdc(agreement.totalUsdc)} of USDC, then register the agreement. Registration is what creates the
+              stages on Arc; the escrow is held by the registry and released per attestation.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
             <div className="flex justify-between"><span className="text-muted-foreground">Agreement</span><span className="font-mono text-foreground">{agreement.code}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Amount</span><span className="num text-foreground">{usdc(agreement.totalUsdc)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Network</span><span className="text-foreground">{ARC.name} · {ARC.id}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Signer</span><span className="font-mono text-foreground">{shortAddress(accountFor("CLIENT") ?? "", 4)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Signer</span><span className="font-mono text-foreground">{shortAddress(walletAddress ?? agreement.client.address, 4)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Stages</span><span className="text-foreground">{effectiveMilestones.length}</span></div>
           </div>
           <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setFundOpen(false)}>Cancel</Button>
             <Button size="sm" onClick={() => void fund()}>
               <Wallet className="size-3.5" aria-hidden />
-              Fund {usdc(agreement.totalUsdc, { symbol: false })}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={signOpen} onOpenChange={setSignOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Counter-sign agreement</DialogTitle>
-            <DialogDescription>
-              Your signature binds {agreement.contractor.name} to the stages, amounts and verifier in {agreement.code}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
-            <div className="flex justify-between"><span className="text-muted-foreground">Client</span><span className="text-foreground">{agreement.client.name}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Contractor</span><span className="text-foreground">{agreement.contractor.name}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Verifier</span><span className="text-foreground">{agreement.verifier.name}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(agreement.totalUsdc)}</span></div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={() => setSignOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void sign()}>
-              <FileSignature className="size-3.5" aria-hidden />
-              Sign with wallet
+              Register {usdc(agreement.totalUsdc, { symbol: false })}
             </Button>
           </DialogFooter>
         </DialogContent>

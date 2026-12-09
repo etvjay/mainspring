@@ -13,17 +13,25 @@ import {
   Lock,
   ShieldCheck,
   Upload,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useConnection } from "wagmi";
 import { api } from "@/lib/api";
 import type { Milestone, MilestoneState } from "@/lib/api/types";
-import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured } from "@/config";
+import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured, WALRUS } from "@/config";
 import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { sendRegistryAction } from "@/lib/chain/registry";
+import {
+  evidenceExpiryFromEpoch,
+  idBytes,
+  openStage,
+  submitEvidenceTx,
+  withdrawTx,
+} from "@/lib/chain/registry";
+import { useOnChainAgreement, usePendingWithdrawals, withChainAgreement, withChainState } from "@/hooks/use-onchain";
 import { formatDate, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { StageStateBadge, Dot } from "@/components/state-badge";
@@ -101,10 +109,16 @@ export default function StageRoute() {
   const tx = useTxFlow();
   const [confirm, setConfirm] = useState(false);
 
-  const agreement = detail.data?.agreement;
+  const apiMilestones = detail.data?.milestones ?? [];
+  const chain = useOnChainAgreement(agreementId, apiMilestones.length);
+  const milestones = withChainState(apiMilestones, chain.data?.stages);
+  const agreement = withChainAgreement(detail.data?.agreement, chain.data?.agreement, milestones);
   const stage: Milestone | undefined = useMemo(
-    () => detail.data?.milestones.find((item) => item.id === stageId),
-    [detail.data, stageId],
+    () => milestones.find((item) => item.id === stageId),
+    [milestones, stageId],
+  );
+  const pending = usePendingWithdrawals(
+    (status === "connected" && address) || detail.data?.agreement.contractor.address,
   );
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const milestoneEvents = useMemo(
@@ -115,23 +129,32 @@ export default function StageRoute() {
   async function submit() {
     if (!agreement || !stage) return;
     const latest = stage.evidence[stage.evidence.length - 1];
+    const account = (status === "connected" && address) || agreement.contractor.address;
+    if (registryConfigured && status !== "connected") {
+      toast.error("Connect the contractor wallet", {
+        description: "The evidence commitment is written by the payee on Arc.",
+      });
+      return;
+    }
+    const remainingEpochs = Math.max(1, latest.expiryEpoch - currentEpoch);
+    const evidenceExpiresAt = evidenceExpiryFromEpoch(remainingEpochs, WALRUS.epochSeconds);
     const result = await tx.run({
       title: "Submit stage for review",
       description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
       execute: async () => {
-        const sent = await sendRegistryAction({
-          action: "submit",
-          agreement,
-          milestone: stage,
-          evidenceCommitment: latest.evidenceCommitment,
-          expiryEpoch: latest.expiryEpoch,
-          account: (status === "connected" && address) || agreement.contractor.address,
+        const sent = await submitEvidenceTx({
+          agreementId: idBytes(agreement.id),
+          stageId: stage.index,
+          evidenceHash: latest.evidenceCommitment,
+          evidenceExpiresAt,
+          account,
         });
         await api.submitMilestone(stage.id, { txHash: sent.simulated ? undefined : sent.hash });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
           queryClient.invalidateQueries({ queryKey: ["agreements"] }),
           queryClient.invalidateQueries({ queryKey: ["events"] }),
+          queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] }),
         ]);
         return sent;
       },
@@ -140,6 +163,36 @@ export default function StageRoute() {
       setConfirm(false);
       toast.success("Submitted for verifier review");
     }
+  }
+
+  async function open() {
+    if (!agreement || !stage) return;
+    const account = (status === "connected" && address) || agreement.client.address;
+    const result = await tx.run({
+      title: "Open stage",
+      description: `${stage.title} becomes available to the contractor`,
+      execute: async () => {
+        const sent = await openStage({ agreementId: idBytes(agreement.id), stageId: stage.index, account });
+        await queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] });
+        return sent;
+      },
+    });
+    if (result) toast.success("Stage opened on Arc");
+  }
+
+  async function withdraw() {
+    if (!agreement) return;
+    const account = (status === "connected" && address) || agreement.contractor.address;
+    const result = await tx.run({
+      title: "Withdraw released funds",
+      description: `${agreement.contractor.name} claims the released USDC`,
+      execute: async () => {
+        const sent = await withdrawTx(account);
+        await queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] });
+        return sent;
+      },
+    });
+    if (result) toast.success("Withdrawal sent");
   }
 
   if (detail.isLoading) {
@@ -204,6 +257,17 @@ export default function StageRoute() {
                   <ShieldCheck className="size-3.5" aria-hidden />
                   Review evidence
                 </Link>
+              </Button>
+            ) : null}
+            {role === "CLIENT" && stage.state === "LOCKED" && stage.index > 0 ? (
+              <Button size="sm" variant="secondary" onClick={() => void open()}>
+                Open stage
+              </Button>
+            ) : null}
+            {role === "CONTRACTOR" && pending.data && pending.data > 0n ? (
+              <Button size="sm" variant="secondary" onClick={() => void withdraw()}>
+                <Wallet className="size-3.5" aria-hidden />
+                Withdraw {usdc(Number(pending.data) / 1e6)}
               </Button>
             ) : null}
           </>

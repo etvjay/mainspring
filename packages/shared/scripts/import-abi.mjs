@@ -14,13 +14,13 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REQUIRED = [
-  "signAgreement",
-  "fundAgreement",
-  "submitMilestone",
-  "verifyMilestone",
-  "rejectMilestone",
-  "agreementState",
-  "milestoneState",
+  "registerAgreement",
+  "openStage",
+  "submitEvidence",
+  "attest",
+  "withdraw",
+  "agreements",
+  "stages",
 ];
 
 const source =

@@ -29,21 +29,22 @@ describe("Arc chain config", () => {
     );
   });
 
-  it("types an attestation with the verdict code", () => {
+  it("types an attestation with the contract's struct", () => {
     const typed = attestationTypedData(
       {
-        agreementId: `0x${"1".repeat(64)}`,
-        milestoneId: `0x${"2".repeat(64)}`,
-        evidenceCommitment: `0x${"3".repeat(64)}`,
-        evidenceExpiryEpoch: 150n,
-        verdict: 1,
-        reason: "",
-        nonce: 1n,
+        eventId: `0x${"1".repeat(64)}`,
+        agreementId: `0x${"2".repeat(64)}`,
+        milestoneId: 0,
+        action: 1,
+        evidenceHash: `0x${"3".repeat(64)}`,
+        actionSequence: 4n,
+        deadline: 1_800_000_000n,
       },
       "0x0000000000000000000000000000000000000001",
     );
     expect(typed.primaryType).toBe("Attestation");
     expect(typed.types.Attestation).toHaveLength(7);
-    expect(typed.message.verdict).toBe(1);
+    expect(typed.message.action).toBe(1);
+    expect(typed.message.milestoneId).toBe(0);
   });
 });
