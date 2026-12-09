@@ -76,7 +76,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-medium transition-colors",
                 isActive
                   ? "bg-white/[0.06] text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]"
-                  : "text-muted-foreground hover:bg-white/[0.03] hover:text-foreground",
+                  : "text-muted-foreground hover:bg-[rgba(8,18,14,0.04)] hover:text-foreground",
               )
             }
           >

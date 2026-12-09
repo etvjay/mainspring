@@ -22,10 +22,10 @@ export function EvidenceRow({
   const { expiresAt, remainingEpochs } = epochExpiry(evidence.expiryEpoch, currentEpoch);
   const status: Evidence["status"] = remainingEpochs <= 0 ? "EXPIRED" : remainingEpochs <= 7 ? "EXPIRING" : "AVAILABLE";
   return (
-    <div className={cn("rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3.5", className)}>
+    <div className={cn("rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3.5", className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--line)] bg-white/[0.03]">
+          <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--line)] bg-[rgba(8,18,14,0.04)]">
             <FileText className="size-3.5 text-muted-foreground" aria-hidden />
           </div>
           <div className="min-w-0">

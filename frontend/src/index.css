@@ -5,25 +5,28 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --bg: #06070a;
-  --bg-elevated: #0d1016;
-  --panel: #10131a;
-  --panel-2: #151922;
-  --line: rgba(255, 255, 255, 0.075);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --fg: #eef1f7;
-  --muted: #8b94a7;
-  --muted-2: #7a8397;
-  --gold: #f0b44c;
-  --gold-dim: #3a2c14;
-  --teal: #45d6a0;
-  --teal-dim: #103027;
-  --danger: #ff7070;
-  --danger-dim: #341618;
-  --info: #7ca6ff;
-  --info-dim: #16203a;
-  --violet: #b79cff;
-  --violet-dim: #241c3d;
+  /* The console shares the landing page's paper-and-ink surface: one product,
+     one palette. Dark is reserved for code and hash panels. */
+  --bg: #f4f6f3;
+  --bg-elevated: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #ffffff;
+  --panel-inset: #f2f5f1;
+  --line: rgba(8, 18, 14, 0.1);
+  --line-strong: rgba(8, 18, 14, 0.18);
+  --fg: #08120e;
+  --muted: #56645c;
+  --muted-2: #6b776f;
+  --gold: #b87a12;
+  --gold-dim: #f6ecd8;
+  --teal: #1b9e5f;
+  --teal-dim: #e2f4ea;
+  --danger: #c0392f;
+  --danger-dim: #fbe9e7;
+  --info: #2f5bb7;
+  --info-dim: #e8eefb;
+  --violet: #6b4ec2;
+  --violet-dim: #ece7fa;
 
   --background: var(--bg);
   --foreground: var(--fg);
@@ -31,8 +34,8 @@
   --card-foreground: var(--fg);
   --popover: var(--panel-2);
   --popover-foreground: var(--fg);
-  --primary: var(--gold);
-  --primary-foreground: #171204;
+  --primary: var(--fg);
+  --primary-foreground: var(--paper);
   --secondary: var(--panel-2);
   --secondary-foreground: var(--fg);
   --muted-bg: #12151c;
@@ -287,6 +290,8 @@
   min-height: 100vh;
 }
 .landing a { color: inherit; text-decoration: none; }
+.landing a.landing-cta,
+.landing a.landing-cta:visited { color: var(--paper); }
 .landing a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .landing-nav {

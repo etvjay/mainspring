@@ -64,7 +64,7 @@ export function WalletButton() {
             <DialogDescription>Transactions are signed with your own key and sent straight to the registry.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Address</span>
                 <CopyButton value={address ?? ""} label="Copy address" />

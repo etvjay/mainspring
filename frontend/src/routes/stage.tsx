@@ -71,7 +71,7 @@ function Stepper({ state }: { state: MilestoneState }) {
             key={step.state}
             className={cn(
               "relative rounded-lg border p-3",
-              active ? "border-[rgba(240,180,76,0.35)] bg-[rgba(240,180,76,0.06)]" : "border-[var(--line)] bg-[#0a0c10]",
+              active ? "border-[rgba(240,180,76,0.35)] bg-[rgba(240,180,76,0.06)]" : "border-[var(--line)] bg-[var(--panel-inset)]",
             )}
           >
             <div className="flex items-center gap-1.5">
@@ -453,14 +453,14 @@ export default function StageRoute() {
               </div>
               <div>
                 <span className="text-muted-foreground">Policy object</span>
-                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[#0a0c10] px-2 py-1.5">
+                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--panel-inset)] px-2 py-1.5">
                   <span className="truncate font-mono text-[10px] text-foreground">{agreement.policy.registryObjectId}</span>
                   <CopyButton value={agreement.policy.registryObjectId} label="Copy policy id" />
                 </div>
               </div>
               <div>
                 <span className="text-muted-foreground">Evidence commitment</span>
-                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[#0a0c10] px-2 py-1.5">
+                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[var(--panel-inset)] px-2 py-1.5">
                   <span className="truncate font-mono text-[10px] text-foreground">{latestCommitment ?? "none yet"}</span>
                   {latestCommitment ? <CopyButton value={latestCommitment} label="Copy commitment" /> : null}
                 </div>
@@ -508,7 +508,7 @@ export default function StageRoute() {
               {agreement.verifier.name}.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
+          <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3 text-[11px]">
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Stage</span><span className="text-foreground">{stage.title}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(stage.amountUsdc)}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Sealed files</span><span className="text-foreground">{stage.evidence.length}</span></div>

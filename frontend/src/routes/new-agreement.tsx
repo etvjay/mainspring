@@ -196,7 +196,7 @@ export default function NewAgreementRoute() {
               </p>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-3 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+              <div className="space-y-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                 <div className="flex items-center justify-between">
                   <RoleChip role="CONTRACTOR" />
                   <Avatar name={contractorName || "Contractor"} role="CONTRACTOR" />
@@ -212,7 +212,7 @@ export default function NewAgreementRoute() {
                   {fieldError("contractorAddress") ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("contractorAddress")}</p> : null}
                 </div>
               </div>
-              <div className="space-y-3 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+              <div className="space-y-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                 <div className="flex items-center justify-between">
                   <RoleChip role="VERIFIER" />
                   <Avatar name={verifierName || "Verifier"} role="VERIFIER" />
@@ -241,7 +241,7 @@ export default function NewAgreementRoute() {
             </CardHeader>
             <CardContent className="space-y-3">
               {stages.map((stage, index) => (
-                <div key={stage.key} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+                <div key={stage.key} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[10px] text-[var(--muted-2)]">Stage {String(index + 1).padStart(2, "0")}</span>
                     <Button

@@ -7,7 +7,7 @@ const Tabs = TabsPrimitive.Root;
 function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
-      className={cn("inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-1", className)}
+      className={cn("inline-flex h-9 items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-1", className)}
       {...props}
     />
   );

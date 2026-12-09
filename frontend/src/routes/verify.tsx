@@ -331,7 +331,7 @@ export default function VerifyRoute() {
                 stage.evidence.map((item) => {
                   const { expiresAt, remainingEpochs } = epochExpiry(item.expiryEpoch, currentEpoch);
                   return (
-                    <div key={item.blobId} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3.5">
+                    <div key={item.blobId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="text-[12.5px] font-medium text-foreground">{item.fileName}</p>
@@ -425,15 +425,17 @@ export default function VerifyRoute() {
                 <button
                   type="button"
                   aria-pressed={verdict === "APPROVE"}
+                  disabled={alreadyDecided}
                   onClick={() => {
                     setVerdict("APPROVE");
                     setSigned(null);
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg border p-3 text-left transition-colors",
+                    "rounded-lg border p-3 text-left transition-colors",
+                    alreadyDecided ? "cursor-not-allowed opacity-45" : "cursor-pointer",
                     verdict === "APPROVE"
                       ? "border-[rgba(69,214,160,0.35)] bg-[rgba(69,214,160,0.08)]"
-                      : "border-[var(--line-strong)] hover:bg-white/[0.03]",
+                      : "border-[var(--line-strong)] hover:bg-[rgba(8,18,14,0.04)]",
                   )}
                 >
                   <Check className={cn("size-3.5", verdict === "APPROVE" ? "text-[var(--teal)]" : "text-[var(--muted-2)]")} aria-hidden />
@@ -443,15 +445,17 @@ export default function VerifyRoute() {
                 <button
                   type="button"
                   aria-pressed={verdict === "REJECT"}
+                  disabled={alreadyDecided}
                   onClick={() => {
                     setVerdict("REJECT");
                     setSigned(null);
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg border p-3 text-left transition-colors",
+                    "rounded-lg border p-3 text-left transition-colors",
+                    alreadyDecided ? "cursor-not-allowed opacity-45" : "cursor-pointer",
                     verdict === "REJECT"
                       ? "border-[rgba(255,112,112,0.35)] bg-[rgba(255,112,112,0.08)]"
-                      : "border-[var(--line-strong)] hover:bg-white/[0.03]",
+                      : "border-[var(--line-strong)] hover:bg-[rgba(8,18,14,0.04)]",
                   )}
                 >
                   <X className={cn("size-3.5", verdict === "REJECT" ? "text-[#ff9494]" : "text-[var(--muted-2)]")} aria-hidden />
@@ -472,7 +476,7 @@ export default function VerifyRoute() {
                     setSigned(null);
                   }}
                   placeholder={verdict === "REJECT" ? "What must change before resubmission?" : "Anything the parties should see in the record."}
-                  className="mt-1.5 min-h-[72px] w-full resize-y rounded-lg border border-[var(--line-strong)] bg-[#0a0c10] px-3 py-2 text-[12px] text-foreground placeholder:text-[var(--muted-2)] focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none"
+                  className="mt-1.5 min-h-[72px] w-full resize-y rounded-lg border border-[var(--line-strong)] bg-[var(--panel-inset)] px-3 py-2 text-[12px] text-foreground placeholder:text-[var(--muted-2)] focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none"
                   disabled={alreadyDecided}
                 />
               </div>
@@ -480,7 +484,7 @@ export default function VerifyRoute() {
               <button
                 type="button"
                 onClick={() => setShowDomain((value) => !value)}
-                className="flex w-full cursor-pointer items-center justify-between rounded-md border border-[var(--line)] bg-[#0a0c10] px-2.5 py-2 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                className="flex w-full cursor-pointer items-center justify-between rounded-md border border-[var(--line)] bg-[var(--panel-inset)] px-2.5 py-2 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 <span className="flex items-center gap-1.5">
                   <PenLine className="size-3" aria-hidden />
@@ -489,7 +493,7 @@ export default function VerifyRoute() {
                 <ChevronDown className={cn("size-3 transition-transform", showDomain && "rotate-180")} aria-hidden />
               </button>
               {showDomain ? (
-                <div className="space-y-2 rounded-md border border-[var(--line)] bg-[#08090c] p-2.5">
+                <div className="space-y-2 rounded-md border border-[var(--line)] bg-[var(--panel-inset)] p-2.5">
                   <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Domain</div>
                   <pre className="overflow-x-auto font-mono text-[10px] leading-relaxed text-muted-foreground">
 {`name: ${EIP712_DOMAIN.name}

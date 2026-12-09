@@ -73,6 +73,12 @@ const FAILURES = [
   },
 ];
 
+function humanDuration(seconds: number) {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400} days`;
+  if (seconds % 3_600 === 0) return `${seconds / 3_600} hours`;
+  return `${seconds} s`;
+}
+
 function useInView<T extends HTMLElement>() {
   const ref = useRef<T | null>(null);
   const [seen, setSeen] = useState(false);
@@ -218,7 +224,7 @@ export default function LandingRoute() {
             <tr>
               <th scope="row">Dispute tail</th>
               <td>
-                <span className="landing-mono">{meta.data ? `${meta.data.disputeTail} s` : "reading…"}</span>
+                <span className="landing-mono">{meta.data ? humanDuration(meta.data.disputeTail) : "reading…"}</span>
               </td>
               <td>evidence must outlive the agreement by at least this much</td>
             </tr>

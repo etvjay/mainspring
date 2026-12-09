@@ -129,22 +129,22 @@ export default function ChainStateRoute() {
               />
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                   <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Block</p>
                   {health.isLoading ? <Skeleton className="mt-2 h-6 w-20" /> : <p className="num mt-1.5 text-[18px] text-foreground">{Number(health.data?.latest ?? block.data ?? 0).toLocaleString("en-US")}</p>}
                   <p className="mt-1 text-[10px] text-[var(--muted-2)]">live, polled every 12s</p>
                 </div>
-                <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                   <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Gas price</p>
                   {health.isLoading ? <Skeleton className="mt-2 h-6 w-16" /> : <p className="num mt-1.5 text-[18px] text-foreground">{health.data ? formatGwei(health.data.price).slice(0, 6) : gas.data ? formatGwei(gas.data).slice(0, 6) : "—"}<span className="ml-1 text-[10px] text-[var(--muted-2)]">gwei</span></p>}
                   <p className="mt-1 text-[10px] text-[var(--muted-2)]">floor {ARC.minBaseFeeGwei} gwei</p>
                 </div>
-                <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                   <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Round trip</p>
                   {health.isLoading ? <Skeleton className="mt-2 h-6 w-14" /> : <p className="num mt-1.5 text-[18px] text-foreground">{health.data?.latency ?? "—"}<span className="ml-1 text-[10px] text-[var(--muted-2)]">ms</span></p>}
                   <p className="mt-1 text-[10px] text-[var(--muted-2)]">three batched reads</p>
                 </div>
-                <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
                   <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Chain id</p>
                   {health.isLoading ? <Skeleton className="mt-2 h-6 w-20" /> : <p className="num mt-1.5 text-[18px] text-foreground">{health.data?.chain ?? "—"}</p>}
                   <p className="mt-1 text-[10px] text-[var(--muted-2)]">expected {ARC.id}</p>
@@ -238,7 +238,7 @@ export default function ChainStateRoute() {
             </Badge>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
               <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Address</p>
               {registryConfigured ? (
                 <div className="mt-1 flex items-center gap-1">
@@ -276,7 +276,7 @@ export default function ChainStateRoute() {
               <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Write surface</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {WRITE_FUNCTIONS.map((fn) => (
-                  <span key={fn} className="rounded border border-[var(--line)] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  <span key={fn} className="rounded border border-[var(--line)] bg-[rgba(8,18,14,0.04)] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                     {fn}
                   </span>
                 ))}
@@ -286,11 +286,11 @@ export default function ChainStateRoute() {
               <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Read surface</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {VIEW_FUNCTIONS.map((fn) => (
-                  <span key={fn} className="rounded border border-[var(--line)] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  <span key={fn} className="rounded border border-[var(--line)] bg-[rgba(8,18,14,0.04)] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                     {fn}
                   </span>
                 ))}
-                <span className="rounded border border-[var(--line)] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                <span className="rounded border border-[var(--line)] bg-[rgba(8,18,14,0.04)] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                   {REGISTRY_ABI.filter((item) => item.type === "event").length} events
                 </span>
               </div>
@@ -307,7 +307,7 @@ export default function ChainStateRoute() {
             <p className="text-[11px] text-muted-foreground">The exact domain the verifier signs under.</p>
           </CardHeader>
           <CardContent>
-            <pre className="overflow-x-auto rounded-lg border border-[var(--line)] bg-[#08090c] p-3 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
+            <pre className="overflow-x-auto rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
 {`{
   "name": "${EIP712_DOMAIN.name}",
   "version": "${EIP712_DOMAIN.version}",

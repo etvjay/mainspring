@@ -117,6 +117,41 @@ function simulatedHash(): Hex {
   return `0x${Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Measured floors on the hardened registry; only used when estimation fails. */
+export const GAS_FLOORS: Record<string, bigint> = {
+  registerAgreement: 350_000n,
+  openStage: 120_000n,
+  submitEvidence: 180_000n,
+  attest: 180_000n,
+  withdraw: 120_000n,
+  approve: 80_000n,
+};
+
+export const GAS_PADDING_PERCENT = 25n;
+
+async function estimateGasWithPadding(input: {
+  to: Address;
+  abi: readonly unknown[];
+  functionName: string;
+  args: readonly unknown[];
+  account: Address;
+  value?: bigint;
+}): Promise<bigint> {
+  const floor = GAS_FLOORS[input.functionName] ?? 200_000n;
+  try {
+    const estimate = await publicClient.estimateGas({
+      account: input.account,
+      to: input.to,
+      data: encodeFunctionData({ abi: input.abi as Abi, functionName: input.functionName as never, args: input.args as never }),
+      value: input.value ?? 0n,
+    });
+    const padded = (estimate * (100n + GAS_PADDING_PERCENT)) / 100n;
+    return padded > floor ? padded : floor;
+  } catch {
+    return floor;
+  }
+}
+
 async function sendCall(input: {
   to: Address;
   abi: readonly unknown[];
@@ -146,11 +181,16 @@ async function sendCall(input: {
       args: input.args as never,
     }),
     value: input.value ?? 0n,
-    // Arc's eth_fillTransaction simulation loses the caller, so the registry
-    // sees address(0) and reverts NotPayee. Supply gas and let the node skip it.
-    gas: input.gas ?? 250_000n,
+    // Arc's eth_fillTransaction loses the caller (the registry sees address(0)
+    // and reverts NotPayee), so the fill must be skipped — but a flat cap
+    // under-estimates registerAgreement and runs out of gas. Estimate here and
+    // pad; the floor only covers an estimate that itself reverts.
+    gas: input.gas ?? (await estimateGasWithPadding(input)),
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") {
+    throw new Error(`Arc rejected this transaction (status: ${receipt.status}). Nothing changed on chain.`);
+  }
   return { hash, simulated: false, signer };
 }
 
