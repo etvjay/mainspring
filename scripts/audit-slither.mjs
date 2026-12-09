@@ -12,8 +12,10 @@ if (!slither) throw new Error("slither not found: pipx install slither-analyzer,
 
 // slither drives forge, so the child needs the foundry bin directory on PATH.
 const PATH = [`${process.env.HOME}/.foundry/bin`, `${process.env.HOME}/.local/bin`, process.env.PATH].join(":");
+// Works from the repo root and from inside contracts (the Makefile calls it from there).
+const target = existsSync("contracts/foundry.toml") ? "contracts" : ".";
 try {
-  execFileSync(slither, [".", "--json", report], { cwd: "contracts", stdio: "ignore", env: { ...process.env, PATH } });
+  execFileSync(slither, [target, "--json", report], { stdio: "ignore", env: { ...process.env, PATH } });
 } catch (error) {
   // slither exits non-zero when it reports findings; the JSON report is what the gate reads.
   if (!existsSync(report)) throw error;

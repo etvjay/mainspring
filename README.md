@@ -22,9 +22,10 @@ frozen in the attestation and manifest schemas: it means the stage identifier.
 ## Layout
 
 ```
-contracts/            Foundry project, solc 0.8.28 pinned (ReactiveEventRegistry + 21 tests)
+contracts/            Foundry project, solc 0.8.28 pinned (ReactiveEventRegistry + 38 tests)
 packages/shared/      chain constants, EIP-712 types, events, generated ABIs, retention limits
 backend/              HTTP API, Arc/Seal/Walrus clients, verifier rules, stores, migrations
+frontend/             @mainspring/console — React 19 + Vite + Tailwind, signs every party write
   scripts/            seed, demo (two stages), demo:invoice (one stage), deploy-arc, migrate, check-domain
   test/               rules, store, guard unit tests + Postgres integration suite
 infra/                docker-compose Postgres + Makefile
@@ -43,8 +44,8 @@ docs/                 spec, architecture, ADRs
 pnpm install
 pnpm -w build
 pnpm -w typecheck
-pnpm -w test          # 14 pass, 4 Postgres tests skip without DATABASE_URL
-pnpm -w lint          # biome
+pnpm -w test          # shared 10 + console 14 + backend 31 (4 Postgres tests skip without DATABASE_URL)
+pnpm -w lint          # biome over backend/packages, eslint over frontend
 pnpm -w contracts:test   # cd contracts && forge fmt --check && forge test -vvv
 ```
 
@@ -65,6 +66,23 @@ pnpm demo                 # two stages: approve one, reject one, withdraw
 pnpm demo:invoice         # one-shot invoice that settles in full, plus a record-only policy
 pnpm dev                  # API on :4000, GET /api/docs for the route table
 ```
+
+## Console
+
+`frontend/` is `@mainspring/console`: a React 19 + Vite console for the protocol. It reads the API
+(GET is open) and signs every party transaction itself — `approve` + `registerAgreement` as the payer,
+`openStage`/`submitEvidence`/`withdraw` as the payee, and the `EventAttestation` as the verifier.
+The service never holds an Arc key.
+
+```bash
+pnpm dev:console                       # http://localhost:5173
+node frontend/scripts/sync-runtime-config.mjs   # writes gitignored frontend/public/runtime-config.json
+pnpm --filter @mainspring/console build         # tsc -b && vite build
+```
+
+`VITE_API_MODE=mock` runs the offline demo with the same shapes; `http` talks to the backend. Role
+tokens are read at runtime from `frontend/public/runtime-config.json` (`partyToken`, `verifierToken`,
+`apiBase`) so a build can move between deployments without recompiling or embedding a secret.
 
 ## Deploy the registry
 
@@ -100,15 +118,10 @@ cannot drift from what is deployed without failing a test.
 | --- | --- | --- |
 | GET | `/health` | liveness, subscriber cursors, lag, error count |
 | GET | `/api/agreements` | agreements with stage states |
-| POST | `/api/agreements` | register an agreement (escrow) on Arc; policy data = `amounts[]` + `releaseOnApproval` |
-| GET | `/api/agreements/:id` | one agreement |
-| POST | `/api/agreements/:id/sign` | EIP-712 `AgreementTerms` signature `{role?: client\|contractor\|verifier}` |
-| POST | `/api/agreements/:id/milestones/:m/open` | payee opens the stage |
-| POST | `/api/agreements/:id/milestones/:m/evidence` | encrypt → Walrus → commit hash on Arc |
-| POST | `/api/agreements/:id/milestones/:m/simulate` | dry-run the verifier rule |
-| POST | `/api/agreements/:id/milestones/:m/verify` | decrypt → evaluate → attest on Arc |
-| POST | `/api/milestones/:id/decision` | attest `{milestoneId?, decision: approve\|reject}` without re-reading evidence |
-| POST | `/api/agreements/:id/withdraw` | payee pulls released escrow |
+| POST | `/api/agreements/draft` | policy data, Seal policy object and the exact artifacts + `AgreementTerms` typed data the payer signs; nothing is registered |
+| POST | `/api/evidence/upload` | seal `{agreementId, milestoneId, manifest}`, write to Walrus, return `{blobIds, evidenceHash, evidenceExpiresAt, expectedSigner}` |
+| POST | `/api/milestones/<agreementId>:<stage>/commit` | verify the payee sent `{txHash}` and index the stage |
+| POST | `/api/agreements/:id/milestones/:m/evaluate` | decrypt, run the rule, return `{approved, action, attestation, typedData, expectedSigner}`; the verifier signs |
 | GET | `/api/walrus/clock` | Walrus epoch clock: epoch, bounds, seconds left, retention limits |
 | GET | `/api/receipts` | append-only receipt chain (head, count, entries) |
 | GET | `/api/receipts/:eventId` | one receipt by Arc eventId |
@@ -123,8 +136,8 @@ Two tokens split the authority so a caller that can register escrow cannot also 
 
 | Token env | May call |
 | --- | --- |
-| `API_TOKEN_PARTY` | `POST /api/agreements`, `/:id/sign`, `/open`, `/evidence`, `/withdraw` |
-| `API_TOKEN_VERIFIER` | `POST /api/agreements/:id/milestones/:m/verify`, `POST /api/milestones/:id/decision` |
+| `API_TOKEN_PARTY` | `POST /api/agreements/draft`, `POST /api/evidence/upload`, `POST /api/milestones/:id/commit` |
+| `API_TOKEN_VERIFIER` | `POST /api/agreements/:id/milestones/:m/evaluate` |
 | `API_TOKEN` | development only: grants both roles |
 
 `GET` requests are open. A wrong role gets `403 {"error":"this route needs the verifier token"}`, a
