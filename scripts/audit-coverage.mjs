@@ -1,10 +1,19 @@
 // Forge coverage gate. Floors are the measured values, not aspirations: they exist so a change
 // that removes coverage fails here instead of being noticed in review.
 import { execSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
-const FLOORS = { lines: 95, statements: 85, functions: 100, branches: 50 };
+// Measured 2026-12-09: lines 100, statements 99.24, functions 100, branches 96.43.
+// One branch is deliberately unreachable: attest()'s `if (!a.active)` — nothing in v1 deactivates
+// an agreement, so there is no transaction that can take it. It stays as a defensive check.
+const FLOORS = { lines: 95, statements: 95, functions: 100, branches: 90 };
 
-const output = execSync("forge coverage --report summary", { cwd: "contracts", encoding: "utf8" });
+// Resolve forge explicitly: the foundry bin directory is not always on PATH in CI shells.
+const forge = [process.env.FORGE, `${process.env.HOME}/.foundry/bin/forge`, "forge"].find(
+  (candidate) => candidate && existsSync(candidate),
+);
+if (!forge) throw new Error("forge not found: install foundry or set FORGE");
+const output = execSync(`${forge} coverage --report summary`, { cwd: "contracts", encoding: "utf8" });
 const row = output.split("\n").find((line) => line.includes("src/ReactiveEventRegistry.sol"));
 if (!row) throw new Error("coverage summary did not include ReactiveEventRegistry.sol");
 

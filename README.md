@@ -77,6 +77,23 @@ The deploy script estimates gas and sends `estimate * 2 + 100k`; Arc's `eth_esti
 under-reports this registry by ~9% (1,137,527 estimated vs 1,242,951 used on the first build,
 1,335,512 used once the policy data became dynamic).
 
+## Verification and security gates
+
+The deployed bytecode is **source-verified**: Sourcify reports `exact_match` for creation and
+runtime, and the Arc explorer mirrors it (`is_verified: true`, solc `v0.8.28+commit.7893614a`,
+optimizer on, 200 runs). The deployed interface differs from the spec prose in ten documented ways —
+see [ADR 0007](docs/adr/0007-interface-v1.1.md), which also states that the deployed bytecode is the
+normative interface and the prose is descriptive where they diverge.
+
+```bash
+make verify   # contracts fmt+test, lint, typecheck, test, build
+make audit    # slither, semgrep, gitleaks, pnpm audit, licences, pins, coverage
+```
+
+`backend/test/deployed.test.ts` reads `ATTESTATION_TYPEHASH()`, `domainSeparator()` and the
+retention bounds from the live contract and compares them to the source constants, so a rebuild
+cannot drift from what is deployed without failing a test.
+
 ## HTTP API
 
 | Method | Path | Purpose |

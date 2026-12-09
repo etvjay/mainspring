@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import { Test } from "forge-std/Test.sol";
 import { IERC20, ReactiveEventRegistry } from "../src/ReactiveEventRegistry.sol";
-import { MockUSDC } from "./MockUSDC.sol";
+import { FlakyUSDC, MockUSDC, RejectingUSDC } from "./MockUSDC.sol";
 
 contract ReactiveEventRegistryTest is Test {
     ReactiveEventRegistry internal registry;
@@ -93,9 +93,22 @@ contract ReactiveEventRegistryTest is Test {
         uint64 sequence,
         uint64 deadline
     ) internal view returns (bytes memory) {
+        return _signFor(registry, id, eventId, stageId, action, evidenceHash, sequence, deadline);
+    }
+
+    function _signFor(
+        ReactiveEventRegistry target,
+        bytes32 id,
+        bytes32 eventId,
+        uint32 stageId,
+        uint8 action,
+        bytes32 evidenceHash,
+        uint64 sequence,
+        uint64 deadline
+    ) internal view returns (bytes memory) {
         bytes32 structHash = keccak256(
             abi.encode(
-                registry.ATTESTATION_TYPEHASH(),
+                target.ATTESTATION_TYPEHASH(),
                 eventId,
                 id,
                 stageId,
@@ -107,7 +120,7 @@ contract ReactiveEventRegistryTest is Test {
                 deadline
             )
         );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", registry.domainSeparator(), structHash));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", target.domainSeparator(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(verifierKey, digest);
         return abi.encodePacked(r, s, v);
     }
@@ -370,6 +383,182 @@ contract ReactiveEventRegistryTest is Test {
 
         vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
         registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), _malleable(sig));
+    }
+
+    function testRejectsDuplicateAgreementId() public {
+        _registerTwoStage();
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        ReactiveEventRegistry.Policy memory p = _policy(amounts, RELEASE);
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.BadState.selector);
+        registry.registerAgreement(agreementId, payee, verifier, p);
+    }
+
+    function testRejectsZeroAddressParty() public {
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        ReactiveEventRegistry.Policy memory p = _policy(amounts, RELEASE);
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.BadPolicy.selector);
+        registry.registerAgreement(agreementId, address(0), verifier, p);
+
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.BadPolicy.selector);
+        registry.registerAgreement(agreementId, payee, address(0), p);
+    }
+
+    function testRejectsTooManyStages() public {
+        uint256[] memory amounts = new uint256[](65);
+        for (uint256 i = 0; i < 65; i++) amounts[i] = 1e6;
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.BadPolicy.selector);
+        registry.registerAgreement(agreementId, payee, verifier, _policy(amounts, RELEASE));
+    }
+
+    function testRejectsZeroTerm() public {
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        ReactiveEventRegistry.Policy memory p = _policy(amounts, RELEASE);
+        p.termEpochs = 0;
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.TermTooLong.selector);
+        registry.registerAgreement(agreementId, payee, verifier, p);
+    }
+
+    function testRejectsUnknownAction() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("a0");
+        _submit(agreementId, 0, evidence);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("bad-action");
+        bytes memory sig = _sign(agreementId, eventId, 0, 3, evidence, 2, deadline);
+        vm.expectRevert(ReactiveEventRegistry.BadState.selector);
+        registry.attest(_att(eventId, agreementId, 0, 3, evidence, 2, deadline), sig);
+    }
+
+    function testRejectsMalformedSignature() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("a0");
+        _submit(agreementId, 0, evidence);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("short-sig");
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), hex"1234");
+    }
+
+    function testRejectsDoubleOpen() public {
+        _registerTwoStage();
+        vm.startPrank(payee);
+        registry.openStage(agreementId, 0);
+        vm.expectRevert(ReactiveEventRegistry.BadState.selector);
+        registry.openStage(agreementId, 0);
+        vm.stopPrank();
+    }
+
+    function testRejectsNonPayeeOpen() public {
+        _registerTwoStage();
+        vm.prank(outsider);
+        vm.expectRevert(ReactiveEventRegistry.NotPayee.selector);
+        registry.openStage(agreementId, 0);
+    }
+
+    function testEscrowTransferFailureReverts() public {
+        RejectingUSDC hostile = new RejectingUSDC();
+        ReactiveEventRegistry strict = new ReactiveEventRegistry(IERC20(address(hostile)));
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        ReactiveEventRegistry.Policy memory p = _policy(amounts, RELEASE);
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.TransferFailed.selector);
+        strict.registerAgreement(agreementId, payee, verifier, p);
+    }
+
+    function testWithdrawTransferFailureReverts() public {
+        // A token that pays on register and refuses on withdraw.
+        FlakyUSDC flaky = new FlakyUSDC();
+        ReactiveEventRegistry broker = new ReactiveEventRegistry(IERC20(address(flaky)));
+        flaky.mint(payer, 10e6);
+        vm.prank(payer);
+        flaky.approve(address(broker), 10e6);
+
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        vm.prank(payer);
+        broker.registerAgreement(agreementId, payee, verifier, _policy(amounts, RELEASE));
+
+        bytes32 evidence = keccak256("a0");
+        vm.startPrank(payee);
+        broker.openStage(agreementId, 0);
+        broker.submitEvidence(agreementId, 0, evidence, agreementEnd + 30 days);
+        vm.stopPrank();
+
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("flaky");
+        broker.attest(
+            _att(eventId, agreementId, 0, 1, evidence, 2, deadline),
+            _signFor(broker, agreementId, eventId, 0, 1, evidence, 2, deadline)
+        );
+
+        flaky.setFailTransfers(true);
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.TransferFailed.selector);
+        broker.withdraw();
+    }
+
+    function testRejectsAlreadyExpiredEvidence() public {
+        // agreementEnd far enough in the past that the dispute-tail check passes while the
+        // timestamp check still fires.
+        vm.warp(block.timestamp + 60 days);
+        uint256[] memory amounts = new uint256[](1);
+        amounts[0] = 1e6;
+        ReactiveEventRegistry.Policy memory p = _policy(amounts, RELEASE);
+        p.agreementEnd = uint64(block.timestamp) - 31 days;
+        vm.prank(payer);
+        registry.registerAgreement(agreementId, payee, verifier, p);
+
+        vm.startPrank(payee);
+        registry.openStage(agreementId, 0);
+        vm.expectRevert(ReactiveEventRegistry.EvidenceExpiryTooShort.selector);
+        registry.submitEvidence(agreementId, 0, keccak256("e"), uint64(block.timestamp) - 1);
+        vm.stopPrank();
+    }
+
+    function testRejectsInvalidV() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("a0");
+        _submit(agreementId, 0, evidence);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("bad-v");
+        bytes memory sig = _sign(agreementId, eventId, 0, 1, evidence, 2, deadline);
+        sig[64] = bytes1(uint8(29));
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), sig);
+    }
+
+    function testRejectsSubmitOnLockedStage() public {
+        _registerTwoStage();
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.BadState.selector);
+        registry.submitEvidence(agreementId, 0, keccak256("e"), agreementEnd + 30 days);
+    }
+
+    function testRejectsWithdrawWithNothingPending() public {
+        vm.prank(payee);
+        vm.expectRevert(bytes("NOTHING"));
+        registry.withdraw();
+    }
+
+    function testRejectsUnrecoverableSignature() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("a0");
+        _submit(agreementId, 0, evidence);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("zero-signer");
+        // Well-formed but recovers to address(0): r = 0, canonical s, valid v.
+        bytes memory sig = abi.encodePacked(bytes32(0), bytes32(uint256(1)), bytes1(uint8(27)));
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), sig);
     }
 
     function testRejectsNonPayeeSubmit() public {
