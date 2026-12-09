@@ -1,5 +1,3 @@
-import { WALRUS } from "@/config";
-
 const usdcFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -85,14 +83,6 @@ export function countdown(ms: number) {
         ? `${hours}h ${String(minutes).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`
         : `${minutes}m ${String(secs).padStart(2, "0")}s`;
   return { text, days, hours, minutes, seconds: secs };
-}
-
-export function epochExpiry(epoch: number, currentEpoch: number) {
-  const remaining = Math.max(0, epoch - currentEpoch);
-  return {
-    remainingEpochs: remaining,
-    expiresAt: new Date(Date.now() + remaining * WALRUS.epochSeconds * 1000),
-  };
 }
 
 export function formatBytes(bytes: number) {

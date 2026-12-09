@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatUnits, type Address, type Hex } from "viem";
-import { STAGE_STATE_LABEL, type MilestoneState, type RegistryStage } from "@mainspring/shared";
+import { STAGE_STATE_LABEL, toUnixSeconds, type MilestoneState, type RegistryStage } from "@mainspring/shared";
 import type { Agreement, Milestone } from "@/lib/api/types";
 import {
   agreementIdBytes,
@@ -63,7 +63,14 @@ export function withChainState(
     if (!chain) return milestone;
     const state: MilestoneState = STAGE_STATE_LABEL[chain.state];
     const amount = chain.amount > 0n ? Number(formatUnits(chain.amount, 6)).toFixed(2) : milestone.amountUsdc;
-    return { ...milestone, state, amountUsdc: amount };
+    // The registry's evidenceExpiresAt is normative for the countdown, so it overrides whatever the
+    // index holds (which may be stale, and is in milliseconds on rows written before the unit fix).
+    const chainExpiry = toUnixSeconds(chain.evidenceExpiresAt);
+    const evidence =
+      chainExpiry > 0
+        ? milestone.evidence.map((item) => ({ ...item, retentionExpiresAt: chainExpiry }))
+        : milestone.evidence;
+    return { ...milestone, state, amountUsdc: amount, evidence };
   });
 }
 

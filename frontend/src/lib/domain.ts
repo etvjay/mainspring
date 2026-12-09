@@ -1,4 +1,6 @@
-import type { Agreement, AgreementEvent, Milestone, Role } from "@/lib/api/types";
+import { toUnixSeconds } from "@mainspring/shared";
+import { WALRUS } from "@/config";
+import type { Agreement, AgreementEvent, Evidence, Milestone, Role } from "@/lib/api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
   CLIENT: "Client",
@@ -70,11 +72,19 @@ export function progressOf(milestones: Milestone[]) {
   return { paid, total: milestones.length, ratio: milestones.length ? paid / milestones.length : 0 };
 }
 
-export function evidenceAtRisk(milestones: Milestone[], currentEpoch: number) {
-  return milestones
-    .flatMap((m) => m.evidence.map((e) => ({ stage: m, evidence: e })))
-    .filter(({ evidence }) => evidence.expiryEpoch - currentEpoch <= 7)
-    .sort((a, b) => a.evidence.expiryEpoch - b.evidence.expiryEpoch);
+/**
+ * Evidence that is within seven days of its retention floor. The registry's evidenceExpiresAt is the
+ * clock; the Walrus storage epoch is only a fallback for records the index has no registry expiry for
+ * (sample data), never a second opinion on the same row.
+ */
+export function evidenceAtRisk(milestones: Milestone[], currentEpoch: number, now = Date.now()) {
+  const rows = milestones.flatMap((m) => m.evidence.map((e) => ({ stage: m, evidence: e })));
+  const millisLeft = (evidence: Evidence) =>
+    evidence.retentionExpiresAt ? toUnixSeconds(evidence.retentionExpiresAt) * 1000 - now : null;
+  const epochLeft = (evidence: Evidence) => (evidence.expiryEpoch - currentEpoch) * WALRUS.epochSeconds * 1000;
+  return rows
+    .filter(({ evidence }) => (millisLeft(evidence) ?? epochLeft(evidence)) <= 7 * 86_400_000)
+    .sort((a, b) => (millisLeft(a.evidence) ?? epochLeft(a.evidence)) - (millisLeft(b.evidence) ?? epochLeft(b.evidence)));
 }
 
 export function totalEvidence(milestones: Milestone[]) {

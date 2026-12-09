@@ -242,6 +242,8 @@ export class Subscriber {
         if (!stage) return;
         stage.state = "SUBMITTED";
         stage.evidenceHash = args.evidenceHash as `0x${string}`;
+        // Indexed verbatim from the event: records submitted before 2026-12-09 carry milliseconds
+        // on chain. Readers normalise (toUnixSeconds); this index does not rewrite what it indexed.
         stage.evidenceExpiresAt = Number(args.evidenceExpiresAt);
         stage.submitTx = txHash;
       });

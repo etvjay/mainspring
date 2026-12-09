@@ -168,6 +168,53 @@ platform shell as the runtime user. Second most likely: TLS proxying that buffer
 the console keeps open — `deploy/Caddyfile` sets `flush_interval -1` and no read timeout on `/api/events`
 for exactly that reason; copy those two lines into any other proxy.
 
+## Evidence expiry is unix seconds, and the readers tolerate the old milliseconds
+
+`ReactiveEventRegistry.submitEvidence` takes `uint64 evidenceExpiresAt` and rejects a value with
+`evidenceExpiresAt <= block.timestamp || evidenceExpiresAt < agreementEnd + DISPUTE_TAIL`
+(`EvidenceExpiryTooShort`). It is a **unix-seconds** timestamp, not a date string and not milliseconds.
+
+Until 2026-12-09 this service wrote `Date.now() + epochs * 86_400 * 1000` — milliseconds. A millisecond
+value is ~1000x the block clock, so it satisfied both checks and made the retention floor unenforceable:
+the record outlived every retention rule the contract means to impose. The service now writes seconds
+(`backend/src/evidence/retention.ts`, guarded by `assertUnixSeconds`) and
+`backend/test/evidence-expiry.test.ts` fails if the unit drifts back.
+
+Existing rows in the store and the agreements already on chain still hold millisecond values. Chain
+history is not rewritten. Readers normalise instead, through `toUnixSeconds` in `@mainspring/shared`:
+
+| Value | Probability |
+| --- | --- |
+| `>= 1e11` (year 5138 in seconds; 1973 in milliseconds) | milliseconds, divided by 1000 |
+| `< 1e11` | seconds, used as-is |
+
+So: the console counts down to `stages().evidenceExpiresAt` in seconds and only shows the normalised
+value; the API maps milestone rows through the same helper. If you ever see a `evidenceExpiresAt` above
+`1e11` on a *new* submission, the write path regressed — check the log line from `assertUnixSeconds`.
+
+## A long-lived writer process and Walrus coin discovery
+
+Observed on 2026-12-09 against the long-running demo API: `POST /api/evidence/upload` failed with
+`Transaction resolution failed: MoveAbort in 7th command, abort code: 2, in
+0x2::balance::split (instruction 10)` while the writer address held **1.01 WAL across three coin
+objects** plus 1.36 SUI — 50x what a receipt costs. The same code, in a freshly started process with a
+different Sui key, wrote the identical blob against the same agreement and returned
+`evidenceExpiresAt` 1800641678. The write path was not at fault; the process's view of the writer's
+coins was.
+
+The Walrus client discovers WAL coins per upload, and object versions change every time a coin is
+split, merged or spent. A process that has been up for hours can be looking at coin ids that no longer
+exist in that form. The operational rule that follows:
+
+- **Restart the API after funding the writer** (a WAL transfer, `walrus get-wal`, or a SUI top-up) and
+  after any failed upload that aborted inside `balance::split`.
+- Confirm the writer's coins from chain before blaming the process:
+  `sui client balance <writer> --coin-type <wal>::WAL --with-coins --json`, and take the coin type from
+  the coin object (`0x8270…48810a::wal::WAL` on testnet) rather than from a snippet — a mistyped
+  suffix reports zero for a funded address.
+- A restart is a fix, not a workaround: the store is the source of truth, the subscriber resumes from
+  its cursors, and nothing about an upload is cached across requests.
+
 ## What it costs
 
 | Path | Compute | Database | Storage/volume | Roughly per month |

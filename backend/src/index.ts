@@ -20,6 +20,7 @@ import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
+import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
 import { installProcessGuards } from "./process-guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
@@ -322,10 +323,19 @@ const api = {
     });
     const written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
 
-    const evidenceExpiresAt = BigInt(
-      Date.now() + (written.endEpoch - written.registeredEpoch) * config.limits.epochSeconds * 1000,
+    // The registry's field is uint64 unix SECONDS (EvidenceExpiryTooShort checks it against
+    // block.timestamp and agreementEnd + DISPUTE_TAIL). Milliseconds would pass both checks and
+    // make the floor unenforceable, so this is seconds and assertUnixSeconds is the tripwire.
+    const evidenceExpiresAt = assertUnixSeconds(
+      evidenceExpirySeconds({
+        nowMs: Date.now(),
+        registeredEpoch: written.registeredEpoch,
+        endEpoch: written.endEpoch,
+        epochSeconds: config.limits.epochSeconds,
+      }),
+      "evidenceExpiresAt",
     );
-    const minExpiry = BigInt(agreement.agreementEnd) + BigInt(config.limits.disputeTailSeconds);
+    const minExpiry = retentionFloorSeconds(agreement.agreementEnd);
     if (evidenceExpiresAt < minExpiry) {
       throw Object.assign(new Error("evidence retention shorter than agreement end + dispute tail; raise termEpochs"), {
         status: 400,
