@@ -20,54 +20,65 @@ Adding an SLA, an invoice, or a five-stage construction contract is a registrati
 the V0 contract takes the stage count and amounts as data and can record a decision without moving
 money.
 
-## Evidence write (`POST /api/agreements/:id/milestones/:m/evidence`)
+## Evidence write (`POST /api/evidence/upload`, then the payee's own `submitEvidence`)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Payee
-    participant API as Backend API
+    participant C as Payee (own key)
+    participant API as Protocol service (no Arc key)
     participant Seal as Seal key servers
     participant W as Walrus (upload relay)
     participant Arc as ReactiveEventRegistry
 
-    C->>API: manifest (deliverables, metrics)
+    C->>API: POST /api/evidence/upload {agreementId, milestoneId, manifest}
     API->>API: evidenceHash = keccak256(manifest)
     API->>Seal: encrypt(data, packageId, id = agreement commitment)
     Seal-->>API: ciphertext (+480 B per MB measured)
     API->>W: writeBlob(ciphertext, epochs = termEpochs)
     W-->>API: blobId, Blob objectId, endEpoch
-    API->>API: evidenceExpiresAt = endEpoch timestamp
-    API->>Arc: submitEvidence(agreementId, stageId, evidenceHash, evidenceExpiresAt)
-    Arc-->>API: EvidenceSubmitted (actionSequence += 1)
-    API-->>C: blobId, commitment, tx
+    API-->>C: {blobIds, evidenceHash, evidenceExpiresAt, expectedSigner = payee}
+    C->>Arc: submitEvidence(agreementId, stageId, evidenceHash, evidenceExpiresAt)
+    Arc-->>Arc: EvidenceSubmitted (actionSequence += 1)
+    C->>API: POST /api/milestones/:agreementId:stage/commit {txHash}
+    API->>Arc: read the tx back, check sender == payee
+    Note over API,Arc: the subscriber also indexes EvidenceSubmitted from logs,<br/>so the commit call is only a fast path
 ```
 
-## Verification (`POST /api/agreements/:id/milestones/:m/verify`, or `/api/milestones/:id/decision`)
+The service seals and publishes; the commitment is the payee's signature. If the service is
+compromised it can publish evidence, but it cannot commit a stage.
+
+## Verification (`POST /api/agreements/:id/milestones/:m/evaluate`, then the verifier's own `attest`)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant V as Verifier (per-principal SealClient)
+    participant V as Verifier (own key, per-principal SealClient)
+    participant API as Protocol service
     participant W as Walrus aggregator
     participant Seal as Seal key servers
     participant Arc as ReactiveEventRegistry
     participant Sub as Subscriber
 
-    V->>W: GET /v1/blobs/{blobId}
-    W-->>V: ciphertext
-    V->>Seal: decrypt(sessionKey, PTB calling seal_approve(id, policy))
-    Seal-->>V: plaintext (policy checks id == commitment and membership)
-    V->>V: keccak256(manifest) == onchain evidenceHash?
-    V->>V: evaluateRule(agreement.rule, manifest)
-    V->>Arc: nextSequence(agreementId)
+    V->>API: POST .../evaluate
+    API->>W: GET /v1/blobs/{blobId}
+    W-->>API: ciphertext
+    API->>Seal: decrypt(sessionKey, PTB calling seal_approve(id, policy))
+    Seal-->>API: plaintext (policy checks id == commitment and membership)
+    API->>API: keccak256(manifest) == onchain evidenceHash?
+    API->>API: evaluateRule(agreement.rule, manifest)
+    API->>Arc: nextSequence(agreementId)
+    API-->>V: {approved, action, rule, attestation, typedData, expectedSigner = verifier}
+    V->>V: signTypedData(EventAttestation) with its own key
     V->>Arc: attest({eventId, ..., actionSequence, deadline}, signature)
     Arc-->>V: ExecutionReceipt
-    Arc-->>Sub: log ExecutionReceipt
+    Arc-->>Sub: log ExecutionReceipt -> milestone state in the index
 ```
 
-`/decision` takes the same attestation path when the verifier has decided out of band; it reads the
-evidence commitment from the stage instead of re-decrypting.
+The service decides nothing and signs nothing: it decrypts, evaluates and hands back the exact payload.
+Only the verifier's key can turn that payload into a receipt, which is what makes the authority split
+real rather than token-deep. A verifier-can't-reach route cannot mint a signature because no such route
+exists any more.
 
 ## Receipt writeback (`GET /api/receipts`)
 
