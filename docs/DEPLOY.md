@@ -150,6 +150,40 @@ from `fly certs add api.example.com`.
 
 Render restarts a failed service automatically and keeps the disk across deploys.
 
+## The console build: its environment is part of its hash
+
+The console build is reproducible, but the hash identifies a build **and its configuration**: Vite inlines
+every `VITE_*` value at build time, so the same source compiled with a different API base or registry
+address is a different asset. Record the four values below with the hash, or a mismatch cannot be told
+apart from a different configuration.
+
+From a clean clone:
+
+```bash
+git clone https://github.com/etvjay/mainspring.git && cd mainspring
+pnpm install --frozen-lockfile
+cd frontend
+VITE_BASE=/mainspring/ \
+VITE_API_MODE=http \
+VITE_ARC_REGISTRY_ADDRESS=0xe061688ea455d9b13801f7b52b99407d9514ad62 \
+VITE_SIMULATE_TX=false \
+pnpm build
+sha256sum dist/assets/index-*.js
+```
+
+On `main` at `915b338` this yields `dist/assets/index-C5gOuold.js`:
+
+```
+60bb58d521e16501345f9a1390a51d022960f42697cd6e638cd9f3cbf9d3e716  dist/assets/index-C5gOuold.js
+```
+
+`VITE_API_BASE` is deliberately **not** in that list. The API URL travels in `runtime-config.json` (above),
+so one build serves any host. Baking an API base into the bundle is a different build: with
+`VITE_API_BASE=http://localhost:8787` added, the same source at `915b338` emits `index-BWj_cnrB.js`
+(`dd90f2ac88251d6a04fbd838ec3b53a40c79202e4cc6f5c74cba52ae95715828`) and the API URL is frozen into it.
+So a hash that differs from the one above is a difference in configuration or in the source, never build
+nondeterminism: check the four values first, then the commit.
+
 ## Supervisor
 
 - **Docker**: `restart: unless-stopped` on all three services, healthchecks on all three, log rotation
