@@ -48,6 +48,37 @@ jobs:
       - run: pnpm -w test
       - run: pnpm -w build
 
+  audit:
+    name: audit (security gate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # gitleaks needs the full history
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install scanners
+        run: |
+          pipx install slither-analyzer
+          pipx install semgrep
+          curl -sL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - run: pnpm install --frozen-lockfile
+      - name: Audit
+        run: make audit
+
   integration:
     name: integration (postgres)
     runs-on: ubuntu-latest

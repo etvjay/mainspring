@@ -1,0 +1,24 @@
+# Gitleaks configuration. The three entries below are TypeScript type annotations
+# (`keypair: Ed25519Keypair;` and friends) that the generic-api-key heuristic mistakes for
+# credentials; no secret has ever been committed, and .gitignore excludes .env*, data/keys.json,
+# data/state.json and data/deployment.json.
+title = "Mainspring"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+description = "generic-api-key, minus TypeScript type declarations"
+regex = '''(?i)(api[_-]?key|apikey|secret|token|password|passwd|pwd|credential)[\"']?\s*[:=]\s*[\"']?([a-z0-9_\-\.]{10,})'''
+entropy = 3.5
+secretGroup = 2
+keywords = ["api", "key", "secret", "token", "password"]
+
+[rules.allowlist]
+regexTarget = "match"
+regexes = [
+  '''(?i)keypair\s*:\s*Ed25519Keypair''',
+  '''(?i)(verifier|sui|evidence)?Key\s*:\s*`0x\$\{string\}`''',
+  '''(?i)private\s+readonly\s+keypair''',
+]

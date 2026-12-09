@@ -431,6 +431,16 @@ const api = {
     };
   },
 
+  demoActors() {
+    return {
+      payer: clientAddress,
+      payee: contractorAddress,
+      verifier: verifierAddress,
+      walrusWriter: suiKeypair.toSuiAddress(),
+      registry,
+    };
+  },
+
   /** Walrus epoch clock so the console can show retention windows without guessing. */
   async walrusClock() {
     // Walrus epochs follow Sui epochs; the public JSON-RPC is retired, so read it over gRPC.

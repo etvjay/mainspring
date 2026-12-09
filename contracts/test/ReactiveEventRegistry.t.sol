@@ -346,6 +346,32 @@ contract ReactiveEventRegistryTest is Test {
         registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), abi.encodePacked(r, s, v));
     }
 
+    /// @dev Returns the same signature with s complemented and v flipped: valid ECDSA, non-canonical.
+    function _malleable(bytes memory sig) internal pure returns (bytes memory) {
+        bytes32 r;
+        bytes32 s;
+        uint8 v;
+        assembly {
+            r := mload(add(sig, 0x20))
+            s := mload(add(sig, 0x40))
+            v := byte(0, mload(add(sig, 0x60)))
+        }
+        uint256 n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+        return abi.encodePacked(r, bytes32(n - uint256(s)), v == 27 ? uint8(28) : uint8(27));
+    }
+
+    function testRejectsMalleableSignature() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("a0");
+        _submit(agreementId, 0, evidence);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("malleable");
+        bytes memory sig = _sign(agreementId, eventId, 0, 1, evidence, 2, deadline);
+
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attest(_att(eventId, agreementId, 0, 1, evidence, 2, deadline), _malleable(sig));
+    }
+
     function testRejectsNonPayeeSubmit() public {
         _registerTwoStage();
         vm.prank(outsider);
@@ -385,12 +411,37 @@ contract ReactiveEventRegistryTest is Test {
         assertEq(registry.domainSeparator(), expected);
     }
 
-    function testFrozenAttestationTypehash() public view {
+    // The exact strings published in handoffs/eip712.json. If one of these assertions fails, the
+    // published preimage is wrong and every attestation the frontend signs will revert.
+    string internal constant ATTESTATION_PREIMAGE =
+        "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)";
+    string internal constant AGREEMENT_TERMS_PREIMAGE =
+        "AgreementTerms(string title,bytes32 agreementId,address payer,address payee,address verifier,bytes32 policyHash,uint32 policyVersion,uint32 stageCount,bytes32 amountsHash,uint64 agreementEnd)";
+    string internal constant DOMAIN_PREIMAGE =
+        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+
+    function testPublishedTypeStringsHashToConstants() public view {
+        assertEq(keccak256(bytes(ATTESTATION_PREIMAGE)), registry.ATTESTATION_TYPEHASH());
         assertEq(
-            registry.ATTESTATION_TYPEHASH(),
-            keccak256(
-                "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)"
+            keccak256(bytes(ATTESTATION_PREIMAGE)), 0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984
+        );
+        assertEq(
+            keccak256(bytes(AGREEMENT_TERMS_PREIMAGE)),
+            0xea5b4f10a95fe65661c73de97a56cb81020ac8dac43cf70d9353d6063af6d2c0
+        );
+        assertEq(keccak256(bytes(DOMAIN_PREIMAGE)), 0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f);
+    }
+
+    function testDomainSeparatorIsKeccakOfPublishedDomain() public view {
+        bytes32 expected = keccak256(
+            abi.encode(
+                keccak256(bytes(DOMAIN_PREIMAGE)),
+                keccak256(bytes("ReactiveEventProtocol")),
+                keccak256(bytes("1")),
+                block.chainid,
+                address(registry)
             )
         );
+        assertEq(registry.domainSeparator(), expected);
     }
 }

@@ -1,6 +1,15 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ARC_CHAIN, eip712Domain } from "@mainspring/shared";
+import {
+  AGREEMENT_TERMS_TYPEHASH,
+  AGREEMENT_TERMS_TYPE_STRING,
+  ARC_CHAIN,
+  ATTESTATION_TYPEHASH,
+  ATTESTATION_TYPE_STRING,
+  DOMAIN_TYPEHASH,
+  DOMAIN_TYPE_STRING,
+  eip712Domain,
+} from "@mainspring/shared";
 import type { Subscriber } from "../events/subscriber.ts";
 import { bus } from "../store/index.ts";
 import { ROUTES } from "./docs.ts";
@@ -15,6 +24,7 @@ export interface ApiHandlers {
   signAgreement(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
   decideMilestone(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
   walrusClock(): Promise<unknown>;
+  demoActors(): { payer: string; payee: string; verifier: string; walrusWriter: string; registry: string };
   withdraw(params: { id: string }): Promise<unknown>;
   listAgreements(): unknown;
   getAgreement(id: string): unknown;
@@ -126,6 +136,44 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
               registry: handlers.registry,
               domain: eip712Domain(handlers.registry),
             },
+            // The exact preimages the contract hashes. A console that reconstructs these strings
+            // by hand will get a different typehash and every attestation will revert.
+            eip712: {
+              domain: eip712Domain(handlers.registry),
+              typeStrings: {
+                EventAttestation: { typeString: ATTESTATION_TYPE_STRING, typehash: ATTESTATION_TYPEHASH },
+                AgreementTerms: { typeString: AGREEMENT_TERMS_TYPE_STRING, typehash: AGREEMENT_TERMS_TYPEHASH },
+                EIP712Domain: { typeString: DOMAIN_TYPE_STRING, typehash: DOMAIN_TYPEHASH },
+              },
+              fieldOrder: {
+                EventAttestation: [
+                  "eventId:bytes32",
+                  "agreementId:bytes32",
+                  "milestoneId:uint32",
+                  "action:uint8",
+                  "evidenceHash:bytes32",
+                  "policyHash:bytes32",
+                  "policyVersion:uint32",
+                  "actionSequence:uint64",
+                  "deadline:uint64",
+                ],
+                AgreementTerms: [
+                  "title:string",
+                  "agreementId:bytes32",
+                  "payer:address",
+                  "payee:address",
+                  "verifier:address",
+                  "policyHash:bytes32",
+                  "policyVersion:uint32",
+                  "stageCount:uint32",
+                  "amountsHash:bytes32",
+                  "agreementEnd:uint64",
+                ],
+              },
+              digestConstruction: "keccak256(0x1901 ‖ domainSeparator ‖ structHash)",
+            },
+            // Public addresses of the disposable testnet actors, so the console can label roles.
+            demo: handlers.demoActors(),
             routes: ROUTES,
           });
           return;
@@ -133,11 +181,18 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
         if (req.method === "GET" && url.pathname === "/api/events") {
           res.writeHead(200, {
             "content-type": "text/event-stream",
-            "cache-control": "no-cache",
+            "cache-control": "no-cache, no-transform",
             connection: "keep-alive",
+            // Stops nginx-style proxies from buffering the stream behind the preview URL.
+            "x-accel-buffering": "no",
             ...CORS,
           });
+          req.socket.setTimeout(0);
+          req.socket.setNoDelay(true);
+          res.socket?.setNoDelay(true);
           res.write("event: hello\ndata: {}\n\n");
+          // A comment line every 15 s keeps idle proxies and browsers from dropping the stream.
+          const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
           const onReceipt = (payload: unknown) => res.write(`event: receipt\ndata: ${JSON.stringify(payload)}\n\n`);
           const onAgreement = (payload: unknown) => res.write(`event: agreement\ndata: ${JSON.stringify(payload)}\n\n`);
           const onSui = (payload: unknown) => res.write(`event: sui\ndata: ${JSON.stringify(payload)}\n\n`);
@@ -145,6 +200,7 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
           bus.on("agreement", onAgreement);
           bus.on("sui", onSui);
           req.on("close", () => {
+            clearInterval(keepAlive);
             bus.off("receipt", onReceipt);
             bus.off("agreement", onAgreement);
             bus.off("sui", onSui);

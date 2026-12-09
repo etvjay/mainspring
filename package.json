@@ -22,11 +22,8 @@
     "deploy:arc": "pnpm --filter @mainspring/backend deploy:arc"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
-    "@types/node": "^26.6.11",
-    "typescript": "^5.7.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild"]
+    "@biomejs/biome": "1.9.4",
+    "@types/node": "26.6.11",
+    "typescript": "5.7.3"
   }
 }

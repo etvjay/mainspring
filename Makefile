@@ -1,0 +1,45 @@
+# Every gate in one place. `make audit` is the security gate; `make verify` is correctness.
+SHELL := /bin/bash
+# forge and pipx-installed scanners (slither, semgrep) are not on the default PATH.
+export PATH := $(HOME)/.foundry/bin:$(HOME)/.local/bin:$(PATH)
+PNPM := pnpm
+FORGE := forge
+SEMGREP_CONFIGS := --config p/typescript --config p/secrets --config p/nodejsscan
+
+.PHONY: install verify contracts audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
+
+install:
+	$(PNPM) install --frozen-lockfile
+
+verify: contracts
+	$(PNPM) -w lint
+	$(PNPM) -w typecheck
+	$(PNPM) -w test
+	$(PNPM) -w build
+
+contracts:
+	cd contracts && $(FORGE) fmt --check && $(FORGE) test
+
+## Security gate. Each target fails loudly; nothing here is advisory-only.
+audit: audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
+
+audit-slither:
+	cd contracts && $(FORGE) build >/dev/null && node ../scripts/audit-slither.mjs
+
+audit-semgrep:
+	semgrep scan $(SEMGREP_CONFIGS) --error --quiet backend packages
+
+audit-secrets:
+	gitleaks detect --source . --config .gitleaks.toml --no-banner --redact
+
+audit-deps:
+	$(PNPM) audit --audit-level high
+
+audit-licences:
+	node scripts/check-licenses.mjs
+
+audit-pins:
+	node scripts/check-pins.mjs
+
+audit-coverage:
+	node scripts/audit-coverage.mjs

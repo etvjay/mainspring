@@ -160,7 +160,7 @@ contract ReactiveEventRegistry {
         if (policy.amounts.length == 0 || policy.amounts.length > MAX_STAGES) revert BadPolicy();
         if (policy.termEpochs == 0 || policy.termEpochs > MAX_TERM_EPOCHS) revert TermTooLong();
 
-        uint256 total;
+        uint256 total = 0;
         Agreement storage a = agreements[agreementId];
         uint32 count = uint32(policy.amounts.length);
         for (uint32 i = 0; i < count; i++) {
@@ -290,12 +290,16 @@ contract ReactiveEventRegistry {
         return actionSequence[agreementId] + 1;
     }
 
+    /// @dev Rejects non-canonical signatures (high-s and v outside {27,28}) so one digest has
+    ///      exactly one valid encoding — malleability cannot mint a second accepted attestation.
+    bytes32 private constant SECP256K1N_HALF = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
+
     function _recover(bytes32 digest, bytes calldata sig) internal pure returns (address) {
         if (sig.length != 65) revert BadSignature();
         bytes32 r = bytes32(sig[0:32]);
         bytes32 s = bytes32(sig[32:64]);
         uint8 v = uint8(sig[64]);
-        if (v < 27) v += 27;
+        if (uint256(s) > uint256(SECP256K1N_HALF) || (v != 27 && v != 28)) revert BadSignature();
         address signer = ecrecover(digest, v, r, s);
         if (signer == address(0)) revert BadSignature();
         return signer;

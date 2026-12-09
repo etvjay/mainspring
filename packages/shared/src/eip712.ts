@@ -1,4 +1,16 @@
-/** EIP-712 type definitions for the Arc attestation. Shared by backend, tests and frontend. */
+/**
+ * EIP-712 type definitions for the Arc attestation and the agreement terms.
+ * Shared by backend, tests and frontend; the strings here ARE the preimages that get hashed,
+ * so they must match the contract's source constant byte for byte.
+ */
+
+/** Canonical `EventAttestation` type string — identical to ReactiveEventRegistry.ATTESTATION_TYPEHASH's preimage. */
+export const ATTESTATION_TYPE_STRING =
+  "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)";
+
+/** keccak256(ATTESTATION_TYPE_STRING) — equals the contract's ATTESTATION_TYPEHASH constant. */
+export const ATTESTATION_TYPEHASH = "0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984";
+
 export const ATTESTATION_TYPES = {
   EventAttestation: [
     { name: "eventId", type: "bytes32" },
@@ -14,6 +26,11 @@ export const ATTESTATION_TYPES = {
 } as const;
 
 /** What the parties sign off-chain before the agreement is registered and funded. */
+export const AGREEMENT_TERMS_TYPE_STRING =
+  "AgreementTerms(string title,bytes32 agreementId,address payer,address payee,address verifier,bytes32 policyHash,uint32 policyVersion,uint32 stageCount,bytes32 amountsHash,uint64 agreementEnd)";
+
+export const AGREEMENT_TERMS_TYPEHASH = "0xea5b4f10a95fe65661c73de97a56cb81020ac8dac43cf70d9353d6063af6d2c0";
+
 export const AGREEMENT_TERMS_TYPES = {
   AgreementTerms: [
     { name: "title", type: "string" },
@@ -28,6 +45,11 @@ export const AGREEMENT_TERMS_TYPES = {
     { name: "agreementEnd", type: "uint64" },
   ],
 } as const;
+
+export const DOMAIN_TYPE_STRING = "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
+
+/** keccak256(DOMAIN_TYPE_STRING). */
+export const DOMAIN_TYPEHASH = "0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f";
 
 export interface AgreementTerms {
   title: string;
@@ -44,9 +66,6 @@ export interface AgreementTerms {
 
 export const ACTION = { APPROVE: 1, REJECT: 2 } as const;
 export type Action = (typeof ACTION)[keyof typeof ACTION];
-
-export const ATTESTATION_TYPE_STRING =
-  "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)";
 
 export interface EventAttestation {
   eventId: `0x${string}`;
