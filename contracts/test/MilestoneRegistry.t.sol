@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {Test} from "forge-std/Test.sol";
-import {MilestoneRegistry, IERC20} from "../src/MilestoneRegistry.sol";
-import {MockUSDC} from "./MockUSDC.sol";
+import { Test } from "forge-std/Test.sol";
+import { MilestoneRegistry, IERC20 } from "../src/MilestoneRegistry.sol";
+import { MockUSDC } from "./MockUSDC.sol";
 
 contract MilestoneRegistryTest is Test {
     MilestoneRegistry internal registry;
