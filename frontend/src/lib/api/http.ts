@@ -27,7 +27,7 @@ import type {
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { saveDraftArtifacts } from "@/lib/api/drafts";
-import { demoAgreementId, demoToken, draftToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
+import { apiBase, demoAgreementId, demoToken, draftToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 type Authority = "read" | "party" | "verifier";
@@ -67,7 +67,7 @@ async function request<T>(path: string, init?: RequestInit, authority: Authority
       401,
     );
   }
-  const base = API.baseUrl.replace(/\/$/, "");
+  const base = await apiBase(API.baseUrl);
   try {
     response = await fetch(`${base}${path}`, {
       ...init,
@@ -372,23 +372,35 @@ class HttpApiClient implements ApiClient {
   }
 
   streamEvents(onEvent: (event: AgreementEvent) => void, onStatus?: (status: StreamStatus) => void): () => void {
-    const source = new EventSource(`${API.baseUrl}/api/events`);
-    const open = () => onStatus?.("open");
-    const error = () => onStatus?.("reconnecting");
-    source.addEventListener("open", open);
-    source.addEventListener("error", error);
-    source.addEventListener("message", (message) => {
-      try {
-        const payload = JSON.parse((message as MessageEvent<string>).data) as Json;
-        const receipt = payload.receipt as Json | undefined;
-        if (receipt) onEvent(mapReceipt(receipt, 0));
-      } catch {
-        /* ignore malformed frames */
-      }
+    let source: EventSource | null = null;
+    let closed = false;
+
+    const attach = (base: string) => {
+      const stream = new EventSource(`${base}/api/events`);
+      source = stream;
+      stream.addEventListener("open", () => onStatus?.("open"));
+      stream.addEventListener("error", () => onStatus?.("reconnecting"));
+      const onMessage = (message: MessageEvent<string>) => {
+        try {
+          const payload = JSON.parse(message.data) as Json;
+          const receipt = payload.receipt as Json | undefined;
+          if (receipt) onEvent(mapReceipt(receipt, 0));
+        } catch {
+          /* ignore malformed frames */
+        }
+      };
+      stream.addEventListener("message", onMessage);
+      // The receipt is indexed before its blob exists; this is the frame that says the writeback landed.
+      stream.addEventListener("receipt-written", onMessage);
+    };
+
+    void apiBase(API.baseUrl).then((base) => {
+      if (!closed) attach(base);
     });
     onStatus?.("connecting");
     return () => {
-      source.close();
+      closed = true;
+      source?.close();
       onStatus?.("closed");
     };
   }

@@ -256,7 +256,7 @@ export default function DashboardRoute() {
               </span>
             </p>
             <Button asChild variant="ghost" size="sm">
-              <Link to={focus ? `/agreements/${focus.agreement.id}` : "/agreements/new"}>
+              <Link to={focus ? `/app/agreements/${focus.agreement.id}` : "/app/agreements/new"}>
                 Open
                 <ArrowRight className="size-3.5" aria-hidden />
               </Link>
@@ -306,7 +306,7 @@ export default function DashboardRoute() {
                     <div key={evidence.blobId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <Link
-                          to={`/agreements/${stage.agreementId}/stages/${stage.id}`}
+                          to={`/app/agreements/${stage.agreementId}/stages/${stage.index}`}
                           className="truncate text-[11.5px] text-foreground transition-colors hover:text-[var(--gold)]"
                         >
                           {stage.title}

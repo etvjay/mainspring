@@ -47,6 +47,7 @@ import { Separator } from "@/components/ui/misc";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { findStage } from "@/lib/stage-id";
 
 const STEPS: { state: MilestoneState; label: string; detail: string }[] = [
   { state: "LOCKED", label: "Locked", detail: "Funds reserved, waiting on the prior stage" },
@@ -114,14 +115,21 @@ export default function StageRoute() {
   const milestones = withChainState(apiMilestones, chain.data?.stages);
   const agreement = withChainAgreement(detail.data?.agreement, chain.data?.agreement, milestones);
   const stage: Milestone | undefined = useMemo(
-    () => milestones.find((item) => item.id === stageId),
-    [milestones, stageId],
+    () => findStage(milestones, agreementId, stageId),
+    [milestones, agreementId, stageId],
   );
   const pending = usePendingWithdrawals(detail.data?.agreement.contractor.address);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
+  // Events carry the composite `${agreementId}:${index}`; the URL may carry only the index, so compare
+  // against the resolved stage rather than the raw param or the feed is empty on a bare-index link.
   const milestoneEvents = useMemo(
-    () => feed.events.filter((event) => event.milestoneId === stageId || event.type.startsWith("AGREEMENT")),
-    [feed.events, stageId],
+    () =>
+      feed.events.filter(
+        (event) =>
+          event.type.startsWith("AGREEMENT") ||
+          (stage ? event.milestoneId === stage.id || event.milestoneId === `${agreementId}:${stage.index}` : false),
+      ),
+    [feed.events, stage, agreementId],
   );
 
   async function submit() {
@@ -232,7 +240,7 @@ export default function StageRoute() {
       <PageHeader
         breadcrumb={[
           { label: "Agreements", to: "/" },
-          { label: agreement.code, to: `/agreements/${agreement.id}` },
+          { label: agreement.code, to: `/app/agreements/${agreement.id}` },
           { label: stage.title },
         ]}
         title={stage.title}
@@ -240,14 +248,14 @@ export default function StageRoute() {
         actions={
           <>
             <Button size="sm" variant="ghost" asChild>
-              <Link to={`/agreements/${agreement.id}`}>
+              <Link to={`/app/agreements/${agreement.id}`}>
                 <ArrowLeft className="size-3.5" aria-hidden />
                 Agreement
               </Link>
             </Button>
             {canUpload ? (
               <Button size="sm" variant="secondary" asChild>
-                <Link to={`/agreements/${agreement.id}/stages/${stage.id}/evidence`}>
+                <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}/evidence`}>
                   <Upload className="size-3.5" aria-hidden />
                   {stage.evidence.length ? "Add evidence" : "Upload evidence"}
                 </Link>
@@ -259,9 +267,17 @@ export default function StageRoute() {
                 Submit for review
               </Button>
             ) : null}
+            {!canUpload && !canReview && stage.evidence.length ? (
+              <Button size="sm" variant="ghost" asChild>
+                <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}/evidence`}>
+                  <FileText className="size-3.5" aria-hidden />
+                  View evidence
+                </Link>
+              </Button>
+            ) : null}
             {canReview ? (
               <Button size="sm" asChild>
-                <Link to={`/agreements/${agreement.id}/stages/${stage.id}/verify`}>
+                <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}/verify`}>
                   <ShieldCheck className="size-3.5" aria-hidden />
                   Review evidence
                 </Link>
@@ -331,7 +347,7 @@ export default function StageRoute() {
                   action={
                     canUpload ? (
                       <Button size="sm" asChild>
-                        <Link to={`/agreements/${agreement.id}/stages/${stage.id}/evidence`}>
+                        <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}/evidence`}>
                           <Upload className="size-3.5" aria-hidden />
                           Upload evidence
                         </Link>
@@ -520,7 +536,7 @@ export default function StageRoute() {
           <Lock className="size-2.5" aria-hidden />
           Evidence stays encrypted end to end; the console never uploads plaintext.
           <ArrowRight className="size-2.5" aria-hidden />
-          <Link to="/chain" className="hover:text-foreground">chain state</Link>
+          <Link to="/app/chain" className="hover:text-foreground">chain state</Link>
           <FileText className="ml-2 size-2.5" aria-hidden />
           seeded demo data
           <Dot tone="gold" />
