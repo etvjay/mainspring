@@ -16,6 +16,7 @@ import { config } from "../config.ts";
 import type { Store } from "../store/index.ts";
 import { bus } from "../store/index.ts";
 import type { WalrusStore } from "../walrus/uploader.ts";
+import { writeReceiptWithRetry } from "./receipt-writeback.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -263,28 +264,15 @@ export class Subscriber {
     }
   }
 
-  /** Receipt → Walrus record. Idempotent: replay is a no-op. */
+  /**
+   * Receipt → Walrus record. Idempotent: replay is a no-op. Bounded retries live in the helper, and it
+   * never throws: an unwritable receipt is reported through health and the loop keeps indexing.
+   */
   private async writeBack(receipt: Receipt): Promise<void> {
-    if (!this.deps.walrus) return;
-    if (this.deps.store.hasWriteback(receipt.eventId)) return;
-    const record = {
-      type: "execution-receipt",
-      receipt,
-      appendedAt: new Date().toISOString(),
-    };
-    try {
-      const written = await this.deps.walrus.write(new TextEncoder().encode(JSON.stringify(record)), {
-        epochs: 5,
-      });
-      this.deps.store.setWriteback(receipt.eventId, {
-        blobId: written.blobId,
-        blobObjectId: written.blobObjectId,
-        endEpoch: written.endEpoch,
-      });
-      bus.emit("receipt-written", { eventId: receipt.eventId, blobId: written.blobId });
-    } catch (error) {
+    const result = await writeReceiptWithRetry(this.deps, receipt);
+    if (!result.ok) {
       this.stats.errors++;
-      this.stats.lastError = `writeback: ${error instanceof Error ? error.message : String(error)}`;
+      this.stats.lastError = `writeback: ${result.error} (${result.attempts} attempts)`;
     }
   }
 }

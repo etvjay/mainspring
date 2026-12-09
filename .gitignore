@@ -16,3 +16,4 @@ data/*.log
 
 # deploy-time secrets: never bundled, never committed
 frontend/public/runtime-config.json
+api.log
