@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: milestone-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-milestone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-milestone}
+      POSTGRES_DB: ${POSTGRES_DB:-milestone}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../backend/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-milestone} -d ${POSTGRES_DB:-milestone}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db-data:
