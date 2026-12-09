@@ -1,0 +1,395 @@
+/**
+ * ReactiveEventRegistry boundary: the only place that knows how the console
+ * talks to the contract. ABIs and EIP-712 types come from packages/shared.
+ */
+import {
+  type Abi,
+  createPublicClient,
+  encodeFunctionData,
+  http,
+  keccak256,
+  parseUnits,
+  toBytes,
+  type Address,
+  type Hex,
+  type WalletClient,
+} from "viem";
+import { getConnectorClient } from "@wagmi/core";
+import { createWalletClient } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import {
+  ACTION,
+  FLAG_RELEASE_ON_APPROVAL,
+  STAGE_STATE,
+  STAGE_STATE_LABEL,
+  attestationTypedData,
+  reactiveEventRegistryAbi,
+  type RegistryAgreement,
+  type RegistryAttestation,
+  type RegistryStage,
+} from "@mainspring/shared";
+import { ARC, REGISTRY_ADDRESS } from "@/config";
+import { arcTestnet, wagmiConfig } from "@/lib/chain/arc";
+
+export const REGISTRY_ABI = reactiveEventRegistryAbi;
+export const registryConfigured = Boolean(REGISTRY_ADDRESS);
+/** Offline demo switch. The live registry is the default. */
+export const simulateTransactions = import.meta.env.VITE_SIMULATE_TX === "true";
+
+export const USDC_ABI = [
+  {
+    type: "function",
+    name: "approve",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "allowance",
+    stateMutability: "view",
+    inputs: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "balanceOf",
+    stateMutability: "view",
+    inputs: [{ name: "owner", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+] as const;
+
+export const idBytes = (id: string) => keccak256(toBytes(id));
+
+export function attestationDeadline(secondsFromNow = 3_600): bigint {
+  return BigInt(Math.floor(Date.now() / 1000) + secondsFromNow);
+}
+
+export function evidenceExpiryFromEpoch(remainingEpochs: number, epochSeconds: number): number {
+  return Math.floor(Date.now() / 1000) + Math.max(0, remainingEpochs) * epochSeconds;
+}
+export const usdc6 = (amount: string | number) => parseUnits(String(amount), 6);
+
+export const publicClient = createPublicClient({
+  chain: arcTestnet,
+  transport: http(ARC.rpcUrl),
+});
+
+export type SignerSource = "wallet" | "local" | "service";
+export interface TxSigner {
+  address: Address;
+  source: SignerSource;
+}
+
+const demoKeys: [string | undefined, Address | undefined][] = [
+  [import.meta.env.VITE_DEMO_CLIENT_KEY as string | undefined, import.meta.env.VITE_DEMO_CLIENT_ADDRESS as Address | undefined],
+  [import.meta.env.VITE_DEMO_CONTRACTOR_KEY as string | undefined, import.meta.env.VITE_DEMO_CONTRACTOR_ADDRESS as Address | undefined],
+  [import.meta.env.VITE_DEMO_VERIFIER_KEY as string | undefined, import.meta.env.VITE_DEMO_VERIFIER_ADDRESS as Address | undefined],
+];
+
+/** True when this build holds a signable local demo key for the party. */
+export function hasLocalKey(account: Address) {
+  return Boolean(localAccountFor(account));
+}
+
+/** A gitignored demo key for this exact party, else null so the injected wallet signs. */
+function localAccountFor(account: Address) {
+  const match = demoKeys.find(([, address]) => address && address.toLowerCase() === account.toLowerCase());
+  return match?.[0] ? privateKeyToAccount(match[0] as Hex) : null;
+}
+
+async function walletClient(account?: Address) {
+  return (await getConnectorClient(wagmiConfig, {
+    chainId: ARC.id,
+    ...(account ? { account } : {}),
+  })) as unknown as WalletClient;
+}
+
+function simulatedHash(): Hex {
+  const buf = crypto.getRandomValues(new Uint8Array(32));
+  return `0x${Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+async function sendCall(input: {
+  to: Address;
+  abi: readonly unknown[];
+  functionName: string;
+  args: readonly unknown[];
+  account: Address;
+  value?: bigint;
+}): Promise<{ hash: Hex; simulated: boolean; signer: TxSigner }> {
+  const signer: TxSigner = { address: input.account, source: "wallet" };
+  if (!registryConfigured || simulateTransactions) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    return { hash: simulatedHash(), simulated: true, signer };
+  }
+  const local = localAccountFor(input.account);
+  const wallet = local
+    ? (createWalletClient({ account: local, chain: arcTestnet, transport: http(ARC.rpcUrl) }) as unknown as WalletClient)
+    : await walletClient(input.account);
+  if (local) signer.source = "local";
+  const hash = await wallet.sendTransaction({
+    account: local ?? input.account,
+    chain: arcTestnet,
+    to: input.to,
+    data: encodeFunctionData({
+      abi: input.abi as Abi,
+      functionName: input.functionName as never,
+      args: input.args as never,
+    }),
+    value: input.value ?? 0n,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return { hash, simulated: false, signer };
+}
+
+export async function approveUsdc(amount: bigint, account: Address) {
+  return sendCall({
+    to: ARC.erc20Usdc,
+    abi: USDC_ABI,
+    functionName: "approve",
+    args: [REGISTRY_ADDRESS, amount],
+    account,
+  });
+}
+
+export async function readAllowance(owner: Address) {
+  return publicClient.readContract({
+    address: ARC.erc20Usdc,
+    abi: USDC_ABI,
+    functionName: "allowance",
+    args: [owner, REGISTRY_ADDRESS],
+  });
+}
+
+export async function registerAgreement(input: {
+  agreementId: Hex;
+  payee: Address;
+  verifier: Address;
+  policyHash: Hex;
+  policyVersion: number;
+  termEpochs: number;
+  agreementEnd: number;
+  amounts: bigint[];
+  releaseOnApproval: boolean;
+  account: Address;
+}) {
+  return sendCall({
+    to: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "registerAgreement",
+    args: [
+      input.agreementId,
+      input.payee,
+      input.verifier,
+      {
+        policyHash: input.policyHash,
+        policyVersion: input.policyVersion,
+        termEpochs: input.termEpochs,
+        agreementEnd: BigInt(input.agreementEnd),
+        flags: input.releaseOnApproval ? FLAG_RELEASE_ON_APPROVAL : 0,
+        amounts: input.amounts,
+      },
+    ],
+    account: input.account,
+  });
+}
+
+export async function openStage(input: { agreementId: Hex; stageId: number; account: Address }) {
+  return sendCall({
+    to: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "openStage",
+    args: [input.agreementId, input.stageId],
+    account: input.account,
+  });
+}
+
+export async function submitEvidenceTx(input: {
+  agreementId: Hex;
+  stageId: number;
+  evidenceHash: Hex;
+  evidenceExpiresAt: number;
+  account: Address;
+}) {
+  return sendCall({
+    to: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "submitEvidence",
+    args: [input.agreementId, input.stageId, input.evidenceHash, BigInt(input.evidenceExpiresAt)],
+    account: input.account,
+  });
+}
+
+export async function attestTx(input: {
+  attestation: RegistryAttestation;
+  signature: Hex;
+  account: Address;
+}) {
+  return sendCall({
+    to: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "attest",
+    args: [input.attestation, input.signature],
+    account: input.account,
+  });
+}
+
+export async function withdrawTx(account: Address) {
+  return sendCall({
+    to: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "withdraw",
+    args: [],
+    account,
+  });
+}
+
+/** Who actually sent an already-mined transaction, read from Arc. */
+export async function txSender(hash: Hex): Promise<TxSigner> {
+  try {
+    const transaction = await publicClient.getTransaction({ hash });
+    return { address: transaction.from, source: "service" };
+  } catch {
+    return { address: "0x0000000000000000000000000000000000000000", source: "service" };
+  }
+}
+
+/* ------------------------------ typed reads ------------------------------ */
+
+export async function readAgreement(agreementId: Hex): Promise<RegistryAgreement | null> {
+  const raw = await publicClient.readContract({
+    address: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "agreements",
+    args: [agreementId],
+  });
+  const [payer, payee, verifier, policyHash, policyVersion, stageCount, termEpochs, agreementEnd, createdAt, flags, active] =
+    raw as readonly [Address, Address, Address, Hex, number, number, number, bigint, bigint, number, boolean];
+  if (!active) return null;
+  return {
+    payer,
+    payee,
+    verifier,
+    policyHash,
+    policyVersion,
+    stageCount,
+    termEpochs,
+    agreementEnd: Number(agreementEnd),
+    createdAt: Number(createdAt),
+    flags,
+    active,
+  };
+}
+
+export async function readStage(agreementId: Hex, stageId: number): Promise<RegistryStage | null> {
+  try {
+    const raw = await publicClient.readContract({
+      address: REGISTRY_ADDRESS,
+      abi: REGISTRY_ABI,
+      functionName: "stages",
+      args: [agreementId, stageId],
+    });
+    const [state, amount, evidenceHash, evidenceExpiresAt, submittedAt] = raw as readonly [
+      number,
+      bigint,
+      Hex,
+      bigint,
+      bigint,
+    ];
+    return {
+      state: state as RegistryStage["state"],
+      amount,
+      evidenceHash,
+      evidenceExpiresAt: Number(evidenceExpiresAt),
+      submittedAt: Number(submittedAt),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readPendingWithdrawals(who: Address): Promise<bigint> {
+  try {
+    return await publicClient.readContract({
+      address: REGISTRY_ADDRESS,
+      abi: REGISTRY_ABI,
+      functionName: "pendingWithdrawals",
+      args: [who],
+    });
+  } catch {
+    return 0n;
+  }
+}
+
+export async function readNextSequence(agreementId: Hex): Promise<bigint> {
+  return publicClient.readContract({
+    address: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "nextSequence",
+    args: [agreementId],
+  });
+}
+
+export async function readRegistryMeta() {
+  const [domainSeparator, attestationTypehash, usdc, maxStages, maxTermEpochs, disputeTail, actionApprove, actionReject] =
+    await Promise.all([
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "domainSeparator" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "ATTESTATION_TYPEHASH" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "usdc" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "MAX_STAGES" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "MAX_TERM_EPOCHS" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "DISPUTE_TAIL" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "ACTION_APPROVE" }),
+      publicClient.readContract({ address: REGISTRY_ADDRESS, abi: REGISTRY_ABI, functionName: "ACTION_REJECT" }),
+    ]);
+  return {
+    domainSeparator,
+    attestationTypehash,
+    usdc,
+    maxStages: Number(maxStages),
+    maxTermEpochs: Number(maxTermEpochs),
+    disputeTail: Number(disputeTail),
+    actionApprove: Number(actionApprove),
+    actionReject: Number(actionReject),
+  };
+}
+
+export { ACTION, STAGE_STATE, STAGE_STATE_LABEL };
+
+export function buildAttestationTypedData(input: {
+  agreementId: Hex;
+  stageId: number;
+  action: 1 | 2;
+  evidenceHash: Hex;
+  policyHash: Hex;
+  policyVersion: number;
+  actionSequence: bigint;
+  deadline: bigint;
+}) {
+  return attestationTypedData(
+    {
+      eventId: keccak256(
+        toBytes(
+          `${input.agreementId}-${input.stageId}-${input.action}-${input.actionSequence}-${input.deadline}`,
+        ),
+      ),
+      agreementId: input.agreementId,
+      milestoneId: input.stageId,
+      action: input.action,
+      evidenceHash: input.evidenceHash,
+      policyHash: input.policyHash,
+      policyVersion: input.policyVersion,
+      actionSequence: input.actionSequence,
+      deadline: input.deadline,
+    },
+    REGISTRY_ADDRESS,
+  );
+}

@@ -1,0 +1,179 @@
+import type {
+  AgreementEventType,
+  AgreementState,
+  MilestoneState,
+  PartyRole,
+  Verdict,
+} from "@mainspring/shared";
+
+export type Hex = `0x${string}`;
+export type Role = PartyRole;
+export type EventType = AgreementEventType;
+export type { AgreementState, MilestoneState, Verdict };
+
+export interface Party {
+  role: Role;
+  name: string;
+  address: Hex;
+  suiAddress?: string;
+  signedAt?: string;
+}
+
+export type EvidenceStatus = "AVAILABLE" | "EXPIRING" | "EXPIRED";
+
+export interface Evidence {
+  blobId: string;
+  /** Walrus end epoch. The bytes are gone after this epoch; the Arc receipt is not. */
+  expiryEpoch: number;
+  uploadedAt: string;
+  sizeBytes: number;
+  contentType: string;
+  fileName: string;
+  /** keccak256 over the ciphertext manifest, mirrored on-chain. */
+  evidenceCommitment: Hex;
+  uploader: Hex;
+  /** Seal policy object id that gates decryption. */
+  policyId: string;
+  status: EvidenceStatus;
+}
+
+export interface Attestation {
+  id: string;
+  eventId: string;
+  verdict: Verdict;
+  signer: Hex;
+  signature: Hex;
+  typedDataDigest: Hex;
+  signedAt: string;
+  reason?: string;
+}
+
+export interface Milestone {
+  id: string;
+  agreementId: string;
+  index: number;
+  title: string;
+  description: string;
+  amountUsdc: string;
+  state: MilestoneState;
+  dueAt?: string;
+  evidence: Evidence[];
+  submittedAt?: string;
+  decidedAt?: string;
+  rejectionReason?: string;
+  submitTxHash?: Hex;
+  paymentTxHash?: Hex;
+  attestation?: Attestation;
+}
+
+export interface Agreement {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  state: AgreementState;
+  client: Party;
+  contractor: Party;
+  verifier: Party;
+  totalUsdc: string;
+  fundedUsdc: string;
+  paidUsdc: string;
+  createdAt: string;
+  updatedAt: string;
+  milestoneCount: number;
+  milestonesPaid: number;
+  policy: { packageId: string; registryObjectId: string; version: string };
+  fundingTxHash?: Hex;
+}
+
+export interface AgreementEvent {
+  id: string;
+  agreementId: string;
+  milestoneId?: string;
+  type: EventType;
+  actor: Hex;
+  actorRole: Role;
+  timestamp: string;
+  txHash?: Hex;
+  blockNumber?: number;
+  logIndex?: number;
+  attestationId?: string;
+  data: {
+    sequence: number;
+    milestoneTitle?: string;
+    amountUsdc?: string;
+    verdict?: Verdict;
+    blobIds?: string[];
+    reason?: string;
+    evidenceCommitment?: Hex;
+  };
+}
+
+export interface AgreementDetail {
+  agreement: Agreement;
+  milestones: Milestone[];
+  events: AgreementEvent[];
+}
+
+export interface AgreementDraft {
+  title: string;
+  description: string;
+  contractor: { name: string; address: Hex; suiAddress?: string };
+  verifier: { name: string; address: Hex; suiAddress?: string };
+  milestones: { title: string; description: string; amountUsdc: string }[];
+  evidenceEpochs: number;
+}
+
+export interface EvidenceUploadInput {
+  file: File;
+  epochs: number;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface EvidenceUploadResult {
+  evidence: Evidence;
+  agreementId: string;
+  milestoneId: string;
+}
+
+export interface DecisionInput {
+  verdict: Verdict;
+  reason?: string;
+  signature?: Hex;
+  typedDataDigest?: Hex;
+  txHash?: Hex;
+}
+
+export interface WalrusClock {
+  currentEpoch: number;
+  epochSeconds: number;
+}
+
+export interface ApiClient {
+  readonly mode: "mock" | "http";
+  listAgreements(): Promise<Agreement[]>;
+  getAgreement(id: string): Promise<AgreementDetail>;
+  createAgreement(draft: AgreementDraft): Promise<Agreement>;
+  signAgreement(id: string, signature?: Hex): Promise<Agreement>;
+  fundAgreement(id: string, input: { txHash?: Hex }): Promise<Agreement>;
+  uploadEvidence(milestoneId: string, input: EvidenceUploadInput): Promise<EvidenceUploadResult>;
+  submitMilestone(milestoneId: string, input: { txHash?: Hex }): Promise<Milestone>;
+  decideMilestone(milestoneId: string, input: DecisionInput): Promise<Milestone>;
+  listEvents(agreementId?: string): Promise<AgreementEvent[]>;
+  streamEvents(onEvent: (event: AgreementEvent) => void, onStatus?: (status: StreamStatus) => void): () => void;
+  getAttestation(eventId: string): Promise<Attestation | null>;
+  getWalrusClock(): Promise<WalrusClock>;
+}
+
+export type StreamStatus = "connecting" | "open" | "reconnecting" | "closed";
+
+export class ApiError extends Error {
+  code: string;
+  status?: number;
+  constructor(message: string, code = "api_error", status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
