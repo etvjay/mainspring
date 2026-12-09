@@ -147,7 +147,9 @@ describe("token scoping", () => {
     expect((await post("/api/agreements", PUBLIC, { title: "x", amounts: ["1"] })).status).toBe(200);
     expect((await post(`/api/agreements/${SANDBOX}/milestones/0/evaluate`, PUBLIC)).status).toBe(403);
     expect((await post("/api/evidence/upload", PUBLIC, { agreementId: SANDBOX, milestoneId: 0 })).status).toBe(403);
-    expect((await post(`/api/milestones/${SANDBOX}:0/commit`, PUBLIC, { txHash: `0x${"00".repeat(32)}` })).status).toBe(403);
+    expect((await post(`/api/milestones/${SANDBOX}:0/commit`, PUBLIC, { txHash: `0x${"00".repeat(32)}` })).status).toBe(
+      403,
+    );
   });
 
   it("rate limits the public token per IP", async () => {
