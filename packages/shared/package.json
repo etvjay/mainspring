@@ -10,7 +10,8 @@
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "import-abi": "node scripts/import-abi.mjs"
   },
   "dependencies": {
     "viem": "^2.58.10"
