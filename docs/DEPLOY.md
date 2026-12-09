@@ -85,6 +85,8 @@ Point the console at it: in the static build, `runtime-config.json` sits next to
 }
 ```
 
+`apiBase` is read at run time (`lib/runtime-config.ts → apiBase()`), for every request and for the SSE
+stream, so one build serves any host and moving the API needs no rebuild.
 `frontend/scripts/deploy-pages.mjs` and `frontend/scripts/sync-runtime-config.mjs` write that row from
 `handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
 console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.

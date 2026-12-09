@@ -133,15 +133,21 @@ const api = {
   registry,
   listAgreements: () => ({ agreements: store.listAgreements() }),
   getAgreement: (id: string) => store.getAgreement(id),
+  // The writeback is part of a receipt's story: indexed on Arc, then written to Walrus. Exposing it lets a
+  // reader see which half happened instead of inferring it from a stream it may have missed.
   receipts: () => ({
     count: store.receipts().length,
     chainHead: store.receipts().at(-1)?.eventId ?? null,
-    events: store.receipts(),
+    written: store.receipts().filter((receipt) => store.hasWriteback(receipt.eventId)).length,
+    events: store.receipts().map((receipt) => ({
+      ...receipt,
+      writeback: store.writeback(receipt.eventId),
+    })),
   }),
   getReceipt: (eventId: string) => {
     const found = store.receipts().find((r) => r.eventId === eventId);
     if (!found) throw Object.assign(new Error("receipt not found"), { status: 404 });
-    return found;
+    return { ...found, writeback: store.writeback(eventId) };
   },
 
   /**

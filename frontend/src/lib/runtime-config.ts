@@ -76,6 +76,15 @@ export async function draftToken(): Promise<string | null> {
   return (config.partyToken ?? config.publicToken)?.trim() || null;
 }
 
+/**
+ * Where the API lives. `runtime-config.json` wins over the build-time default so one build can be served
+ * against any host — the deploy docs promise exactly that, and a build-baked URL would make it false.
+ */
+export async function apiBase(fallback: string): Promise<string> {
+  const config = await runtimeConfig();
+  return (config.apiBase?.trim() || fallback).replace(/\/$/, "");
+}
+
 /** True when this deployment can draft but holds no party or verifier token. */
 export async function isPublicSandbox(): Promise<boolean> {
   const config = await runtimeConfig();
