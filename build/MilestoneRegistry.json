@@ -1,0 +1,683 @@
+{
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "contract IERC20",
+          "name": "_usdc",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "BadSequence",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "BadSignature",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "BadState",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "EvidenceExpiryTooShort",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "Expired",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotContractor",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotVerifier",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ReusedEvent",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "StaleAttestation",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "TermTooLong",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "TransferFailed",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "ZeroAmount",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "client",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "verifier",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "policyHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint32",
+          "name": "policyVersion",
+          "type": "uint32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint32",
+          "name": "milestoneCount",
+          "type": "uint32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint32",
+          "name": "termEpochs",
+          "type": "uint32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "agreementEnd",
+          "type": "uint64"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "totalEscrow",
+          "type": "uint256"
+        }
+      ],
+      "name": "AgreementRegistered",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "eventId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint8",
+          "name": "action",
+          "type": "uint8"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "evidenceHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "actionSequence",
+          "type": "uint64"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "timestamp",
+          "type": "uint64"
+        }
+      ],
+      "name": "ExecutionReceipt",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        }
+      ],
+      "name": "MilestoneOpened",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "evidenceHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "evidenceExpiresAt",
+          "type": "uint64"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint64",
+          "name": "actionSequence",
+          "type": "uint64"
+        }
+      ],
+      "name": "MilestoneSubmitted",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "Withdrawal",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "ATTESTATION_TYPEHASH",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "DISPUTE_TAIL",
+      "outputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "MAX_TERM_EPOCHS",
+      "outputs": [
+        {
+          "internalType": "uint32",
+          "name": "",
+          "type": "uint32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "actionSequence",
+      "outputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "agreements",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "client",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "verifier",
+          "type": "address"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "policyHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "policyVersion",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "milestoneCount",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "termEpochs",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "agreementEnd",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "createdAt",
+          "type": "uint64"
+        },
+        {
+          "internalType": "bool",
+          "name": "active",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "eventId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint8",
+          "name": "action",
+          "type": "uint8"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "evidenceHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "actionSeq",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "deadline",
+          "type": "uint64"
+        },
+        {
+          "internalType": "bytes",
+          "name": "signature",
+          "type": "bytes"
+        }
+      ],
+      "name": "attest",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "domainSeparator",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "name": "eventUsed",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "",
+          "type": "uint32"
+        }
+      ],
+      "name": "milestones",
+      "outputs": [
+        {
+          "internalType": "enum MilestoneRegistry.State",
+          "name": "state",
+          "type": "uint8"
+        },
+        {
+          "internalType": "uint128",
+          "name": "amount",
+          "type": "uint128"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "evidenceHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "evidenceExpiresAt",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "submittedAt",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        }
+      ],
+      "name": "nextSequence",
+      "outputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        }
+      ],
+      "name": "openMilestone",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "pendingWithdrawals",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "verifier",
+          "type": "address"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "policyHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "policyVersion",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "milestoneCount",
+          "type": "uint32"
+        },
+        {
+          "internalType": "uint128",
+          "name": "amountPerMilestone",
+          "type": "uint128"
+        },
+        {
+          "internalType": "uint64",
+          "name": "agreementEnd",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint32",
+          "name": "termEpochs",
+          "type": "uint32"
+        }
+      ],
+      "name": "registerAgreement",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "agreementId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint32",
+          "name": "milestoneId",
+          "type": "uint32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "evidenceHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint64",
+          "name": "evidenceExpiresAt",
+          "type": "uint64"
+        }
+      ],
+      "name": "submitMilestone",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "usdc",
+      "outputs": [
+        {
+          "internalType": "contract IERC20",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "withdraw",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60e060405234801561000f575f5ffd5b506040516116c53803806116c583398101604081905261002e916100eb565b6001600160a01b03811660809081523360c0908152604080517f8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f60208201527f110a05efa21ca63e7ff7ede802bb67bc38bd40f0277318071b0d9e0e960d34a6918101919091527fc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc6606082015246928101929092523060a08301520160408051601f19818403018152919052805160209091012060a05250610118565b5f602082840312156100fb575f5ffd5b81516001600160a01b0381168114610111575f5ffd5b9392505050565b60805160a05160c05161156e6101575f395f61027b01525f818161043e015261067201525f818161017901528181610ab50152610f2a015261156e5ff3fe608060405234801561000f575f5ffd5b5060043610610106575f3560e01c80638da5cb5b1161009e578063e31b42941161006e578063e31b4294146103c2578063e527b356146103ea578063e9833b07146103fd578063f3f437031461041a578063f698da2514610439575f5ffd5b80638da5cb5b146102765780639e1f68c71461029d5780639fa5bd1a1461039c578063bd51f42e146103af575f5ffd5b80633e413bee116100d95780633e413bee1461017457806360173451146101b357806382cff618146102225780638318530214610244575f5ffd5b806307090c1f1461010a5780630d3417aa146101445780632d0fa898146101595780633ccfd60b1461016c575b5f5ffd5b6101317fbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe98481565b6040519081526020015b60405180910390f35b61015761015236600461118c565b610460565b005b61015761016736600461125c565b610845565b610157610a31565b61019b7f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b03909116815260200161013b565b6102116101c136600461129f565b600160208181525f9384526040808520909152918352912080549181015460029091015460ff83169261010090046001600160801b031691906001600160401b0380821691600160401b90041685565b60405161013b9594939291906112dd565b61022c62278d0081565b6040516001600160401b03909116815260200161013b565b610266610252366004611333565b60026020525f908152604090205460ff1681565b604051901515815260200161013b565b61019b7f000000000000000000000000000000000000000000000000000000000000000081565b61032c6102ab366004611333565b5f60208190529081526040902080546001820154600283015460038401546004909401546001600160a01b039384169492841693909116919063ffffffff808216916401000000008104821691600160401b82041690600160601b81046001600160401b0390811691600160a01b810490911690600160e01b900460ff168a565b604080516001600160a01b039b8c168152998b1660208b01529790991696880196909652606087019490945263ffffffff928316608087015290821660a08601521660c08401526001600160401b0390811660e0840152166101008201529015156101208201526101400161013b565b6101576103aa36600461129f565b610b74565b61022c6103bd366004611333565b610c45565b61022c6103d0366004611333565b60036020525f90815260409020546001600160401b031681565b6101576103f8366004611360565b610c6d565b610405603581565b60405163ffffffff909116815260200161013b565b610131610428366004611401565b60046020525f908152604090205481565b6101317f000000000000000000000000000000000000000000000000000000000000000081565b5f8881526020819052604090206004810154600160e01b900460ff1661049957604051634291db1560e11b815260040160405180910390fd5b836001600160401b03164211156104c357604051630407b05b60e31b815260040160405180910390fd5b5f8a81526002602052604090205460ff16156104f25760405163467d0acd60e01b815260040160405180910390fd5b5f89815260036020526040902054610514906001600160401b03166001611435565b6001600160401b0316856001600160401b0316146105455760405163b986d7fb60e01b815260040160405180910390fd5b5f89815260016020908152604080832063ffffffff8c16845290915290206003815460ff16600581111561057b5761057b6112c9565b1461059957604051634291db1560e11b815260040160405180910390fd5b868160010154146105bd57604051637f65ad7160e11b815260040160405180910390fd5b60038201546004830154604080517fbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe98460208201529081018e9052606081018d905263ffffffff808d16608083015260ff8c1660a083015260c082018b905260e082019390935291166101008201526001600160401b0380881661012083015286166101408201525f906101600160408051601f1981840301815290829052805160209182012061190160f01b918301919091527f000000000000000000000000000000000000000000000000000000000000000060228301526042820181905291505f9060620160408051601f19818403018152919052805160209091012060028501549091506001600160a01b03166106d8828888611043565b6001600160a01b0316146106ff57604051635cd5d23360e01b815260040160405180910390fd5b5f8d81526002602090815260408083208054600160ff1990911681179091558f84526003909252909120805467ffffffffffffffff19166001600160401b038b1617905560ff8b1690036107a2578254600460ff19909116811780855560018601546001600160a01b03165f9081526020929092526040822080546101009092046001600160801b0316929091610797908490611454565b909155506107d69050565b8960ff166002036107bd57825460ff191660051783556107d6565b604051634291db1560e11b815260040160405180910390fd5b6040805160ff8c168152602081018b90526001600160401b038a8116828401524216606082015290518e9163ffffffff8e16918f917f52e5ddf64a2e51cf1f6f0a7e3ce5c47a8f76e8be1261615d831956766b3c8dfc919081900360800190a450505050505050505050505050565b5f84815260208190526040902060018101546001600160a01b0316331461087f57604051635ab64fb560e01b815260040160405180910390fd5b60048101546108a29062278d0090600160601b90046001600160401b0316611435565b6001600160401b0316826001600160401b031610806108ca575042826001600160401b031611155b156108e8576040516314bee1d560e01b815260040160405180910390fd5b5f85815260016020908152604080832063ffffffff8816845290915290206002815460ff16600581111561091e5761091e6112c9565b1461093c57604051634291db1560e11b815260040160405180910390fd5b805460ff19166003908117825560018201859055600282018054426001600160401b03908116600160401b026fffffffffffffffffffffffffffffffff1990921687821617919091179091555f888152602092909252604082208054909183916109a69116611467565b91906101000a8154816001600160401b0302191690836001600160401b03160217905590508563ffffffff16877f5abf8d54050f1a77fb0cb75a0f19bc798f68073f542f5761297ff7b454b32e62878785604051610a20939291909283526001600160401b03918216602084015216604082015260600190565b60405180910390a350505050505050565b335f9081526004602052604090205480610a7c5760405162461bcd60e51b81526020600482015260076024820152664e4f5448494e4760c81b60448201526064015b60405180910390fd5b335f81815260046020819052604080832092909255905163a9059cbb60e01b815290810191909152602481018290526001600160a01b037f0000000000000000000000000000000000000000000000000000000000000000169063a9059cbb906044016020604051808303815f875af1158015610afb573d5f5f3e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610b1f9190611491565b610b3c576040516312171d8360e31b815260040160405180910390fd5b60405181815233907f7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b659060200160405180910390a250565b5f82815260208190526040902060018101546001600160a01b03163314610bae57604051635ab64fb560e01b815260040160405180910390fd5b5f83815260016020818152604080842063ffffffff8716855290915290912090815460ff166005811115610be457610be46112c9565b14610c0257604051634291db1560e11b815260040160405180910390fd5b805460ff1916600217815560405163ffffffff84169085907ffd9bec63443c814865a5c43d12d0456f5cac23a9afa8a5d048a40aded69b9410905f90a350505050565b5f81815260036020526040812054610c67906001600160401b03166001611435565b92915050565b826001600160801b03165f03610c9657604051631f2a200560e01b815260040160405180910390fd5b63ffffffff81161580610caf5750603563ffffffff8216115b15610ccd57604051631df5a9ed60e21b815260040160405180910390fd5b5f898152602081905260409020546001600160a01b031615610d1a5760405162461bcd60e51b815260206004820152600660248201526545584953545360d01b6044820152606401610a73565b5f610d3463ffffffff86166001600160801b0386166114b0565b90505f5f5f8c81526020019081526020015f20905033815f015f6101000a8154816001600160a01b0302191690836001600160a01b0316021790555089816001015f6101000a8154816001600160a01b0302191690836001600160a01b0316021790555088816002015f6101000a8154816001600160a01b0302191690836001600160a01b0316021790555087816003018190555086816004015f6101000a81548163ffffffff021916908363ffffffff160217905550858160040160046101000a81548163ffffffff021916908363ffffffff160217905550828160040160086101000a81548163ffffffff021916908363ffffffff1602179055508381600401600c6101000a8154816001600160401b0302191690836001600160401b03160217905550428160040160146101000a8154816001600160401b0302191690836001600160401b03160217905550600181600401601c6101000a81548160ff0219169083151502179055505f5f90505b8663ffffffff168163ffffffff161015610f07575f8c815260016020818152604080842063ffffffff86168552909152909120805470ffffffffffffffffffffffffffffffffff19166101006001600160801b038a1602178217905501610ea5565b506040516323b872dd60e01b8152336004820152306024820152604481018390527f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316906323b872dd906064016020604051808303815f875af1158015610f78573d5f5f3e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610f9c9190611491565b610fb9576040516312171d8360e31b815260040160405180910390fd5b604080516001600160a01b038b81168252602082018b905263ffffffff8a8116838501528981166060840152861660808301526001600160401b03871660a083015260c082018590529151918c169133918e917f19dd894da41a1d9a1b4689d81afec056aadb9bc98f27bf4855c04598565b26fc9181900360e00190a45050505050505050505050565b5f6041821461106557604051635cd5d23360e01b815260040160405180910390fd5b5f61107360208285876114c7565b61107c916114ee565b90505f61108d6040602086886114c7565b611096916114ee565b90505f858560408181106110ac576110ac61150b565b919091013560f81c915050601b8110156110ce576110cb601b8261151f565b90505b604080515f808252602082018084528a905260ff841692820192909252606081018590526080810184905260019060a0016020604051602081039080840390855afa15801561111f573d5f5f3e3d5ffd5b5050604051601f1901519150506001600160a01b03811661115357604051635cd5d23360e01b815260040160405180910390fd5b979650505050505050565b803563ffffffff81168114611171575f5ffd5b919050565b80356001600160401b0381168114611171575f5ffd5b5f5f5f5f5f5f5f5f5f6101008a8c0312156111a5575f5ffd5b8935985060208a013597506111bc60408b0161115e565b965060608a013560ff811681146111d1575f5ffd5b955060808a013594506111e660a08b01611176565b93506111f460c08b01611176565b925060e08a01356001600160401b0381111561120e575f5ffd5b8a01601f81018c1361121e575f5ffd5b80356001600160401b03811115611233575f5ffd5b8c6020828401011115611244575f5ffd5b60208201935080925050509295985092959850929598565b5f5f5f5f6080858703121561126f575f5ffd5b8435935061127f6020860161115e565b92506040850135915061129460608601611176565b905092959194509250565b5f5f604083850312156112b0575f5ffd5b823591506112c06020840161115e565b90509250929050565b634e487b7160e01b5f52602160045260245ffd5b60a08101600687106112fd57634e487b7160e01b5f52602160045260245ffd5b9581526001600160801b0394909416602085015260408401929092526001600160401b0390811660608401521660809091015290565b5f60208284031215611343575f5ffd5b5035919050565b80356001600160a01b0381168114611171575f5ffd5b5f5f5f5f5f5f5f5f5f6101208a8c031215611379575f5ffd5b8935985061138960208b0161134a565b975061139760408b0161134a565b965060608a013595506113ac60808b0161115e565b94506113ba60a08b0161115e565b935060c08a01356001600160801b03811681146113d5575f5ffd5b92506113e360e08b01611176565b91506113f26101008b0161115e565b90509295985092959850929598565b5f60208284031215611411575f5ffd5b61141a8261134a565b9392505050565b634e487b7160e01b5f52601160045260245ffd5b6001600160401b038181168382160190811115610c6757610c67611421565b80820180821115610c6757610c67611421565b5f6001600160401b0382166001600160401b03810361148857611488611421565b60010192915050565b5f602082840312156114a1575f5ffd5b8151801515811461141a575f5ffd5b8082028115828204841417610c6757610c67611421565b5f5f858511156114d5575f5ffd5b838611156114e1575f5ffd5b5050820193919092039150565b80356020831015610c67575f19602084900360031b1b1692915050565b634e487b7160e01b5f52603260045260245ffd5b60ff8181168382160190811115610c6757610c6761142156fea26469706673582212205f95fbad33ca33b37ac92b3c98ec2b4dafa744446e32d8f25faf318a566b320a64736f6c634300081c0033"
+}
