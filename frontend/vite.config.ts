@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
-      "@clause/shared": path.resolve(import.meta.dirname, "../packages/shared/src/index.ts"),
+      "@reactive/shared": path.resolve(import.meta.dirname, "../packages/shared/src/index.ts"),
     },
   },
   build: {

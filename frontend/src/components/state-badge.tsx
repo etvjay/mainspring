@@ -44,18 +44,18 @@ export function AgreementStateBadge({ state }: { state: AgreementState }) {
   );
 }
 
-const milestoneLabel: Record<MilestoneState, string> = {
+const stageLabel: Record<MilestoneState, string> = {
   LOCKED: "Locked",
   OPEN: "Open",
   SUBMITTED: "In review",
   PAID: "Paid",
 };
 
-export function MilestoneStateBadge({ state }: { state: MilestoneState }) {
+export function StageStateBadge({ state }: { state: MilestoneState }) {
   return (
     <Badge variant={milestoneTone[state]}>
       <Dot tone={milestoneTone[state]} pulse={state === "SUBMITTED"} />
-      {milestoneLabel[state]}
+      {stageLabel[state]}
     </Badge>
   );
 }

@@ -78,6 +78,21 @@ export default function ChainStateRoute() {
         }
       />
 
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        {[
+          { name: "Agreement", detail: "Parties, value and state, owned by the registry." },
+          { name: "Stage", detail: "The unit of work and release: locked → open → submitted → paid." },
+          { name: "Evidence commitment", detail: "keccak over the ciphertext manifest, recorded on Arc." },
+          { name: "Attestation", detail: "EIP-712 verdict by the enumerated verifier." },
+          { name: "Receipt", detail: "Event id + tx hash; writeback is idempotent on both." },
+        ].map((primitive) => (
+          <div key={primitive.name} className="rounded-lg border border-[var(--line)] bg-[#0a0d12]/70 p-3">
+            <p className="text-[11px] font-medium text-foreground">{primitive.name}</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-[var(--muted-2)]">{primitive.detail}</p>
+          </div>
+        ))}
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
@@ -210,7 +225,7 @@ export default function ChainStateRoute() {
                 <Link2 className="size-3.5 text-muted-foreground" aria-hidden />
                 Registry contract
               </CardTitle>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">ArcMilestoneRegistry · one address per deployment.</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">ReactiveEventRegistry · one address per deployment.</p>
             </div>
             <Badge variant={registryConfigured ? "teal" : "gold"}>
               {registryConfigured ? "configured" : "not configured"}
@@ -278,7 +293,7 @@ export default function ChainStateRoute() {
 }`}
             </pre>
             <p className="mt-2 text-[10px] leading-relaxed text-[var(--muted-2)]">
-              Milestone states: LOCKED → OPEN → SUBMITTED → PAID, with SUBMITTED → OPEN on rejection. Agreement states:
+              Stage states: LOCKED → OPEN → SUBMITTED → PAID, with SUBMITTED → OPEN on rejection. Agreement states:
               DRAFT → ACTIVE → COMPLETED.
             </p>
           </CardContent>

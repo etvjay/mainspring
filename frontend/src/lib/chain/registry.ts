@@ -13,13 +13,13 @@ import {
   type WalletClient,
 } from "viem";
 import { getConnectorClient } from "@wagmi/core";
-import { arcMilestoneRegistryAbi, attestationTypedData, verdictCode } from "@clause/shared";
+import { reactiveEventRegistryAbi, attestationTypedData, verdictCode } from "@reactive/shared";
 import type { Agreement, Milestone } from "@/lib/api/types";
 import { ARC, REGISTRY_ADDRESS, registryConfigured } from "@/config";
 import { arcTestnet, wagmiConfig } from "@/lib/chain/arc";
 
 export { verdictCode };
-export const REGISTRY_ABI = arcMilestoneRegistryAbi;
+export const REGISTRY_ABI = reactiveEventRegistryAbi;
 
 export const idBytes = (id: string) => keccak256(toBytes(id));
 
@@ -151,7 +151,7 @@ export async function sendRegistryAction(
     chain: arcTestnet,
     to: REGISTRY_ADDRESS as Hex,
     data: encodeFunctionData({
-      abi: arcMilestoneRegistryAbi,
+      abi: reactiveEventRegistryAbi,
       functionName: call.functionName,
       args: call.args,
     }),

@@ -18,12 +18,12 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
 
-type DraftMilestone = { key: string; title: string; description: string; amount: string };
+type DraftStage = { key: string; title: string; description: string; amount: string };
 
 const EXAMPLE = {
   title: "Halcyon — bridge adapter audit",
   description:
-    "Two-phase review of the Halcyon bridge adapter: interface and threat model first, then a full audit with fix verification. Evidence is sealed to the verifier; escrow releases per verified milestone.",
+    "Two-phase review of the Halcyon bridge adapter: interface and threat model first, then a full audit with fix verification. Evidence is sealed to the verifier; escrow releases per verified stage.",
   contractor: { name: "Northwind Security", address: "0x71aB5C93f0D2e7B84A6c1E9d3F508cA2b7D46e21" },
   verifier: { name: "Signal Council", address: "0x8eF2d6B9a4C17e05F3b8D2a6E9c4017b5A3d8f62" },
   milestones: [
@@ -43,13 +43,13 @@ export default function NewAgreementRoute() {
   const [verifierName, setVerifierName] = useState("");
   const [verifierAddress, setVerifierAddress] = useState("");
   const [epochs, setEpochs] = useState(WALRUS.minEpochs + 9);
-  const [milestones, setMilestones] = useState<DraftMilestone[]>([
+  const [stages, setStages] = useState<DraftStage[]>([
     { key: crypto.randomUUID(), title: "", description: "", amount: "" },
   ]);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
 
-  const total = milestones.reduce((sum, milestone) => sum + Number(milestone.amount || 0), 0);
+  const total = stages.reduce((sum, stage) => sum + Number(stage.amount || 0), 0);
   const errors = useMemo(() => {
     const next: Record<string, string> = {};
     if (title.trim().length < 4) next.title = "Give the agreement a name of at least four characters.";
@@ -58,17 +58,17 @@ export default function NewAgreementRoute() {
     if (!isAddress(contractorAddress)) next.contractorAddress = "Enter the contractor's 0x address.";
     if (!verifierName.trim()) next.verifierName = "Name the verifier.";
     if (!isAddress(verifierAddress)) next.verifierAddress = "Enter the verifier's 0x address.";
-    milestones.forEach((milestone, index) => {
-      if (!milestone.title.trim()) next[`m${index}.title`] = "Every milestone needs a title.";
-      if (!(Number(milestone.amount) > 0)) next[`m${index}.amount`] = "Set an amount above zero.";
+    stages.forEach((stage, index) => {
+      if (!stage.title.trim()) next[`m${index}.title`] = "Every stage needs a title.";
+      if (!(Number(stage.amount) > 0)) next[`m${index}.amount`] = "Set an amount above zero.";
     });
     if (total <= 0) next.total = "The agreement needs value.";
     return next;
-  }, [title, description, contractorName, contractorAddress, verifierName, verifierAddress, milestones, total]);
+  }, [title, description, contractorName, contractorAddress, verifierName, verifierAddress, stages, total]);
   const valid = Object.keys(errors).length === 0;
 
-  function updateMilestone(key: string, patch: Partial<DraftMilestone>) {
-    setMilestones((current) => current.map((milestone) => (milestone.key === key ? { ...milestone, ...patch } : milestone)));
+  function updateStage(key: string, patch: Partial<DraftStage>) {
+    setStages((current) => current.map((stage) => (stage.key === key ? { ...stage, ...patch } : stage)));
   }
 
   async function create() {
@@ -84,10 +84,10 @@ export default function NewAgreementRoute() {
         description: description.trim(),
         contractor: { name: contractorName.trim(), address: contractorAddress as Hex },
         verifier: { name: verifierName.trim(), address: verifierAddress as Hex },
-        milestones: milestones.map((milestone) => ({
-          title: milestone.title.trim(),
-          description: milestone.description.trim() || "Deliverable defined in the agreement scope.",
-          amountUsdc: Number(milestone.amount).toFixed(2),
+        milestones: stages.map((stage) => ({
+          title: stage.title.trim(),
+          description: stage.description.trim() || "Deliverable defined in the agreement scope.",
+          amountUsdc: Number(stage.amount).toFixed(2),
         })),
         evidenceEpochs: epochs,
       });
@@ -108,7 +108,7 @@ export default function NewAgreementRoute() {
     setContractorAddress(EXAMPLE.contractor.address);
     setVerifierName(EXAMPLE.verifier.name);
     setVerifierAddress(EXAMPLE.verifier.address);
-    setMilestones(EXAMPLE.milestones.map((milestone) => ({ ...milestone, key: crypto.randomUUID() })));
+    setStages(EXAMPLE.milestones.map((stage) => ({ ...stage, key: crypto.randomUUID() })));
     toast.success("Example scope loaded");
   }
 
@@ -122,7 +122,7 @@ export default function NewAgreementRoute() {
         breadcrumb={[{ label: "Agreements", to: "/" }, { label: "New" }]}
         eyebrow="Client workbench"
         title="Draft an agreement"
-        description="Set the milestones and amounts first. The contractor countersigns, escrow is funded in USDC, and each release waits on a verifier attestation."
+        description="Define the stages and what each releases. The contractor countersigns, escrow is funded in USDC, and every release waits on a verifier attestation."
         actions={
           <>
             <Button variant="ghost" size="sm" onClick={loadExample}>
@@ -228,47 +228,47 @@ export default function NewAgreementRoute() {
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle>Milestones</CardTitle>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Sequential. Each one releases its own USDC.</p>
+                <CardTitle>Stages</CardTitle>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Whatever the agreement needs: one invoice stage, or many. Each releases its own USDC.</p>
               </div>
-              <Badge variant="muted">{milestones.length}</Badge>
+              <Badge variant="muted">{stages.length}</Badge>
             </CardHeader>
             <CardContent className="space-y-3">
-              {milestones.map((milestone, index) => (
-                <div key={milestone.key} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+              {stages.map((stage, index) => (
+                <div key={stage.key} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-[var(--muted-2)]">Milestone {String(index + 1).padStart(2, "0")}</span>
+                    <span className="font-mono text-[10px] text-[var(--muted-2)]">Stage {String(index + 1).padStart(2, "0")}</span>
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`Remove milestone ${index + 1}`}
-                      disabled={milestones.length === 1}
-                      onClick={() => setMilestones((current) => current.filter((item) => item.key !== milestone.key))}
+                      aria-label={`Remove stage ${index + 1}`}
+                      disabled={stages.length === 1}
+                      onClick={() => setStages((current) => current.filter((item) => item.key !== stage.key))}
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </Button>
                   </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px]">
                     <div>
-                      <Label htmlFor={`m-title-${milestone.key}`}>Title</Label>
+                      <Label htmlFor={`m-title-${stage.key}`}>Title</Label>
                       <Input
-                        id={`m-title-${milestone.key}`}
-                        value={milestone.title}
-                        onChange={(event) => updateMilestone(milestone.key, { title: event.target.value })}
+                        id={`m-title-${stage.key}`}
+                        value={stage.title}
+                        onChange={(event) => updateStage(stage.key, { title: event.target.value })}
                         placeholder="Threat model & scope lock"
                         className="mt-1.5"
                       />
                       {fieldError(`m${index}.title`) ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError(`m${index}.title`)}</p> : null}
                     </div>
                     <div>
-                      <Label htmlFor={`m-amount-${milestone.key}`}>Amount (USDC)</Label>
+                      <Label htmlFor={`m-amount-${stage.key}`}>Amount (USDC)</Label>
                       <Input
-                        id={`m-amount-${milestone.key}`}
+                        id={`m-amount-${stage.key}`}
                         type="number"
                         min="0"
                         step="0.01"
-                        value={milestone.amount}
-                        onChange={(event) => updateMilestone(milestone.key, { amount: event.target.value })}
+                        value={stage.amount}
+                        onChange={(event) => updateStage(stage.key, { amount: event.target.value })}
                         placeholder="8000"
                         className="num mt-1.5"
                       />
@@ -276,11 +276,11 @@ export default function NewAgreementRoute() {
                     </div>
                   </div>
                   <Input
-                    value={milestone.description}
-                    onChange={(event) => updateMilestone(milestone.key, { description: event.target.value })}
+                    value={stage.description}
+                    onChange={(event) => updateStage(stage.key, { description: event.target.value })}
                     placeholder="What evidence will prove this is done?"
                     className="mt-2 text-[12px]"
-                    aria-label={`Milestone ${index + 1} evidence definition`}
+                    aria-label={`Stage ${index + 1} evidence definition`}
                   />
                 </div>
               ))}
@@ -288,14 +288,14 @@ export default function NewAgreementRoute() {
                 variant="secondary"
                 size="sm"
                 onClick={() =>
-                  setMilestones((current) => [
+                  setStages((current) => [
                     ...current,
                     { key: crypto.randomUUID(), title: "", description: "", amount: "" },
                   ])
                 }
               >
                 <Plus className="size-3.5" aria-hidden />
-                Add milestone
+                Add stage
               </Button>
             </CardContent>
           </Card>
@@ -337,13 +337,13 @@ export default function NewAgreementRoute() {
               </div>
               <Separator />
               <ul className="space-y-1.5">
-                {milestones.map((milestone, index) => (
-                  <li key={milestone.key} className="flex items-center justify-between gap-2 text-[11px]">
+                {stages.map((stage, index) => (
+                  <li key={stage.key} className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="truncate text-muted-foreground">
                       <span className="font-mono text-[10px] text-[var(--muted-2)]">{String(index + 1).padStart(2, "0")}</span>{" "}
-                      {milestone.title || "Untitled milestone"}
+                      {stage.title || "Untitled stage"}
                     </span>
-                    <span className="num text-foreground">{usdc(milestone.amount || 0, { symbol: false })}</span>
+                    <span className="num text-foreground">{usdc(stage.amount || 0, { symbol: false })}</span>
                   </li>
                 ))}
               </ul>

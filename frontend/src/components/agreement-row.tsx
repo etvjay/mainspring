@@ -16,18 +16,18 @@ const segmentTone: Record<Milestone["state"], string> = {
 
 export function AgreementRow({
   agreement,
-  milestones,
+  stages,
   role,
   now,
 }: {
   agreement: Agreement;
-  milestones: Milestone[];
+  stages: Milestone[];
   role: Role;
   now: number;
 }) {
-  const progress = progressOf(milestones);
-  const action = nextAction(agreement, milestones);
-  const evidenceCount = milestones.reduce((sum, milestone) => sum + milestone.evidence.length, 0);
+  const progress = progressOf(stages);
+  const action = nextAction(agreement, stages);
+  const evidenceCount = stages.reduce((sum, stage) => sum + stage.evidence.length, 0);
   const waitingOnYou = action.role === role && agreement.state === "ACTIVE";
 
   return (
@@ -81,10 +81,10 @@ export function AgreementRow({
 
           <div className="mt-3 flex items-center gap-3">
             <div className="flex h-1 flex-1 gap-1" aria-hidden>
-              {milestones.map((milestone) => (
-                <span key={milestone.id} className={cn("flex-1 rounded-full", segmentTone[milestone.state])} />
+              {stages.map((stage) => (
+                <span key={stage.id} className={cn("flex-1 rounded-full", segmentTone[stage.state])} />
               ))}
-              {milestones.length === 0 ? <span className="flex-1 rounded-full bg-white/10" /> : null}
+              {stages.length === 0 ? <span className="flex-1 rounded-full bg-white/10" /> : null}
             </div>
             <span className="font-mono text-[10px] text-[var(--muted-2)]">
               {progress.paid}/{progress.total}

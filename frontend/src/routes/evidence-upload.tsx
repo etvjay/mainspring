@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 const MAX_BYTES = 25 * 1024 * 1024;
 
 export default function EvidenceUploadRoute() {
-  const { agreementId = "", milestoneId = "" } = useParams();
+  const { agreementId = "", stageId = "" } = useParams();
   const { role } = usePersona();
   const now = useNow(1000);
   const queryClient = useQueryClient();
@@ -56,10 +56,10 @@ export default function EvidenceUploadRoute() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const agreement = detail.data?.agreement;
-  const milestone = detail.data?.milestones.find((item) => item.id === milestoneId);
+  const stage = detail.data?.milestones.find((item) => item.id === stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const expiry = epochExpiry(currentEpoch + epochs, currentEpoch);
-  const canUpload = role === "CONTRACTOR" && milestone?.state === "OPEN";
+  const canUpload = role === "CONTRACTOR" && stage?.state === "OPEN";
 
   function pick(next: File | null) {
     setError(null);
@@ -72,12 +72,12 @@ export default function EvidenceUploadRoute() {
   }
 
   async function upload() {
-    if (!file || !milestone) return;
+    if (!file || !stage) return;
     setUploading(true);
     setError(null);
     setProgress(0);
     try {
-      const result = await api.uploadEvidence(milestone.id, {
+      const result = await api.uploadEvidence(stage.id, {
         file,
         epochs,
         onProgress: (fraction) => setProgress(fraction),
@@ -105,14 +105,14 @@ export default function EvidenceUploadRoute() {
     );
   }
 
-  if (!agreement || !milestone) {
-    return <ErrorState title="Milestone not found" message="That milestone is not part of this agreement." onRetry={() => void detail.refetch()} />;
+  if (!agreement || !stage) {
+    return <ErrorState title="Stage not found" message="That stage is not part of this agreement." onRetry={() => void detail.refetch()} />;
   }
 
   const tooShort = epochs < 10;
-  const evidenceForMilestone = uploaded && !milestone.evidence.some((item) => item.blobId === uploaded.blobId)
-    ? [...milestone.evidence, uploaded]
-    : milestone.evidence;
+  const attachedEvidence = uploaded && !stage.evidence.some((item) => item.blobId === uploaded.blobId)
+    ? [...stage.evidence, uploaded]
+    : stage.evidence;
 
   return (
     <>
@@ -120,7 +120,7 @@ export default function EvidenceUploadRoute() {
         breadcrumb={[
           { label: "Agreements", to: "/" },
           { label: agreement.code, to: `/agreements/${agreement.id}` },
-          { label: milestone.title, to: `/agreements/${agreement.id}/milestones/${milestone.id}` },
+          { label: stage.title, to: `/agreements/${agreement.id}/stages/${stage.id}` },
           { label: "Evidence" },
         ]}
         eyebrow="Contractor workbench"
@@ -128,18 +128,18 @@ export default function EvidenceUploadRoute() {
         description="The file is encrypted in your browser with a Seal policy, uploaded to Walrus as ciphertext, and anchored on Arc as a commitment. No one — including this console — sees the plaintext."
         actions={
           <Button variant="ghost" size="sm" asChild>
-            <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}`}>
+            <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
               <ArrowLeft className="size-3.5" aria-hidden />
-              Milestone
+              Stage
             </Link>
           </Button>
         }
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] px-4 py-3">
-        <span className="text-[11px] text-muted-foreground">Milestone</span>
-        <span className="text-[12.5px] font-medium text-foreground">{milestone.title}</span>
-        <Badge variant={milestone.state === "OPEN" ? "gold" : "muted"}>{milestone.state === "OPEN" ? "Open for evidence" : milestone.state.toLowerCase()}</Badge>
+        <span className="text-[11px] text-muted-foreground">Stage</span>
+        <span className="text-[12.5px] font-medium text-foreground">{stage.title}</span>
+        <Badge variant={stage.state === "OPEN" ? "gold" : "muted"}>{stage.state === "OPEN" ? "Open for evidence" : stage.state.toLowerCase()}</Badge>
         <span className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
           <RoleChip role="CONTRACTOR" />
           {agreement.contractor.name}
@@ -150,8 +150,8 @@ export default function EvidenceUploadRoute() {
         <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-[rgba(240,180,76,0.25)] bg-[rgba(240,180,76,0.06)] p-3.5">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-[var(--gold)]" aria-hidden />
           <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-            {milestone.state !== "OPEN"
-              ? `This milestone is ${milestone.state.toLowerCase()}; evidence can only be attached while it is open.`
+            {stage.state !== "OPEN"
+              ? `This stage is ${stage.state.toLowerCase()}; evidence can only be attached while it is open.`
               : "Switch the demo lens to Contractor to attach evidence. The upload path is unchanged."}
           </p>
         </div>
@@ -349,7 +349,7 @@ export default function EvidenceUploadRoute() {
                   <EvidenceRow evidence={uploaded} currentEpoch={currentEpoch} now={now} />
                   <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" asChild>
-                      <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}`}>
+                      <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
                         <FileCheck2 className="size-3.5" aria-hidden />
                         Go submit for review
                         <ArrowRight className="size-3" aria-hidden />
@@ -422,13 +422,13 @@ export default function EvidenceUploadRoute() {
             </CardContent>
           </Card>
 
-          {evidenceForMilestone.length ? (
+          {attachedEvidence.length ? (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle>Already attached</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                {evidenceForMilestone.map((item) => (
+                {attachedEvidence.map((item) => (
                   <div key={item.blobId} className="rounded-md border border-[var(--line)] bg-[#0a0c10] p-2.5">
                     <p className="truncate text-[11px] text-foreground">{item.fileName}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-[var(--muted-2)]">epoch {item.expiryEpoch} · {formatBytes(item.sizeBytes)}</p>

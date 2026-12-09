@@ -1,5 +1,5 @@
 {
-  "name": "clause-protocol",
+  "name": "reactive-event-protocol",
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@12.11.2",
@@ -13,7 +13,7 @@
     "test": "pnpm -r --if-present run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "dev": "pnpm --filter @clause/frontend dev"
+    "dev": "pnpm --filter @reactive/console dev"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

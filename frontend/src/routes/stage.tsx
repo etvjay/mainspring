@@ -26,7 +26,7 @@ import { useTxFlow } from "@/hooks/use-tx";
 import { sendRegistryAction } from "@/lib/chain/registry";
 import { formatDate, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
-import { MilestoneStateBadge, Dot } from "@/components/state-badge";
+import { StageStateBadge, Dot } from "@/components/state-badge";
 import { RoleChip } from "@/components/role-chip";
 import { EvidenceRow } from "@/components/evidence";
 import { EventFeed } from "@/components/event-feed";
@@ -41,7 +41,7 @@ import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
 
 const STEPS: { state: MilestoneState; label: string; detail: string }[] = [
-  { state: "LOCKED", label: "Locked", detail: "Funds reserved, waiting on the prior milestone" },
+  { state: "LOCKED", label: "Locked", detail: "Funds reserved, waiting on the prior stage" },
   { state: "OPEN", label: "Open", detail: "Contractor can attach sealed evidence" },
   { state: "SUBMITTED", label: "In review", detail: "Verifier decrypts and attests" },
   { state: "PAID", label: "Paid", detail: "USDC released on the attestation" },
@@ -89,8 +89,8 @@ function Stepper({ state }: { state: MilestoneState }) {
   );
 }
 
-export default function MilestoneRoute() {
-  const { agreementId = "", milestoneId = "" } = useParams();
+export default function StageRoute() {
+  const { agreementId = "", stageId = "" } = useParams();
   const { role } = usePersona();
   const { address, status } = useConnection();
   const now = useNow(1000);
@@ -102,32 +102,32 @@ export default function MilestoneRoute() {
   const [confirm, setConfirm] = useState(false);
 
   const agreement = detail.data?.agreement;
-  const milestone: Milestone | undefined = useMemo(
-    () => detail.data?.milestones.find((item) => item.id === milestoneId),
-    [detail.data, milestoneId],
+  const stage: Milestone | undefined = useMemo(
+    () => detail.data?.milestones.find((item) => item.id === stageId),
+    [detail.data, stageId],
   );
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const milestoneEvents = useMemo(
-    () => feed.events.filter((event) => event.milestoneId === milestoneId || event.type.startsWith("AGREEMENT")),
-    [feed.events, milestoneId],
+    () => feed.events.filter((event) => event.milestoneId === stageId || event.type.startsWith("AGREEMENT")),
+    [feed.events, stageId],
   );
 
   async function submit() {
-    if (!agreement || !milestone) return;
-    const latest = milestone.evidence[milestone.evidence.length - 1];
+    if (!agreement || !stage) return;
+    const latest = stage.evidence[stage.evidence.length - 1];
     const result = await tx.run({
-      title: "Submit milestone for review",
-      description: `${milestone.title} · ${milestone.evidence.length} sealed file(s)`,
+      title: "Submit stage for review",
+      description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
       execute: async () => {
         const sent = await sendRegistryAction({
           action: "submit",
           agreement,
-          milestone,
+          milestone: stage,
           evidenceCommitment: latest.evidenceCommitment,
           expiryEpoch: latest.expiryEpoch,
           account: (status === "connected" && address) || agreement.contractor.address,
         });
-        await api.submitMilestone(milestone.id, { txHash: sent.simulated ? undefined : sent.hash });
+        await api.submitMilestone(stage.id, { txHash: sent.simulated ? undefined : sent.hash });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
           queryClient.invalidateQueries({ queryKey: ["agreements"] }),
@@ -151,20 +151,20 @@ export default function MilestoneRoute() {
     );
   }
 
-  if (!agreement || !milestone) {
+  if (!agreement || !stage) {
     return (
       <ErrorState
-        title="Milestone not found"
-        message="The registry index has no milestone under that id for this agreement."
+        title="Stage not found"
+        message="The registry index has no stage under that id for this agreement."
         onRetry={() => void detail.refetch()}
       />
     );
   }
 
-  const canUpload = role === "CONTRACTOR" && milestone.state === "OPEN";
-  const canSubmit = role === "CONTRACTOR" && milestone.state === "OPEN" && milestone.evidence.length > 0;
-  const canReview = role === "VERIFIER" && milestone.state === "SUBMITTED";
-  const latestCommitment = milestone.evidence[milestone.evidence.length - 1]?.evidenceCommitment;
+  const canUpload = role === "CONTRACTOR" && stage.state === "OPEN";
+  const canSubmit = role === "CONTRACTOR" && stage.state === "OPEN" && stage.evidence.length > 0;
+  const canReview = role === "VERIFIER" && stage.state === "SUBMITTED";
+  const latestCommitment = stage.evidence[stage.evidence.length - 1]?.evidenceCommitment;
 
   return (
     <>
@@ -172,10 +172,10 @@ export default function MilestoneRoute() {
         breadcrumb={[
           { label: "Agreements", to: "/" },
           { label: agreement.code, to: `/agreements/${agreement.id}` },
-          { label: milestone.title },
+          { label: stage.title },
         ]}
-        title={milestone.title}
-        description={milestone.description}
+        title={stage.title}
+        description={stage.description}
         actions={
           <>
             <Button size="sm" variant="ghost" asChild>
@@ -186,9 +186,9 @@ export default function MilestoneRoute() {
             </Button>
             {canUpload ? (
               <Button size="sm" variant="secondary" asChild>
-                <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/evidence`}>
+                <Link to={`/agreements/${agreement.id}/stages/${stage.id}/evidence`}>
                   <Upload className="size-3.5" aria-hidden />
-                  {milestone.evidence.length ? "Add evidence" : "Upload evidence"}
+                  {stage.evidence.length ? "Add evidence" : "Upload evidence"}
                 </Link>
               </Button>
             ) : null}
@@ -200,7 +200,7 @@ export default function MilestoneRoute() {
             ) : null}
             {canReview ? (
               <Button size="sm" asChild>
-                <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/verify`}>
+                <Link to={`/agreements/${agreement.id}/stages/${stage.id}/verify`}>
                   <ShieldCheck className="size-3.5" aria-hidden />
                   Review evidence
                 </Link>
@@ -211,25 +211,25 @@ export default function MilestoneRoute() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <MilestoneStateBadge state={milestone.state} />
-        <span className="num text-[13px] text-foreground">{usdc(milestone.amountUsdc)}</span>
-        {milestone.dueAt ? <span className="text-[11px] text-muted-foreground">due {formatDate(milestone.dueAt)}</span> : null}
-        <span className="text-[11px] text-[var(--muted-2)]">milestone {milestone.index + 1} of {agreement.milestoneCount}</span>
+        <StageStateBadge state={stage.state} />
+        <span className="num text-[13px] text-foreground">{usdc(stage.amountUsdc)}</span>
+        {stage.dueAt ? <span className="text-[11px] text-muted-foreground">due {formatDate(stage.dueAt)}</span> : null}
+        <span className="text-[11px] text-[var(--muted-2)]">stage {stage.index + 1} of {agreement.milestoneCount}</span>
         <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
-          waiting on <RoleChip role={milestone.state === "SUBMITTED" ? "VERIFIER" : milestone.state === "PAID" ? "CLIENT" : "CONTRACTOR"} />
-          <span className="text-[var(--muted-2)]">{milestone.state === "PAID" ? "settled" : milestone.state === "SUBMITTED" ? "a decision" : "the next action"}</span>
+          waiting on <RoleChip role={stage.state === "SUBMITTED" ? "VERIFIER" : stage.state === "PAID" ? "CLIENT" : "CONTRACTOR"} />
+          <span className="text-[var(--muted-2)]">{stage.state === "PAID" ? "settled" : stage.state === "SUBMITTED" ? "a decision" : "the next action"}</span>
         </div>
       </div>
 
-      <Stepper state={milestone.state} />
+      <Stepper state={stage.state} />
 
-      {milestone.rejectionReason ? (
+      {stage.rejectionReason ? (
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3.5">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
           <div>
             <p className="text-[12px] font-medium text-foreground">Verifier rejected this submission</p>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{milestone.rejectionReason}</p>
-            <p className="mt-1 text-[10.5px] text-[var(--muted-2)]">The milestone is open again; re-upload and resubmit.</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{stage.rejectionReason}</p>
+            <p className="mt-1 text-[10.5px] text-[var(--muted-2)]">The stage is open again; re-upload and resubmit.</p>
           </div>
         </div>
       ) : null}
@@ -244,10 +244,10 @@ export default function MilestoneRoute() {
                   Ciphertext on Walrus. The contract only ever sees the commitment.
                 </p>
               </div>
-              <Badge variant="violet">{milestone.evidence.length} blobs</Badge>
+              <Badge variant="violet">{stage.evidence.length} blobs</Badge>
             </CardHeader>
             <CardContent className="space-y-2">
-              {milestone.evidence.length === 0 ? (
+              {stage.evidence.length === 0 ? (
                 <EmptyState
                   icon={<Fingerprint className="size-4" aria-hidden />}
                   title="No evidence attached"
@@ -259,7 +259,7 @@ export default function MilestoneRoute() {
                   action={
                     canUpload ? (
                       <Button size="sm" asChild>
-                        <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/evidence`}>
+                        <Link to={`/agreements/${agreement.id}/stages/${stage.id}/evidence`}>
                           <Upload className="size-3.5" aria-hidden />
                           Upload evidence
                         </Link>
@@ -268,14 +268,14 @@ export default function MilestoneRoute() {
                   }
                 />
               ) : (
-                milestone.evidence.map((item) => (
+                stage.evidence.map((item) => (
                   <EvidenceRow key={item.blobId} evidence={item} currentEpoch={currentEpoch} now={now} />
                 ))
               )}
             </CardContent>
           </Card>
 
-          {milestone.attestation ? (
+          {stage.attestation ? (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2">
@@ -283,34 +283,34 @@ export default function MilestoneRoute() {
                   Verifier attestation
                 </CardTitle>
                 <p className="text-[11px] text-muted-foreground">
-                  EIP-712 signature over the agreement, milestone, commitment and verdict.
+                  EIP-712 signature over the agreement, stage, commitment and verdict.
                 </p>
               </CardHeader>
               <CardContent className="space-y-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">Verdict</span>
-                  <Badge variant={milestone.attestation.verdict === "APPROVE" ? "teal" : "danger"}>
-                    {milestone.attestation.verdict === "APPROVE" ? "Approved" : "Rejected"}
+                  <Badge variant={stage.attestation.verdict === "APPROVE" ? "teal" : "danger"}>
+                    {stage.attestation.verdict === "APPROVE" ? "Approved" : "Rejected"}
                   </Badge>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">Signer</span>
-                  <span className="font-mono text-foreground">{milestone.attestation.signer.slice(0, 12)}…</span>
+                  <span className="font-mono text-foreground">{stage.attestation.signer.slice(0, 12)}…</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">Typed-data digest</span>
                   <span className="flex items-center gap-1 font-mono text-foreground">
-                    {milestone.attestation.typedDataDigest.slice(0, 14)}…
-                    <CopyButton value={milestone.attestation.typedDataDigest} label="Copy digest" />
+                    {stage.attestation.typedDataDigest.slice(0, 14)}…
+                    <CopyButton value={stage.attestation.typedDataDigest} label="Copy digest" />
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">Signature</span>
-                  <span className="max-w-[210px] truncate font-mono text-foreground">{milestone.attestation.signature}</span>
+                  <span className="max-w-[210px] truncate font-mono text-foreground">{stage.attestation.signature}</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">Attested</span>
-                  <span className="text-foreground">{formatDate(milestone.attestation.signedAt)}</span>
+                  <span className="text-foreground">{formatDate(stage.attestation.signedAt)}</span>
                 </div>
               </CardContent>
             </Card>
@@ -324,28 +324,28 @@ export default function MilestoneRoute() {
             </CardHeader>
             <CardContent className="space-y-2.5 text-[11px]">
               <div className="flex items-baseline justify-between">
-                <span className="text-muted-foreground">Milestone value</span>
-                <span className="num text-[15px] text-foreground">{usdc(milestone.amountUsdc)}</span>
+                <span className="text-muted-foreground">Stage value</span>
+                <span className="num text-[15px] text-foreground">{usdc(stage.amountUsdc)}</span>
               </div>
               <Separator />
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">State</span>
-                <MilestoneStateBadge state={milestone.state} />
+                <StageStateBadge state={stage.state} />
               </div>
-              {milestone.submitTxHash ? (
+              {stage.submitTxHash ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Submit tx</span>
-                  <a href={explorerTx(milestone.submitTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
-                    {milestone.submitTxHash.slice(0, 8)}…
+                  <a href={explorerTx(stage.submitTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
+                    {stage.submitTxHash.slice(0, 8)}…
                     <ExternalLink className="size-2.5" aria-hidden />
                   </a>
                 </div>
               ) : null}
-              {milestone.paymentTxHash ? (
+              {stage.paymentTxHash ? (
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground">Payment tx</span>
-                  <a href={explorerTx(milestone.paymentTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
-                    {milestone.paymentTxHash.slice(0, 8)}…
+                  <a href={explorerTx(stage.paymentTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
+                    {stage.paymentTxHash.slice(0, 8)}…
                     <ExternalLink className="size-2.5" aria-hidden />
                   </a>
                 </div>
@@ -415,15 +415,15 @@ export default function MilestoneRoute() {
           <DialogHeader>
             <DialogTitle>Submit for review</DialogTitle>
             <DialogDescription>
-              The registry records the evidence commitment and its expiry epoch, then hands the milestone to{" "}
+              The registry records the evidence commitment and its expiry epoch, then hands the stage to{" "}
               {agreement.verifier.name}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
-            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Milestone</span><span className="text-foreground">{milestone.title}</span></div>
-            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(milestone.amountUsdc)}</span></div>
-            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Sealed files</span><span className="text-foreground">{milestone.evidence.length}</span></div>
-            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Latest expiry</span><span className="font-mono text-foreground">epoch {milestone.evidence[milestone.evidence.length - 1]?.expiryEpoch}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Stage</span><span className="text-foreground">{stage.title}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(stage.amountUsdc)}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Sealed files</span><span className="text-foreground">{stage.evidence.length}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Latest expiry</span><span className="font-mono text-foreground">epoch {stage.evidence[stage.evidence.length - 1]?.expiryEpoch}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Commitment</span><span className="max-w-[200px] truncate font-mono text-foreground">{latestCommitment}</span></div>
           </div>
           <DialogFooter>

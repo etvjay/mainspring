@@ -1,12 +1,14 @@
 /**
- * ArcMilestoneRegistry surface. Provisional until `forge build` regenerates it:
+ * ReactiveEventRegistry surface. Provisional until `forge build` regenerates it:
  * contracts/scripts/export-abi.mjs writes the canonical JSON into this folder and
  * this module re-exports it. Nothing outside packages/shared imports an ABI.
  *
- * EIP-712 domain: { name: "ArcMilestoneRegistry", version: "1", chainId: 5042002 }.
- * Milestone states: LOCKED -> OPEN -> SUBMITTED -> PAID, SUBMITTED -> OPEN on reject.
+ * EIP-712 domain: { name: "ReactiveEventRegistry", version: "1", chainId: 5042002 }.
+ * The registry treats every agreement as a list of stages. The schema field is
+ * still `milestoneId` (the first application is milestone agreements), so ABI
+ * names keep that word; the console calls it a stage.
  */
-export const arcMilestoneRegistryAbi = [
+export const reactiveEventRegistryAbi = [
   {
     type: "function",
     name: "createAgreement",

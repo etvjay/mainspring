@@ -29,7 +29,7 @@ import { useTxFlow } from "@/hooks/use-tx";
 import { buildAttestationTypedData, sendRegistryAction } from "@/lib/chain/registry";
 import { epochExpiry, formatBytes, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
-import { MilestoneStateBadge } from "@/components/state-badge";
+import { StageStateBadge } from "@/components/state-badge";
 import { ExpiryCountdown } from "@/components/countdown";
 import { CopyButton } from "@/components/copy-button";
 import { TxDialog } from "@/components/tx-dialog";
@@ -43,7 +43,7 @@ import { cn } from "@/lib/utils";
 type Signed = { signature: Hex; digest: Hex; demo: boolean };
 
 export default function VerifyRoute() {
-  const { agreementId = "", milestoneId = "" } = useParams();
+  const { agreementId = "", stageId = "" } = useParams();
   const { role } = usePersona();
   const { address, status } = useConnection();
   const queryClient = useQueryClient();
@@ -60,19 +60,19 @@ export default function VerifyRoute() {
   const [decrypting, setDecrypting] = useState(false);
 
   const agreement = detail.data?.agreement;
-  const milestone = detail.data?.milestones.find((item) => item.id === milestoneId);
+  const stage = detail.data?.milestones.find((item) => item.id === stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
 
   const typedData = useMemo(() => {
-    if (!agreement || !milestone) return null;
-    return buildAttestationTypedData({ agreement, milestone, verdict, reason });
-  }, [agreement, milestone, verdict, reason]);
+    if (!agreement || !stage) return null;
+    return buildAttestationTypedData({ agreement, milestone: stage, verdict, reason });
+  }, [agreement, stage, verdict, reason]);
 
   const digest = useMemo(() => (typedData ? hashTypedData(typedData) : null), [typedData]);
-  const latest = milestone?.evidence[milestone.evidence.length - 1];
+  const latest = stage?.evidence[stage.evidence.length - 1];
 
   async function signAttestation() {
-    if (!agreement || !milestone || !typedData) return;
+    if (!agreement || !stage || !typedData) return;
     if (verdict === "REJECT" && reason.trim().length < 8) {
       toast.error("A rejection needs a reason the contractor can act on");
       return;
@@ -101,30 +101,30 @@ export default function VerifyRoute() {
   }
 
   async function settle() {
-    if (!agreement || !milestone || !signed) return;
+    if (!agreement || !stage || !signed) return;
     const result = await tx.run({
-      title: verdict === "APPROVE" ? "Release milestone payment" : "Reject the submission",
-      description: `${milestone.title} · ${usdc(milestone.amountUsdc)}`,
+      title: verdict === "APPROVE" ? "Release stage payment" : "Reject the submission",
+      description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
       execute: async () => {
         const sent = await sendRegistryAction(
           verdict === "APPROVE"
             ? {
                 action: "verify",
                 agreement,
-                milestone,
+                milestone: stage,
                 signature: signed.signature,
                 account: (status === "connected" && address) || agreement.verifier.address,
               }
             : {
                 action: "reject",
                 agreement,
-                milestone,
+                milestone: stage,
                 reason,
                 signature: signed.signature,
                 account: (status === "connected" && address) || agreement.verifier.address,
               },
         );
-        await api.decideMilestone(milestone.id, {
+        await api.decideMilestone(stage.id, {
           verdict,
           reason: reason || undefined,
           signature: signed.signature,
@@ -161,12 +161,12 @@ export default function VerifyRoute() {
     );
   }
 
-  if (!agreement || !milestone) {
-    return <ErrorState title="Milestone not found" message="That milestone is not part of this agreement." onRetry={() => void detail.refetch()} />;
+  if (!agreement || !stage) {
+    return <ErrorState title="Stage not found" message="That stage is not part of this agreement." onRetry={() => void detail.refetch()} />;
   }
 
-  const awaiting = milestone.state === "SUBMITTED";
-  const alreadyDecided = Boolean(milestone.attestation);
+  const awaiting = stage.state === "SUBMITTED";
+  const alreadyDecided = Boolean(stage.attestation);
   const walletMismatch = status === "connected" && address?.toLowerCase() !== agreement.verifier.address.toLowerCase();
 
   return (
@@ -175,17 +175,17 @@ export default function VerifyRoute() {
         breadcrumb={[
           { label: "Agreements", to: "/" },
           { label: agreement.code, to: `/agreements/${agreement.id}` },
-          { label: milestone.title, to: `/agreements/${agreement.id}/milestones/${milestone.id}` },
+          { label: stage.title, to: `/agreements/${agreement.id}/stages/${stage.id}` },
           { label: "Review" },
         ]}
         eyebrow="Verifier workbench"
         title="Review the sealed evidence"
-        description={`${agreement.contractor.name} submitted this milestone to ${agreement.verifier.name}. Approving signs an EIP-712 attestation; the registry releases ${usdc(milestone.amountUsdc)} on it.`}
+        description={`${agreement.contractor.name} submitted this stage to ${agreement.verifier.name}. Approving signs an EIP-712 attestation; the registry releases ${usdc(stage.amountUsdc)} on it.`}
         actions={
           <Button variant="ghost" size="sm" asChild>
-            <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}`}>
+            <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
               <ArrowLeft className="size-3.5" aria-hidden />
-              Milestone
+              Stage
             </Link>
           </Button>
         }
@@ -196,8 +196,8 @@ export default function VerifyRoute() {
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-[var(--gold)]" aria-hidden />
           <p className="text-[11.5px] leading-relaxed text-muted-foreground">
             {alreadyDecided
-              ? `This milestone has already been decided (${milestone.attestation?.verdict === "APPROVE" ? "approved" : "rejected"}). Evidence stays readable, but the attestation is final.`
-              : `This milestone is ${milestone.state.toLowerCase()}, not awaiting review. You can inspect the evidence, but there is nothing to sign.`}
+              ? `This stage has already been decided (${stage.attestation?.verdict === "APPROVE" ? "approved" : "rejected"}). Evidence stays readable, but the attestation is final.`
+              : `This stage is ${stage.state.toLowerCase()}, not awaiting review. You can inspect the evidence, but there is nothing to sign.`}
           </p>
         </div>
       ) : null}
@@ -212,19 +212,19 @@ export default function VerifyRoute() {
                   Sealed submission
                 </CardTitle>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {milestone.evidence.length} blob(s) · commitment anchored on Arc
+                  {stage.evidence.length} blob(s) · commitment anchored on Arc
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <MilestoneStateBadge state={milestone.state} />
+                <StageStateBadge state={stage.state} />
                 <Badge variant="violet">Seal policy {agreement.policy.version}</Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {milestone.evidence.length === 0 ? (
+              {stage.evidence.length === 0 ? (
                 <EmptyState title="No evidence" description="Nothing was attached to this submission." />
               ) : (
-                milestone.evidence.map((item) => {
+                stage.evidence.map((item) => {
                   const { expiresAt, remainingEpochs } = epochExpiry(item.expiryEpoch, currentEpoch);
                   return (
                     <div key={item.blobId} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3.5">
@@ -283,7 +283,7 @@ export default function VerifyRoute() {
                       Policy check passed · shares released · ciphertext decrypted in this tab
                     </div>
                     <p className="font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                      {milestone.evidence[0]?.fileName} · {formatBytes(milestone.evidence[0]?.sizeBytes ?? 0)} · plaintext never
+                      {stage.evidence[0]?.fileName} · {formatBytes(stage.evidence[0]?.sizeBytes ?? 0)} · plaintext never
                       leaves the verifier's browser.
                     </p>
                     <p className="text-[10px] text-[var(--muted-2)]">
@@ -300,7 +300,7 @@ export default function VerifyRoute() {
               <CardTitle>Submission record</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-2 text-[11px] sm:grid-cols-2">
-              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Submitted</span><span className="text-foreground">{milestone.submittedAt ? new Date(milestone.submittedAt).toLocaleString("en-GB") : "—"}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Submitted</span><span className="text-foreground">{stage.submittedAt ? new Date(stage.submittedAt).toLocaleString("en-GB") : "—"}</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">Contractor</span><span className="text-foreground">{agreement.contractor.name}</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">Commitment</span><span className="truncate font-mono text-foreground">{latest?.evidenceCommitment.slice(0, 18) ?? "—"}…</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">Expiry epoch</span><span className="font-mono text-foreground">{latest?.expiryEpoch ?? "—"}</span></div>
@@ -334,7 +334,7 @@ export default function VerifyRoute() {
                 >
                   <Check className={cn("size-3.5", verdict === "APPROVE" ? "text-[var(--teal)]" : "text-[var(--muted-2)]")} aria-hidden />
                   <p className="mt-1.5 text-[12px] font-medium text-foreground">Approve</p>
-                  <p className="mt-0.5 text-[10px] leading-snug text-[var(--muted-2)]">Release {usdc(milestone.amountUsdc, { symbol: false })} USDC</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-[var(--muted-2)]">Release {usdc(stage.amountUsdc, { symbol: false })} USDC</p>
                 </button>
                 <button
                   type="button"
@@ -396,7 +396,7 @@ verifying: ${EIP712_DOMAIN.verifyingContract.slice(0, 12)}…`}
                   <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Message</div>
                   <pre className="overflow-x-auto font-mono text-[10px] leading-relaxed text-muted-foreground">
 {`agreement: ${typedData.message.agreementId.slice(0, 14)}…
-milestone: ${typedData.message.milestoneId.slice(0, 14)}…
+stage: ${typedData.message.milestoneId.slice(0, 14)}…
 verdict: ${typedData.message.verdict} (${verdict})
 expiryEpoch: ${typedData.message.evidenceExpiryEpoch}
 nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
@@ -437,7 +437,7 @@ nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
 
               {alreadyDecided ? (
                 <Button className="w-full" variant="secondary" asChild>
-                  <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}`}>
+                  <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
                     <BadgeCheck className="size-3.5" aria-hidden />
                     View final attestation
                   </Link>
@@ -445,7 +445,7 @@ nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
               ) : signed ? (
                 <Button className="w-full" onClick={() => void settle()} disabled={tx.tx.stage === "pending"}>
                   {tx.tx.stage === "pending" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BadgeCheck className="size-3.5" aria-hidden />}
-                  {verdict === "APPROVE" ? `Submit approval · ${usdc(milestone.amountUsdc, { symbol: false })}` : "Submit rejection"}
+                  {verdict === "APPROVE" ? `Submit approval · ${usdc(stage.amountUsdc, { symbol: false })}` : "Submit rejection"}
                 </Button>
               ) : (
                 <Button className="w-full" onClick={() => void signAttestation()} disabled={signer.isPending || !awaiting}>
@@ -467,14 +467,14 @@ nonce: ${typedData.message.nonce.toString().slice(0, 10)}…`}
               <CardTitle>What settles</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-[11px]">
-              <div className="flex justify-between"><span className="text-muted-foreground">Release</span><span className="num text-foreground">{usdc(milestone.amountUsdc)}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Release</span><span className="num text-foreground">{usdc(stage.amountUsdc)}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Network</span><span className="text-foreground">Arc · {ARC.id}</span></div>
               <div className="flex justify-between"><span className="text-muted-foreground">Verifier</span><span className="text-foreground">{agreement.verifier.name}</span></div>
-              {milestone.submitTxHash ? (
+              {stage.submitTxHash ? (
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Submission</span>
-                  <a href={explorerTx(milestone.submitTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
-                    {milestone.submitTxHash.slice(0, 8)}…
+                  <a href={explorerTx(stage.submitTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
+                    {stage.submitTxHash.slice(0, 8)}…
                     <ExternalLink className="size-2.5" aria-hidden />
                   </a>
                 </div>

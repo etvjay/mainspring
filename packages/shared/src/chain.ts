@@ -22,7 +22,7 @@ export const ARC = {
   testnet: true,
 } as const;
 
-export const EIP712_DOMAIN_NAME = "ArcMilestoneRegistry" as const;
+export const EIP712_DOMAIN_NAME = "ReactiveEventRegistry" as const;
 export const EIP712_DOMAIN_VERSION = "1" as const;
 
 export type HexAddress = `0x${string}`;

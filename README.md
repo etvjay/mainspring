@@ -1,6 +1,6 @@
-# Clause — private milestone agreements
+# Reactive — event protocol console
 
-Milestone escrow where **evidence is encrypted with Seal, stored on Walrus, and paid for on Arc**. This repository holds the frontend console built against the frozen protocol API and the shared protocol definitions every workspace consumes.
+**Reactive Event Protocol**: agreements whose stages are settled by attested events, with evidence encrypted by Seal, stored on Walrus, and receipts written on Arc. Private milestone agreements are the first application, not the product. This repository holds the console built against the protocol API and the shared protocol definitions every workspace consumes.
 
 ```
 frontend/         React + TypeScript + Vite console (shadcn-style UI, Tailwind v4, wagmi + viem)
@@ -12,7 +12,7 @@ renders/          screenshots of each route (generated, not tracked)
 
 ```bash
 pnpm install
-pnpm --filter @clause/frontend dev     # http://localhost:5173
+pnpm --filter @reactive/console dev     # http://localhost:5173
 ```
 
 The console boots in `mock` mode: a typed in-memory API client exercises the whole state machine with seeded agreements. Point it at the protocol backend with:
@@ -21,7 +21,7 @@ The console boots in `mock` mode: a typed in-memory API client exercises the who
 cp frontend/.env.example frontend/.env.local
 # VITE_API_MODE=http
 # VITE_API_BASE_URL=http://localhost:8787
-# VITE_ARC_REGISTRY_ADDRESS=0x…   (deployed ArcMilestoneRegistry)
+# VITE_ARC_REGISTRY_ADDRESS=0x…   (deployed ReactiveEventRegistry)
 ```
 
 `VITE_ARC_REGISTRY_ADDRESS` is the **only** place a contract address enters the app. When it is unset the console still reads the live Arc chain (block height, gas price, balance) and signs EIP-712 payloads, but registry writes are simulated and labelled as such in the UI.
@@ -30,13 +30,17 @@ cp frontend/.env.example frontend/.env.local
 
 | Route | Persona | What it does |
 | --- | --- | --- |
-| `/` | all | Agreement book: escrow held, milestones in review, evidence at risk, live event stream, retention watch |
+| `/` | all | Agreement book: value held, stages in review, evidence at risk, live protocol events, retention watch |
 | `/agreements/new` | client | Draft scope, counterparties, milestones, retention |
-| `/agreements/:id` | all | Milestone timeline, parties, escrow ledger, chain footprint, event feed |
-| `/agreements/:id/milestones/:mid` | all | Milestone workbench: state stepper, evidence, attestation, release tx |
-| `/agreements/:id/milestones/:mid/evidence` | contractor | Seal + Walrus upload with retention budgeting and expiry countdown |
-| `/agreements/:id/milestones/:mid/verify` | verifier | Decrypt preview, approve/reject, EIP-712 signature, settlement |
+| `/agreements/:id` | all | Stage timeline (N stages, data-driven), parties, ledger, chain footprint, event feed with commitments and receipts |
+| `/agreements/:id/stages/:stageId` | all | Stage workbench: lifecycle stepper, evidence, attestation, receipt |
+| `/agreements/:id/stages/:stageId/evidence` | contractor | Seal + Walrus upload with retention budgeting and expiry countdown |
+| `/agreements/:id/stages/:stageId/verify` | verifier | Decrypt preview, approve/reject, EIP-712 signature, settlement |
 | `/chain` | all | Live Arc RPC health, wallet, registry surface, real-vs-simulated panel |
+
+## Protocol vocabulary
+
+The registry sees five primitives: **agreement**, **stage**, **evidence commitment**, **attestation**, **receipt**. The schema field is still `milestoneId` (the first application is milestone agreements), so the API types and ABI keep that word while every user-facing label says *stage*. The agreement view renders however many stages the agreement defines — one invoice stage and a twelve-stage programme both work with no code change.
 
 ## API boundary
 

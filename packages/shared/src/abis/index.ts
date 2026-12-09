@@ -1,1 +1,1 @@
-export { arcMilestoneRegistryAbi } from "./registry.js";
+export { reactiveEventRegistryAbi } from "./registry.js";

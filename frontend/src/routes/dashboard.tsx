@@ -86,7 +86,7 @@ export default function DashboardRoute() {
       <PageHeader
         eyebrow="Operations"
         title="Agreement book"
-        description="Every milestone, its sealed evidence and the USDC it releases — in one book of record. Evidence stays private until a policy lets the verifier read it."
+        description="Every stage, its sealed evidence and the value it releases — one book of record for a protocol that cannot see its own payloads."
         actions={
           <>
             <div className="hidden items-center gap-2 rounded-lg border border-[var(--line)] bg-[#0a0c10] px-3 py-1.5 lg:flex">
@@ -126,9 +126,9 @@ export default function DashboardRoute() {
               }
             />
             <KpiCard
-              label="Awaiting verification"
+              label="Stages in review"
               value={awaiting.length ? String(awaiting.length).padStart(2, "0") : "00"}
-              sub={awaiting.length ? `${usdc(awaitingValue)} held behind review` : "No milestone is sitting with a verifier"}
+              sub={awaiting.length ? `${usdc(awaitingValue)} held behind review` : "No stage is sitting with a verifier"}
               icon={Hourglass}
               tone="violet"
               footer={
@@ -154,12 +154,12 @@ export default function DashboardRoute() {
             <KpiCard
               label="Released to date"
               value={usdc(settled, { symbol: false })}
-              sub="Settled after a verifier attestation, not on client approval."
+              sub="Settled only after a verifier attestation — never on client approval."
               icon={Wallet}
               tone="teal"
               footer={
                 <div className="flex items-center justify-between text-[10px] text-[var(--muted-2)]">
-                  <span>{rows.reduce((sum, row) => sum + row.agreement.milestonesPaid, 0)} milestones paid</span>
+                  <span>{rows.reduce((sum, row) => sum + row.agreement.milestonesPaid, 0)} stages paid</span>
                   <span className="font-mono">USDC</span>
                 </div>
               }
@@ -200,7 +200,7 @@ export default function DashboardRoute() {
               title={filter === "all" ? "No agreements yet" : "Nothing in this filter"}
               description={
                 filter === "all"
-                  ? "Draft the first agreement: milestones, amounts, counterparties, then fund escrow in USDC."
+                  ? "Draft the first agreement: stages, amounts, counterparties, then fund escrow in USDC."
                   : "Switch filters or draft a new agreement to fill this view."
               }
               action={
@@ -225,7 +225,7 @@ export default function DashboardRoute() {
                     <Skeleton className="mt-3 h-1 w-full" />
                   </div>
                 ) : (
-                  <AgreementRow key={agreement.id} agreement={agreement} milestones={milestones} role={role} now={now} />
+                  <AgreementRow key={agreement.id} agreement={agreement} stages={milestones} role={role} now={now} />
                 ),
               )}
             </div>
@@ -280,16 +280,16 @@ export default function DashboardRoute() {
                   Every sealed blob has more than seven epochs of retention.
                 </p>
               ) : (
-                atRisk.slice(0, 4).map(({ milestone, evidence }) => {
+                atRisk.slice(0, 4).map(({ stage, evidence }) => {
                   const { expiresAt } = epochExpiry(evidence.expiryEpoch, currentEpoch);
                   return (
                     <div key={evidence.blobId} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <Link
-                          to={`/agreements/${milestone.agreementId}/milestones/${milestone.id}`}
+                          to={`/agreements/${stage.agreementId}/stages/${stage.id}`}
                           className="truncate text-[11.5px] text-foreground transition-colors hover:text-[var(--gold)]"
                         >
-                          {milestone.title}
+                          {stage.title}
                         </Link>
                         <ExpiryCountdown expiresAt={expiresAt} now={now} showIcon={false} />
                       </div>

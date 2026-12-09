@@ -3,7 +3,7 @@
  * retention live in packages/shared — the single source of truth this repo shares
  * with the backend and contracts.
  */
-import { ARC, REGISTRY_ENV_VAR, WALRUS, eip712Domain, registryFromEnv } from "@clause/shared";
+import { ARC, REGISTRY_ENV_VAR, WALRUS, eip712Domain, registryFromEnv } from "@reactive/shared";
 
 export { ARC, WALRUS };
 export const REGISTRY_ADDRESS = registryFromEnv(import.meta.env);
@@ -23,4 +23,4 @@ export const APP = {
   registryEnvVar: REGISTRY_ENV_VAR,
 } as const;
 
-export { explorerTxUrl as explorerTx, explorerAddressUrl as explorerAddress, walrusBlobUrl as walrusBlob } from "@clause/shared";
+export { explorerTxUrl as explorerTx, explorerAddressUrl as explorerAddress, walrusBlobUrl as walrusBlob } from "@reactive/shared";

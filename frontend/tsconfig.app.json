@@ -10,8 +10,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@clause/shared": ["../packages/shared/src/index.ts"],
-      "@clause/shared/abis": ["../packages/shared/src/abis/index.ts"]
+      "@reactive/shared": ["../packages/shared/src/index.ts"],
+      "@reactive/shared/abis": ["../packages/shared/src/abis/index.ts"]
     }
   },
   "include": ["src", "../packages/shared/src"]

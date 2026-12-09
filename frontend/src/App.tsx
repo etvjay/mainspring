@@ -10,7 +10,7 @@ import { AppShell } from "@/components/app-shell";
 import { EventBridge } from "@/components/event-bridge";
 const DashboardRoute = lazy(() => import("@/routes/dashboard"));
 const AgreementRoute = lazy(() => import("@/routes/agreement"));
-const MilestoneRoute = lazy(() => import("@/routes/milestone"));
+const StageRoute = lazy(() => import("@/routes/stage"));
 const EvidenceUploadRoute = lazy(() => import("@/routes/evidence-upload"));
 const VerifyRoute = lazy(() => import("@/routes/verify"));
 const ChainStateRoute = lazy(() => import("@/routes/chain-state"));
@@ -46,13 +46,13 @@ export default function App() {
                   <Route index element={<DashboardRoute />} />
                   <Route path="agreements/new" element={<NewAgreementRoute />} />
                   <Route path="agreements/:agreementId" element={<AgreementRoute />} />
-                  <Route path="agreements/:agreementId/milestones/:milestoneId" element={<MilestoneRoute />} />
+                  <Route path="agreements/:agreementId/stages/:stageId" element={<StageRoute />} />
                   <Route
-                    path="agreements/:agreementId/milestones/:milestoneId/evidence"
+                    path="agreements/:agreementId/stages/:stageId/evidence"
                     element={<EvidenceUploadRoute />}
                   />
                   <Route
-                    path="agreements/:agreementId/milestones/:milestoneId/verify"
+                    path="agreements/:agreementId/stages/:stageId/verify"
                     element={<VerifyRoute />}
                   />
                   <Route path="chain" element={<ChainStateRoute />} />

@@ -13,9 +13,9 @@ export function Brand({ subtitle }: { subtitle?: string }) {
     <div className="flex items-center gap-2.5">
       <BrandMark />
       <div className="leading-tight">
-        <div className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">Clause</div>
+        <div className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">Reactive</div>
         <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">
-          {subtitle ?? "milestone escrow"}
+          {subtitle ?? "event protocol"}
         </div>
       </div>
     </div>

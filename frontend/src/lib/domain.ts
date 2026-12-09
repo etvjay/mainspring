@@ -14,16 +14,12 @@ export const EVENT_META: Record<
   AGREEMENT_SIGNED: { label: "Agreement signed", tone: "info" },
   AGREEMENT_FUNDED: { label: "Escrow funded", tone: "gold" },
   MILESTONE_SUBMITTED: { label: "Evidence submitted", tone: "violet" },
-  MILESTONE_VERIFIED: { label: "Milestone verified", tone: "info" },
-  MILESTONE_REJECTED: { label: "Milestone rejected", tone: "danger" },
+  MILESTONE_VERIFIED: { label: "Stage verified", tone: "info" },
+  MILESTONE_REJECTED: { label: "Stage rejected", tone: "danger" },
   PAYMENT_EXECUTED: { label: "Payment released", tone: "teal" },
   AGREEMENT_ADVANCED: { label: "Agreement advanced", tone: "muted" },
   AGREEMENT_COMPLETED: { label: "Agreement completed", tone: "teal" },
 };
-
-export function milestoneStateLabel(state: Milestone["state"]) {
-  return { LOCKED: "Locked", OPEN: "Open", SUBMITTED: "In review", PAID: "Paid" }[state];
-}
 
 export function waitingOn(milestones: Milestone[]): Role | null {
   const submitted = milestones.find((m) => m.state === "SUBMITTED");
@@ -76,7 +72,7 @@ export function progressOf(milestones: Milestone[]) {
 
 export function evidenceAtRisk(milestones: Milestone[], currentEpoch: number) {
   return milestones
-    .flatMap((m) => m.evidence.map((e) => ({ milestone: m, evidence: e })))
+    .flatMap((m) => m.evidence.map((e) => ({ stage: m, evidence: e })))
     .filter(({ evidence }) => evidence.expiryEpoch - currentEpoch <= 7)
     .sort((a, b) => a.evidence.expiryEpoch - b.evidence.expiryEpoch);
 }

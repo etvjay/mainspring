@@ -23,7 +23,7 @@ import { nextAction, progressOf } from "@/lib/domain";
 import { formatDate, relativeTime, shortAddress, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { AgreementStateBadge, Dot } from "@/components/state-badge";
-import { MilestoneTimeline } from "@/components/milestone-timeline";
+import { StageTimeline } from "@/components/stage-timeline";
 import { EventFeed } from "@/components/event-feed";
 import { EvidenceRow } from "@/components/evidence";
 import { RoleChip, Avatar } from "@/components/role-chip";
@@ -196,7 +196,7 @@ export default function AgreementRoute() {
             ) : null}
             {action?.milestoneId ? (
               <Button size="sm" variant="secondary" asChild>
-                <Link to={`/agreements/${agreement.id}/milestones/${action.milestoneId}`}>
+                <Link to={`/agreements/${agreement.id}/stages/${action.milestoneId}`}>
                   {action.label}
                 </Link>
               </Button>
@@ -233,7 +233,7 @@ export default function AgreementRoute() {
           <p className="num mt-2 text-[16px] text-foreground">
             {progress.paid}<span className="text-[var(--muted-2)]">/{progress.total}</span>
           </p>
-          <p className="mt-1 text-[10.5px] text-[var(--muted-2)]">milestones released</p>
+          <p className="mt-1 text-[10.5px] text-[var(--muted-2)]">stages released</p>
         </div>
         <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-4 hairline">
           <div className="flex items-center justify-between">
@@ -257,16 +257,16 @@ export default function AgreementRoute() {
           <Card>
             <CardHeader className="flex-row items-center justify-between pb-2">
               <div>
-                <CardTitle>Milestones</CardTitle>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">One release per verified milestone, in order.</p>
+                <CardTitle>Stages</CardTitle>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">One release per verified stage, in the order the agreement defines.</p>
               </div>
               <span className="font-mono text-[10px] text-[var(--muted-2)]">{milestones.length} total</span>
             </CardHeader>
             <CardContent>
               {milestones.length ? (
-                <MilestoneTimeline agreement={agreement} milestones={milestones} role={role} />
+                <StageTimeline agreement={agreement} stages={milestones} role={role} />
               ) : (
-                <EmptyState title="No milestones" description="This agreement has no milestones yet." />
+                <EmptyState title="No stages" description="This agreement has no stages yet." />
               )}
             </CardContent>
           </Card>
@@ -421,7 +421,7 @@ export default function AgreementRoute() {
           <DialogHeader>
             <DialogTitle>Counter-sign agreement</DialogTitle>
             <DialogDescription>
-              Your signature binds {agreement.contractor.name} to the milestones, amounts and verifier in {agreement.code}.
+              Your signature binds {agreement.contractor.name} to the stages, amounts and verifier in {agreement.code}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">

@@ -60,7 +60,7 @@ export function EventFeed({
     <div className={cn("flex flex-col", className)}>
       <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Event stream</span>
+          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Protocol events</span>
           <span className="font-mono text-[10px] text-[var(--muted-2)]">{events.length}</span>
         </div>
         <StreamStatusChip status={status} />
@@ -111,6 +111,32 @@ export function EventFeed({
                       {event.data.amountUsdc ? <span className="font-mono text-foreground/80"> · {Number(event.data.amountUsdc).toLocaleString("en-US")} USDC</span> : null}
                       {event.data.verdict === "REJECT" ? " · rejected" : null}
                     </p>
+                    {event.data.evidenceCommitment || event.data.verdict || event.type === "PAYMENT_EXECUTED" ? (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {event.data.evidenceCommitment ? (
+                          <span className="rounded border border-[var(--line)] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                            commitment {event.data.evidenceCommitment.slice(0, 10)}…
+                          </span>
+                        ) : null}
+                        {event.data.verdict ? (
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-[9.5px]",
+                              event.data.verdict === "APPROVE"
+                                ? "border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] text-[#6fe3b6]"
+                                : "border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.08)] text-[#ff9494]",
+                            )}
+                          >
+                            attestation {event.data.verdict.toLowerCase()}
+                          </span>
+                        ) : null}
+                        {event.type === "PAYMENT_EXECUTED" ? (
+                          <span className="rounded border border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] px-1.5 py-0.5 text-[9.5px] text-[#6fe3b6]">
+                            receipt
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[var(--muted-2)]">
                       <span>{ROLE_LABEL[event.actorRole]}</span>
                       <span className="font-mono">{shortAddress(event.actor)}</span>
@@ -121,7 +147,7 @@ export function EventFeed({
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 rounded py-0.5 font-mono transition-colors hover:text-foreground"
                         >
-                          {event.txHash.slice(0, 8)}…
+                          receipt {event.txHash.slice(0, 8)}…
                           <ExternalLink className="size-2.5" aria-hidden />
                         </a>
                       ) : (

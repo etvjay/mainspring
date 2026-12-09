@@ -1,4 +1,4 @@
-# Frontend architecture
+# Console architecture
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,7 @@ flowchart LR
   API --> H[http client]
   H --> BE[(protocol API)]
   UI --> W[wagmi / viem]
-  W --> R[(ArcMilestoneRegistry)]
+  W --> R[(ReactiveEventRegistry)]
   UI --> S[SSE /events]
   SH[packages/shared] --> UI
   SH --> API
@@ -19,6 +19,20 @@ flowchart LR
 - **Chain** owns money and finality: agreement state, milestone state, evidence commitment + expiry, attestation verdict. The console reads it live and writes through the user's wallet.
 - **Protocol API** owns the index and the evidence manifest: agreement rows, milestone detail, event timeline, attestations, Walrus clock.
 - **Browser** owns plaintext: files are encrypted client-side before upload; the console never posts plaintext.
+
+## Protocol primitives
+
+The console is built around the five primitives, not around a payment story:
+
+| Primitive | Owner | Rendered in |
+| --- | --- | --- |
+| Agreement | registry | book, agreement header, chain panel |
+| Stage | registry | stage timeline, stepper, workbench |
+| Evidence commitment | registry (hash), Walrus (bytes) | evidence rows, event cards, attestation payload |
+| Attestation | verifier signature, registry verifies | review panel, attestation card, event cards |
+| Receipt | registry events + indexer | event cards, settlement rows, chain panel |
+
+Agreements render `milestones` from the API as an ordered, arbitrary-length stage list; nothing in the UI assumes a count or a two-party shape.
 
 ## Status vocabulary
 
