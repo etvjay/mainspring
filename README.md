@@ -100,15 +100,12 @@ cannot drift from what is deployed without failing a test.
 | --- | --- | --- |
 | GET | `/health` | liveness, subscriber cursors, lag, error count |
 | GET | `/api/agreements` | agreements with stage states |
-| POST | `/api/agreements` | register an agreement (escrow) on Arc; policy data = `amounts[]` + `releaseOnApproval` |
-| GET | `/api/agreements/:id` | one agreement |
-| POST | `/api/agreements/:id/sign` | EIP-712 `AgreementTerms` signature `{role?: client\|contractor\|verifier}` |
-| POST | `/api/agreements/:id/milestones/:m/open` | payee opens the stage |
-| POST | `/api/agreements/:id/milestones/:m/evidence` | encrypt → Walrus → commit hash on Arc |
-| POST | `/api/agreements/:id/milestones/:m/simulate` | dry-run the verifier rule |
-| POST | `/api/agreements/:id/milestones/:m/verify` | decrypt → evaluate → attest on Arc |
-| POST | `/api/milestones/:id/decision` | attest `{milestoneId?, decision: approve\|reject}` without re-reading evidence |
-| POST | `/api/agreements/:id/withdraw` | payee pulls released escrow |
+| POST | `/api/agreements/draft` | create the Seal policy and return the registration artifacts + `AgreementTerms` typed data; nothing is sent |
+| POST | `/api/agreements` | deprecated alias of `/draft` (same body, `legacy` flag in the response) |
+| GET | `/api/agreements/:id` | one agreement: policy, stages, evidence |
+| POST | `/api/evidence/upload` | seal → Walrus → return `{blobIds, evidenceHash, evidenceExpiresAt}` for the payee to commit |
+| POST | `/api/milestones/:id/commit` | record the payee's `submitEvidence` tx (`:id` = `<agreementId>:<stage>`) |
+| POST | `/api/agreements/:id/milestones/:m/evaluate` | decrypt → evaluate → return the verdict and the exact attestation payload |
 | GET | `/api/walrus/clock` | Walrus epoch clock: epoch, bounds, seconds left, retention limits |
 | GET | `/api/receipts` | append-only receipt chain (head, count, entries) |
 | GET | `/api/receipts/:eventId` | one receipt by Arc eventId |
