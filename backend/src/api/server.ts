@@ -352,14 +352,25 @@ export function createApi(
           const onReceipt = (payload: unknown) => res.write(`event: receipt\ndata: ${JSON.stringify(payload)}\n\n`);
           const onAgreement = (payload: unknown) => res.write(`event: agreement\ndata: ${JSON.stringify(payload)}\n\n`);
           const onSui = (payload: unknown) => res.write(`event: sui\ndata: ${JSON.stringify(payload)}\n\n`);
+          // The receipt is indexed before its blob exists, so these two say what happened to the writeback.
+          // They were emitted by the subscriber and never forwarded here, which made a working backend look
+          // broken to anyone watching the stream.
+          const onReceiptWritten = (payload: unknown) =>
+            res.write(`event: receipt-written\ndata: ${JSON.stringify(payload)}\n\n`);
+          const onWritebackFailed = (payload: unknown) =>
+            res.write(`event: receipt-writeback-failed\ndata: ${JSON.stringify(payload)}\n\n`);
           bus.on("receipt", onReceipt);
           bus.on("agreement", onAgreement);
           bus.on("sui", onSui);
+          bus.on("receipt-written", onReceiptWritten);
+          bus.on("receipt-writeback-failed", onWritebackFailed);
           req.on("close", () => {
             clearInterval(keepAlive);
             bus.off("receipt", onReceipt);
             bus.off("agreement", onAgreement);
             bus.off("sui", onSui);
+            bus.off("receipt-written", onReceiptWritten);
+            bus.off("receipt-writeback-failed", onWritebackFailed);
           });
           return;
         }
