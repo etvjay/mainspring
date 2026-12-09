@@ -37,7 +37,17 @@ const blocking = findings.filter(
 console.log(
   JSON.stringify(
     {
-      totals: findings.reduce((acc, f) => ({ ...acc, [f.impact]: (acc[f.impact] ?? 0) + 1 }), {}),
+      totals: Object.entries(
+        findings.reduce<Record<string, number>>((acc, f) => {
+          acc[f.impact] = (acc[f.impact] ?? 0) + 1;
+          return acc;
+        }, {}),
+      )
+        .sort()
+        .reduce<Record<string, number>>((acc, [impact, count]) => {
+          acc[impact] = count;
+          return acc;
+        }, {}),
       blocking,
       accepted: baseline.accepted.map((entry) => `${entry.check} (${entry.impact}) — ${entry.reason}`),
       reported: findings.filter((f) => f.impact !== "High" && f.impact !== "Medium"),
