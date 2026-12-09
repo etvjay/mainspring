@@ -19,6 +19,7 @@ import { useTxFlow } from "@/hooks/use-tx";
 import { approveUsdc, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
 import { useOnChainAgreement, withChainAgreement, withChainState } from "@/hooks/use-onchain";
 import { api as apiClient } from "@/lib/api";
+import { loadDraftArtifacts } from "@/lib/api/drafts";
 import { useConnection } from "wagmi";
 import { nextAction, progressOf } from "@/lib/domain";
 import { formatDate, relativeTime, shortAddress, usdc } from "@/lib/format";
@@ -86,6 +87,7 @@ export default function AgreementRoute() {
   const [fundOpen, setFundOpen] = useState(false);
 
   const apiAgreement = detail.data?.agreement;
+  const draftArtifacts = agreementId ? loadDraftArtifacts(agreementId) : null;
   const milestones = detail.data?.milestones ?? EMPTY_MILESTONES;
   const chain = useOnChainAgreement(agreementId, milestones.length);
   const agreement = withChainAgreement(apiAgreement, chain.data?.agreement, withChainState(milestones, chain.data?.stages));
@@ -114,7 +116,10 @@ export default function AgreementRoute() {
       return;
     }
     const account = (walletAddress ?? agreement.client.address) as `0x${string}`;
-    const total = usdc6(agreement.totalUsdc);
+    // The draft's artifacts are the authority for what the registry must hash; only a build
+    // without them (the offline demo) reconstructs the terms from the rendered record.
+    const artifacts = draftArtifacts;
+    const total = artifacts ? BigInt(artifacts.totalEscrow) : usdc6(agreement.totalUsdc);
     const result = await tx.run({
       title: "Register and fund escrow",
       description: `${usdc(agreement.totalUsdc)} into ${agreement.code}`,
@@ -123,19 +128,21 @@ export default function AgreementRoute() {
           const allowance = await readAllowance(account);
           if (allowance < total) await approveUsdc(total, account);
         }
-        const policyHash = (agreement.policy.registryObjectId.length === 66
-          ? agreement.policy.registryObjectId
-          : idBytes(agreement.policy.registryObjectId)) as `0x${string}`;
+        const policyHash = (artifacts?.policyHash ??
+          (agreement.policy.registryObjectId.length === 66
+            ? agreement.policy.registryObjectId
+            : idBytes(agreement.policy.registryObjectId))) as `0x${string}`;
         const sent = await registerAgreement({
-          agreementId: idBytes(agreement.id),
-          payee: agreement.contractor.address,
-          verifier: agreement.verifier.address,
+          agreementId: artifacts?.agreementId ?? idBytes(agreement.id),
+          payee: artifacts?.payee ?? agreement.contractor.address,
+          verifier: artifacts?.verifier ?? agreement.verifier.address,
           policyHash,
-          policyVersion: Number(agreement.policy.version.replace(/\D/g, "")) || 1,
-          termEpochs: WALRUS.maxEpochs,
-          agreementEnd: Math.floor(Date.now() / 1000) + WALRUS.maxEpochs * WALRUS.epochSeconds,
-          amounts: effectiveMilestones.map((stage) => usdc6(stage.amountUsdc)),
-          releaseOnApproval: true,
+          policyVersion: artifacts?.policyVersion ?? (Number(agreement.policy.version.replace(/\D/g, "")) || 1),
+          termEpochs: artifacts?.termEpochs ?? WALRUS.maxEpochs,
+          agreementEnd:
+            artifacts?.agreementEnd ?? Math.floor(Date.now() / 1000) + WALRUS.maxEpochs * WALRUS.epochSeconds,
+          amounts: artifacts ? artifacts.amounts.map((value) => BigInt(value)) : effectiveMilestones.map((stage) => usdc6(stage.amountUsdc)),
+          releaseOnApproval: artifacts ? (artifacts.flags & 1) === 1 : true,
           account,
         });
         await api.fundAgreement(agreement.id, { txHash: sent.simulated ? undefined : sent.hash });
@@ -172,10 +179,10 @@ export default function AgreementRoute() {
   }
 
   const canFund =
-    apiClient.mode === "mock" &&
     role === "CLIENT" &&
     agreement.state !== "COMPLETED" &&
-    Number(agreement.fundedUsdc) === 0;
+    Number(agreement.fundedUsdc) === 0 &&
+    (apiClient.mode === "mock" || Boolean(draftArtifacts));
   const onChain = Boolean(chain.data?.agreement);
 
   return (

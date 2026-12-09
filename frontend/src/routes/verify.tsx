@@ -17,24 +17,17 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { hashTypedData, type Hex } from "viem";
+import { hashTypedData, type Hex, type TypedDataDefinition } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
 import { api } from "@/lib/api";
 import type { Verdict } from "@/lib/api/types";
-import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured, walrusBlob } from "@/config";
+import { ARC, EIP712_DOMAIN, REGISTRY_ADDRESS, explorerTx, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { ATTESTATION_TYPEHASH } from "@mainspring/shared";
-import {
-  attestTx,
-  attestationDeadline,
-  buildAttestationTypedData,
-  idBytes,
-  readNextSequence,
-  txSender,
-} from "@/lib/chain/registry";
+import { ATTESTATION_TYPEHASH, attestationTypedData, type EventAttestation } from "@mainspring/shared";
+import { attestTx, hasLocalKey, idBytes, signTypedDataWithLocalKey } from "@/lib/chain/registry";
 import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
 import { epochExpiry, formatBytes, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -53,7 +46,7 @@ type Signed = {
   signature: Hex;
   digest: Hex;
   demo: boolean;
-  attestation: ReturnType<typeof buildAttestationTypedData>["message"];
+  attestation: EventAttestation;
 };
 
 export default function VerifyRoute() {
@@ -98,24 +91,21 @@ export default function VerifyRoute() {
       toast.error("A rejection needs a reason the contractor can act on");
       return;
     }
-    const latest = stage.evidence[stage.evidence.length - 1];
-    if (!latest) {
-      toast.error("No evidence commitment to attest");
-      return;
-    }
     try {
-      const sequence = await readNextSequence(idBytes(agreement.id));
-      const typed = buildAttestationTypedData({
-        agreementId: idBytes(agreement.id),
-        stageId: stage.index,
+      // The service decrypts the evidence and runs the rule; the verifier's key signs the result.
+      const evaluation = await api.evaluateMilestone(stage.id);
+      const attestation: EventAttestation = {
+        ...evaluation.attestation,
         action: verdict === "APPROVE" ? 1 : 2,
-        evidenceHash: latest.evidenceCommitment,
-        policyHash: chain.data?.agreement?.policyHash ?? "0x0000000000000000000000000000000000000000000000000000000000000000",
-        policyVersion: chain.data?.agreement?.policyVersion ?? 1,
-        actionSequence: sequence,
-        deadline: attestationDeadline(),
-      });
+      };
+      const typed = attestationTypedData(attestation, REGISTRY_ADDRESS) as unknown as TypedDataDefinition;
       const digest = hashTypedData(typed);
+      const local = await signTypedDataWithLocalKey(agreement.verifier.address, typed);
+      if (local) {
+        setSigned({ signature: local, digest, demo: true, attestation });
+        toast.success("Attestation signed with the verifier key");
+        return;
+      }
       if (status === "connected" && address) {
         const signature = await signer.mutateAsync({
           domain: typed.domain,
@@ -123,47 +113,43 @@ export default function VerifyRoute() {
           primaryType: typed.primaryType,
           message: typed.message,
         });
-        setSigned({ signature: signature as Hex, digest, demo: false, attestation: typed.message });
+        setSigned({ signature: signature as Hex, digest, demo: false, attestation });
         toast.success("Attestation signed with your wallet");
-      } else {
+        return;
+      }
+      if (api.mode === "mock") {
         const bytes = crypto.getRandomValues(new Uint8Array(65));
         const signature = `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
-        setSigned({ signature, digest, demo: true, attestation: typed.message });
+        setSigned({ signature, digest, demo: true, attestation });
         toast.info("Simulated signature", {
-          description: "No wallet is connected. Connect the verifier wallet to sign with your key.",
+          description: "No verifier key in this build. Set VITE_DEMO_VERIFIER_KEY to sign for real.",
         });
+        return;
       }
+      toast.error("No verifier key available", {
+        description: "Connect the verifier wallet or set VITE_DEMO_VERIFIER_KEY for this address.",
+      });
     } catch (error) {
-      toast.error("Signature rejected", { description: (error as Error).message });
+      toast.error("Could not sign the attestation", { description: (error as Error).message });
     }
   }
 
   async function settle() {
     if (!agreement || !stage) return;
-    if (api.mode === "http") {
-      const result = await tx.run({
-        title: "Run verifier and attest",
-        description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
-        execute: async () => {
-          const milestone = await api.decideMilestone(stage.id, { verdict, reason });
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
-            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
-            queryClient.invalidateQueries({ queryKey: ["events"] }),
-            queryClient.invalidateQueries({ queryKey: ["receipts"] }),
-          ]);
-          const hash = (milestone.paymentTxHash ?? ("0x" + "00".repeat(32))) as `0x${string}`;
-          return { hash, simulated: false, signer: await txSender(hash) };
-        },
-      });
-      if (result) toast.success("Verifier attested on Arc");
+    if (!signed) {
+      await signAttestation();
       return;
     }
-    if (!signed) return;
-    const account = (status === "connected" && address) || agreement.verifier.address;
-    if (registryConfigured && status !== "connected") {
+    const account = agreement.verifier.address;
+    if (status !== "connected" && !hasLocalKey(account)) {
       toast.error("Connect the verifier wallet", {
         description: "The attestation transaction must be sent by the verifier.",
+      });
+      return;
+    }
+    if (status === "connected" && address && address.toLowerCase() !== account.toLowerCase()) {
+      toast.error("Connected wallet is not the verifier", {
+        description: `The registry only accepts ${agreement.verifier.name}'s attestation.`,
       });
       return;
     }
@@ -172,13 +158,16 @@ export default function VerifyRoute() {
       description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
       execute: async () => {
         const sent = await attestTx({ attestation: signed.attestation, signature: signed.signature, account });
-        await api.decideMilestone(stage.id, {
-          verdict,
-          reason: reason || undefined,
-          signature: signed.signature,
-          typedDataDigest: signed.digest,
-          txHash: sent.simulated ? undefined : sent.hash,
-        });
+        // The chain is authoritative; the service only indexes the receipt the verifier sent.
+        if (api.mode === "mock" || !sent.simulated) {
+          await api.recordAttestation(stage.id, {
+            verdict,
+            reason: reason || undefined,
+            signature: signed.signature,
+            typedDataDigest: signed.digest,
+            txHash: sent.simulated ? undefined : sent.hash,
+          });
+        }
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
           queryClient.invalidateQueries({ queryKey: ["agreements"] }),
@@ -505,12 +494,7 @@ deadline: +1 hour`}
                 </div>
               ) : null}
 
-              {!signed && !alreadyDecided && api.mode === "http" ? (
-                <Button className="w-full" onClick={() => void settle()} disabled={tx.tx.stage === "pending"}>
-                  {tx.tx.stage === "pending" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BadgeCheck className="size-3.5" aria-hidden />}
-                  Run verifier &amp; attest
-                </Button>
-              ) : alreadyDecided ? (
+              {alreadyDecided ? (
                 <Button className="w-full" variant="secondary" asChild>
                   <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
                     <BadgeCheck className="size-3.5" aria-hidden />

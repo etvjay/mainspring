@@ -4,7 +4,14 @@
  * can be moved between environments without recompiling or leaking a token.
  */
 interface RuntimeConfig {
+  /** Token that grants both roles; local development only. */
   apiToken?: string;
+  /** Party authority: draft, upload evidence, commit. */
+  partyToken?: string;
+  /** Verifier authority: evaluate sealed evidence. */
+  verifierToken?: string;
+  /** Overrides the build-time API base when the service moves. */
+  apiBase?: string;
 }
 
 let pending: Promise<RuntimeConfig> | null = null;
@@ -24,8 +31,19 @@ export function runtimeConfig() {
   return pending;
 }
 
-/** Token for mutating protocol calls; null when the deployment did not provide one. */
-export async function mutationToken(): Promise<string | null> {
+/** Token for party mutations; null when the deployment did not provide one. */
+export async function partyToken(): Promise<string | null> {
   const config = await runtimeConfig();
-  return config.apiToken?.trim() || null;
+  return config.partyToken?.trim() || config.apiToken?.trim() || null;
+}
+
+/** Token for verifier mutations; null when the deployment did not provide one. */
+export async function verifierToken(): Promise<string | null> {
+  const config = await runtimeConfig();
+  return config.verifierToken?.trim() || config.apiToken?.trim() || null;
+}
+
+export async function apiBaseUrl(fallback: string): Promise<string> {
+  const config = await runtimeConfig();
+  return (config.apiBase?.trim() || fallback).replace(/\/$/, "");
 }

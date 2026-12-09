@@ -1,4 +1,4 @@
-import { keccak256 } from "viem";
+import { keccak256, toBytes } from "viem";
 import { APP, WALRUS } from "@/config";
 import { sleep } from "@/lib/utils";
 import type {
@@ -8,7 +8,8 @@ import type {
   AgreementEvent,
   ApiClient,
   Attestation,
-  DecisionInput,
+  AttestationInput,
+  Evaluation,
   Evidence,
   EvidenceUploadInput,
   EvidenceUploadResult,
@@ -168,33 +169,6 @@ class MockApiClient implements ApiClient {
     return this.latency(agreement);
   }
 
-  async signAgreement(id: string, signature?: Hex): Promise<Agreement> {
-    const agreement = this.agreements.find((a) => a.id === id);
-    if (!agreement) throw new ApiError(`Agreement ${id} not found`, "not_found", 404);
-    if (agreement.state !== "DRAFT") {
-      throw new ApiError("This agreement is already past the signature stage", "invalid_state", 409);
-    }
-    if (!agreement.contractor.signedAt) {
-      agreement.contractor = { ...agreement.contractor, signedAt: now() };
-      this.emit(this.baseEvent(agreement, "AGREEMENT_SIGNED", "CONTRACTOR"));
-    } else if (!agreement.client.signedAt) {
-      agreement.client = { ...agreement.client, signedAt: now() };
-      this.emit(this.baseEvent(agreement, "AGREEMENT_SIGNED", "CLIENT"));
-    } else {
-      throw new ApiError("Both parties have already signed", "invalid_state", 409);
-    }
-    if (agreement.client.signedAt && agreement.contractor.signedAt) {
-      agreement.state = "ACTIVE";
-      const first = this.milestones.find((m) => m.agreementId === id && m.index === 0);
-      if (first && first.state === "LOCKED" && agreement.fundedUsdc !== "0.00") {
-        first.state = "OPEN";
-      }
-    }
-    agreement.updatedAt = now();
-    void signature;
-    return this.latency(agreement);
-  }
-
   async fundAgreement(id: string, input: { txHash?: Hex }): Promise<Agreement> {
     const agreement = this.agreements.find((a) => a.id === id);
     if (!agreement) throw new ApiError(`Agreement ${id} not found`, "not_found", 404);
@@ -246,7 +220,15 @@ class MockApiClient implements ApiClient {
     milestone.evidence.push(evidence);
     const agreement = this.agreements.find((a) => a.id === milestone.agreementId)!;
     agreement.updatedAt = now();
-    return this.latency({ evidence, agreementId: agreement.id, milestoneId });
+    const result: EvidenceUploadResult = {
+      evidence,
+      agreementId: agreement.id,
+      milestoneId,
+      evidenceHash: evidence.evidenceCommitment,
+      evidenceExpiresAt: Date.now() + input.epochs * 86_400_000,
+      expectedSigner: agreement.contractor.address,
+    };
+    return this.latency(result);
   }
 
   async submitMilestone(milestoneId: string, input: { txHash?: Hex }): Promise<Milestone> {
@@ -273,7 +255,34 @@ class MockApiClient implements ApiClient {
     return this.latency(milestone);
   }
 
-  async decideMilestone(milestoneId: string, input: DecisionInput): Promise<Milestone> {
+  async evaluateMilestone(milestoneId: string): Promise<Evaluation> {
+    const milestone = this.findMilestone(milestoneId);
+    if (milestone.state !== "SUBMITTED") {
+      throw new ApiError("This milestone is not awaiting a decision", "invalid_state", 409);
+    }
+    const evidence = milestone.evidence[milestone.evidence.length - 1];
+    if (!evidence) throw new ApiError("No evidence commitment to attest", "validation_error", 422);
+    const agreement = this.agreements.find((a) => a.id === milestone.agreementId)!;
+    return this.latency({
+      approved: true,
+      action: 1,
+      rule: { all: [{ field: "metrics.testsPassing", op: ">=", value: 10 }] },
+      attestation: {
+        eventId: randomHex(32),
+        agreementId: keccak256(toBytes(milestone.agreementId)),
+        milestoneId: milestone.index,
+        action: 1,
+        evidenceHash: evidence.evidenceCommitment,
+        policyHash: `0x${"0".repeat(64)}`,
+        policyVersion: Number(agreement.policy.version.replace(/\D/g, "")) || 1,
+        actionSequence: BigInt(this.sequence),
+        deadline: BigInt(Math.floor(Date.now() / 1000) + 3_600),
+      },
+      expectedSigner: agreement.verifier.address,
+    });
+  }
+
+  async recordAttestation(milestoneId: string, input: AttestationInput): Promise<Milestone> {
     const milestone = this.findMilestone(milestoneId);
     if (milestone.state !== "SUBMITTED") {
       throw new ApiError("This milestone is not awaiting a decision", "invalid_state", 409);

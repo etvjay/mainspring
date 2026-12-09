@@ -105,6 +105,16 @@ function localAccountFor(account: Address) {
   return match?.[0] ? privateKeyToAccount(match[0] as Hex) : null;
 }
 
+/**
+ * Signs EIP-712 data with the party's own gitignored demo key, and returns null when this build
+ * holds no key for that address so the caller can fall back to the injected wallet.
+ */
+export async function signTypedDataWithLocalKey(account: Address, typedData: unknown): Promise<Hex | null> {
+  const signer = localAccountFor(account);
+  if (!signer) return null;
+  return signer.signTypedData(typedData as Parameters<typeof signer.signTypedData>[0]);
+}
+
 async function walletClient(account?: Address) {
   return (await getConnectorClient(wagmiConfig, {
     chainId: ARC.id,

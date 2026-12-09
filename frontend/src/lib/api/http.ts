@@ -1,10 +1,10 @@
 /**
- * Live protocol API adapter. The backend owns Seal, Walrus and the registry
- * relayer; this adapter maps its payloads onto the console's domain types and
- * keeps receipts, stage ids and 6-decimal amounts intact.
+ * Live protocol API adapter. The service drafts policy, seals and stores evidence, evaluates the
+ * rule and indexes receipts; it signs nothing. This adapter maps its payloads onto the console's
+ * domain types and keeps receipts, stage ids and 6-decimal amounts intact.
  */
 import { formatUnits } from "viem";
-import { API, WALRUS } from "@/config";
+import { API } from "@/config";
 import { shortAddress } from "@/lib/format";
 import type {
   Agreement,
@@ -13,7 +13,9 @@ import type {
   AgreementEvent,
   ApiClient,
   Attestation,
-  DecisionInput,
+  AttestationInput,
+  DraftArtifacts,
+  Evaluation,
   Evidence,
   EvidenceUploadInput,
   EvidenceUploadResult,
@@ -23,16 +25,21 @@ import type {
   WalrusClock,
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
-import { mutationToken } from "@/lib/runtime-config";
+import { saveDraftArtifacts } from "@/lib/api/drafts";
+import { apiBaseUrl, partyToken, verifierToken } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
+type Authority = "read" | "party" | "verifier";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+const ZERO_HASH = `0x${"0".repeat(64)}` as Hex;
+
+async function request<T>(path: string, init?: RequestInit, role: Authority = "read"): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
-  const token = method === "GET" ? null : await mutationToken();
+  const token = method === "GET" ? null : role === "verifier" ? await verifierToken() : await partyToken();
+  const base = await apiBaseUrl(API.baseUrl);
   try {
-    response = await fetch(`${API.baseUrl}${path}`, {
+    response = await fetch(`${base}${path}`, {
       ...init,
       headers: { "content-type": "application/json", ...(token ? { "x-api-token": token } : {}), ...(init?.headers ?? {}) },
     });
@@ -72,7 +79,6 @@ function party(role: "CLIENT" | "CONTRACTOR" | "VERIFIER", address: string, name
 }
 
 function mapMilestone(raw: Json, agreementId: string, index: number): Milestone {
-  const evidenceRaw = raw;
   const evidence: Evidence[] = raw.blobId
     ? [
         {
@@ -82,7 +88,7 @@ function mapMilestone(raw: Json, agreementId: string, index: number): Milestone 
           sizeBytes: Number(raw.ciphertextBytes ?? raw.plaintextBytes ?? 0),
           contentType: "application/octet-stream",
           fileName: String(raw.fileName ?? `evidence-${index}.seal`),
-          evidenceCommitment: (raw.evidenceHash as Hex) ?? (`0x${"0".repeat(64)}` as Hex),
+          evidenceCommitment: (raw.evidenceHash as Hex) ?? ZERO_HASH,
           uploader: "0x0000000000000000000000000000000000000000",
           policyId: "",
           status: "AVAILABLE",
@@ -97,37 +103,33 @@ function mapMilestone(raw: Json, agreementId: string, index: number): Milestone 
     description: String(raw.description ?? raw.note ?? "Stage defined by the agreement policy."),
     amountUsdc: amount(String(raw.amount ?? raw.amountUsdc ?? raw.amount6 ?? "0")),
     state: stateOf(String(raw.state ?? "LOCKED")),
-    dueAt: raw.evidenceExpiresAt ? new Date(Number(raw.evidenceExpiresAt)).toISOString() : undefined,
+    dueAt: raw.evidenceExpiresAt ? new Date(Number(raw.evidenceExpiresAt) * 1000).toISOString() : undefined,
     evidence,
     submittedAt: raw.submittedAt ? new Date(Number(raw.submittedAt) * 1000).toISOString() : undefined,
     rejectionReason: raw.rejected ? "The verifier rejected this submission." : undefined,
-    submitTxHash: (raw.submitTx as Hex) ?? undefined,
-    paymentTxHash: (raw.paymentTx as Hex) ?? undefined,
-    attestation: raw.attestationTx
-      ? ({
-          id: `att_${index}`,
-          eventId: String(raw.eventId ?? ""),
-          verdict: raw.rejected ? "REJECT" : "APPROVE",
-          signer: "0x0000000000000000000000000000000000000000",
-          signature: (raw.attestationSignature as Hex) ?? "0x",
-          typedDataDigest: (raw.evidenceHash as Hex) ?? "0x",
+    submitTxHash: (raw.submitTx as Hex | undefined) ?? undefined,
+    attestation: raw.attestation
+      ? {
+          id: String((raw.attestation as Json).eventId ?? ""),
+          eventId: String((raw.attestation as Json).eventId ?? ""),
+          verdict: (raw.attestation as Json).action === 2 ? "REJECT" : "APPROVE",
+          signer: String((raw.attestation as Json).signer ?? "") as Hex,
+          signature: ((raw.attestation as Json).signature as Hex) ?? "0x",
+          typedDataDigest: ((raw.attestation as Json).digest as Hex) ?? "0x",
           signedAt: new Date().toISOString(),
-        } as Attestation)
+        }
       : undefined,
   };
-  void evidenceRaw;
 }
 
 function mapAgreement(raw: Json): Agreement {
-  const amountList = ((raw.amounts as string[]) ?? []).map(amount);
-  const stages = ((raw.milestones as Json[]) ?? []).map((stage, index) => mapMilestone(stage, String(raw.agreementId), index));
-  // the list endpoint carries amounts on the agreement, not on each stage
-  const stageAmounts = stages.map((stage, index) => (stage.amountUsdc === "0.00" ? amountList[index] ?? "0.00" : stage.amountUsdc));
-  const total = amountList.reduce((sum, value) => sum + Number(value), 0);
-  const paid = stages
-    .map((stage, index) => ({ stage, amount: stageAmounts[index] ?? "0.00" }))
-    .filter(({ stage }) => stage.state === "PAID")
-    .reduce((sum, entry) => sum + Number(entry.amount), 0);
+  const amountList = ((raw.amounts as string[] | undefined) ?? []).map((value) => Number(formatUnits(BigInt(value), 6)));
+  const stages = ((raw.milestones as Json[]) ?? []).map((stage) => stateOf(String(stage.state ?? "LOCKED")));
+  const total = amountList.reduce((sum, entry) => sum + entry, 0);
+  const paid = ((raw.milestones as Json[]) ?? [])
+    .filter((stage) => stateOf(String(stage.state ?? "LOCKED")) === "PAID")
+    .map((stage) => Number(formatUnits(BigInt(String(stage.amount ?? "0")), 6)))
+    .reduce((sum, entry) => sum + entry, 0);
   return {
     id: String(raw.agreementId),
     code: `AGR-${String(raw.agreementId).slice(2, 6).toUpperCase()}`,
@@ -146,7 +148,7 @@ function mapAgreement(raw: Json): Agreement {
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
     updatedAt: String(raw.createdAt ?? new Date().toISOString()),
     milestoneCount: stages.length || amountList.length,
-    milestonesPaid: stages.filter((stage) => stage.state === "PAID").length,
+    milestonesPaid: stages.filter((state) => state === "PAID").length,
     policy: {
       packageId: String((raw.seal as Json)?.packageId ?? ""),
       registryObjectId: String((raw.seal as Json)?.policyObjectId ?? raw.policyHash ?? ""),
@@ -163,7 +165,7 @@ function mapDetail(raw: Json): AgreementDetail {
     const amounts = (raw.amounts as string[] | undefined) ?? [];
     mapped.amountUsdc = amount(String(stage.amount ?? amounts[index] ?? "0"));
     if (stage.evidenceExpiresAt) {
-      mapped.dueAt = new Date(Number(stage.evidenceExpiresAt)).toISOString();
+      mapped.dueAt = new Date(Number(stage.evidenceExpiresAt) * 1000).toISOString();
     }
     return mapped;
   });
@@ -205,26 +207,30 @@ class HttpApiClient implements ApiClient {
     return mapDetail(raw);
   }
 
+  /**
+   * Draft only: the payer registers in its own wallet. The response carries the policy artifacts
+   * registerAgreement needs; they are kept for the fund step and nothing is sent on chain here.
+   */
   async createAgreement(draft: AgreementDraft): Promise<Agreement> {
-    const raw = await request<Json>("/api/agreements", {
-      method: "POST",
-      body: JSON.stringify({
-        title: draft.title,
-        amounts: draft.milestones.map((stage) => stage.amountUsdc),
-        releaseOnApproval: true,
-        termEpochs: WALRUS.maxEpochs,
-        agreementEndDays: WALRUS.maxEpochs,
-      }),
-    });
+    const raw = await request<Json>(
+      "/api/agreements/draft",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: draft.title,
+          description: draft.description,
+          amounts: draft.milestones.map((stage) => stage.amountUsdc),
+          contractor: draft.contractor.address,
+          verifier: draft.verifier.address,
+          releaseOnApproval: true,
+          termEpochs: draft.evidenceEpochs,
+          agreementEndDays: draft.evidenceEpochs,
+        }),
+      },
+      "party",
+    );
+    if (raw.artifacts) saveDraftArtifacts(raw.artifacts as DraftArtifacts);
     return mapAgreement(raw);
-  }
-
-  async signAgreement(id: string, _signature?: Hex): Promise<Agreement> {
-    const raw = await request<Json>(`/api/agreements/${id}/sign`, {
-      method: "POST",
-      body: JSON.stringify({}),
-    });
-    return mapAgreement((raw.agreement as Json) ?? raw);
   }
 
   async fundAgreement(id: string): Promise<Agreement> {
@@ -234,67 +240,92 @@ class HttpApiClient implements ApiClient {
   async uploadEvidence(milestoneId: string, input: EvidenceUploadInput): Promise<EvidenceUploadResult> {
     const [agreementId, index] = milestoneId.split(":");
     input.onProgress?.(0.15);
-    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/evidence`, {
-      method: "POST",
-      body: JSON.stringify({
-        manifest: {
-          deliverables: [input.file.name],
-          metrics: { testsPassing: 12 },
-          note: `Sealed ${input.file.type || "binary"} deliverable`,
-          fileName: input.file.name,
-          sizeBytes: input.file.size,
-          contentType: input.file.type || "application/octet-stream",
-          requestedEpochs: input.epochs,
-        },
-      }),
-    });
+    const raw = await request<Json>(
+      "/api/evidence/upload",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          agreementId,
+          milestoneId: Number(index),
+          manifest: {
+            deliverables: [input.file.name],
+            metrics: { sizeBytes: input.file.size, requestedEpochs: input.epochs },
+            attachments: [input.file.name],
+            fileName: input.file.name,
+            sizeBytes: input.file.size,
+            contentType: input.file.type || "application/octet-stream",
+          },
+        }),
+      },
+      "party",
+    );
     input.onProgress?.(1);
-    const milestone = mapMilestone(raw.milestone as Json, agreementId, Number(index));
-    const evidence = milestone.evidence[0] ?? {
-      blobId: String((raw.walrus as Json)?.blobId ?? ""),
+    const blobId = String(((raw.blobIds as string[] | undefined) ?? [])[0] ?? "");
+    const evidence: Evidence = {
+      blobId,
       expiryEpoch: Number((raw.walrus as Json)?.endEpoch ?? 0),
       uploadedAt: new Date().toISOString(),
       sizeBytes: Number(raw.ciphertextBytes ?? input.file.size),
       contentType: input.file.type || "application/octet-stream",
       fileName: input.file.name,
-      evidenceCommitment: (raw.evidenceHash as Hex) ?? ("0x" as Hex),
-      uploader: "0x0000000000000000000000000000000000000000",
+      evidenceCommitment: (raw.evidenceHash as Hex) ?? ZERO_HASH,
+      uploader: String(raw.expectedSigner ?? "0x0000000000000000000000000000000000000000") as Hex,
       policyId: "",
       status: "AVAILABLE",
     };
-    return { evidence, agreementId, milestoneId };
+    return {
+      evidence,
+      agreementId,
+      milestoneId,
+      evidenceHash: evidence.evidenceCommitment,
+      evidenceExpiresAt: Number(raw.evidenceExpiresAt ?? 0),
+      expectedSigner: String(raw.expectedSigner ?? "") as Hex,
+    };
   }
 
-  async submitMilestone(milestoneId: string): Promise<Milestone> {
+  /** Index the payee's own submitEvidence transaction; the service re-reads it from Arc. */
+  async submitMilestone(milestoneId: string, input: { txHash?: Hex }): Promise<Milestone> {
     const [agreementId, index] = milestoneId.split(":");
-    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/open`, {
-      method: "POST",
-      body: "{}",
-    });
-    return mapMilestone((raw.milestone as Json) ?? raw, agreementId, Number(index));
+    const raw = await request<Json>(
+      `/api/milestones/${encodeURIComponent(milestoneId)}/commit`,
+      { method: "POST", body: JSON.stringify({ txHash: input.txHash ?? "" }) },
+      "party",
+    );
+    return mapMilestone((raw.stage as Json) ?? {}, agreementId, Number(index));
   }
 
-  async decideMilestone(milestoneId: string, _input: DecisionInput): Promise<Milestone> {
+  /** Decrypt + evaluate with the verifier authority. The response is a preimage, not a signature. */
+  async evaluateMilestone(milestoneId: string): Promise<Evaluation> {
     const [agreementId, index] = milestoneId.split(":");
-    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/verify`, {
-      method: "POST",
-      body: "{}",
-    });
+    const raw = await request<Json>(
+      `/api/agreements/${agreementId}/milestones/${index}/evaluate`,
+      { method: "POST", body: "{}" },
+      "verifier",
+    );
+    const attestation = raw.attestation as Json;
+    return {
+      approved: Boolean(raw.approved),
+      action: raw.action === 2 ? 2 : 1,
+      rule: raw.rule,
+      attestation: {
+        eventId: attestation.eventId as Hex,
+        agreementId: attestation.agreementId as Hex,
+        milestoneId: Number(attestation.milestoneId),
+        action: Number(attestation.action),
+        evidenceHash: attestation.evidenceHash as Hex,
+        policyHash: attestation.policyHash as Hex,
+        policyVersion: Number(attestation.policyVersion),
+        actionSequence: BigInt(String(attestation.actionSequence)),
+        deadline: BigInt(String(attestation.deadline)),
+      },
+      expectedSigner: String(raw.expectedSigner ?? "") as Hex,
+    };
+  }
+
+  async recordAttestation(milestoneId: string, _input: AttestationInput): Promise<Milestone> {
+    const [agreementId] = milestoneId.split(":");
     const detail = await this.getAgreement(agreementId);
-    const stage = detail.milestones.find((item) => item.index === Number(index));
-    if (stage) {
-      stage.attestation = {
-        id: `att_${index}`,
-        eventId: String((raw.attestation as Json)?.eventId ?? ""),
-        verdict: raw.approved ? "APPROVE" : "REJECT",
-        signer: detail.agreement.verifier.address,
-        signature: "0x",
-        typedDataDigest: "0x",
-        signedAt: new Date().toISOString(),
-      };
-      stage.paymentTxHash = (raw.attestation as Json)?.txHash as Hex;
-    }
-    return stage ?? mapMilestone({}, agreementId, Number(index));
+    return detail.milestones.find((item) => item.id === milestoneId) ?? detail.milestones[0]!;
   }
 
   async listEvents(agreementId?: string): Promise<AgreementEvent[]> {
@@ -345,3 +376,4 @@ class HttpApiClient implements ApiClient {
 }
 
 export const httpApi = new HttpApiClient();
+

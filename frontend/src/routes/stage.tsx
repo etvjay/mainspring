@@ -30,7 +30,6 @@ import {
   idBytes,
   openStage,
   submitEvidenceTx,
-  txSender,
   withdrawTx,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, usePendingWithdrawals, withChainAgreement, withChainState } from "@/hooks/use-onchain";
@@ -57,7 +56,7 @@ const STEPS: { state: MilestoneState; label: string; detail: string }[] = [
   { state: "PAID", label: "Paid", detail: "USDC released on the attestation" },
 ];
 
-const ORDER: Record<MilestoneState, number> = { LOCKED: 0, OPEN: 1, SUBMITTED: 2, PAID: 3 };
+const ORDER: Record<MilestoneState, number> = { LOCKED: 0, OPEN: 1, SUBMITTED: 2, SETTLED: 3, PAID: 3, REJECTED: 1 };
 
 function Stepper({ state }: { state: MilestoneState }) {
   const current = ORDER[state];
@@ -142,19 +141,6 @@ export default function StageRoute() {
       title: "Submit stage for review",
       description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
       execute: async () => {
-        if (api.mode === "http") {
-          const milestone = await api.submitMilestone(stage.id, {});
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
-            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
-          ]);
-          const attempted = milestone.submitTxHash;
-          return {
-            hash: (attempted ?? ("0x" + "00".repeat(32))) as `0x${string}`,
-            simulated: !attempted,
-            signer: attempted ? await txSender(attempted) : undefined,
-          };
-        }
         const sent = await submitEvidenceTx({
           agreementId: idBytes(agreement.id),
           stageId: stage.index,
@@ -162,7 +148,10 @@ export default function StageRoute() {
           evidenceExpiresAt,
           account,
         });
-        await api.submitMilestone(stage.id, { txHash: sent.simulated ? undefined : sent.hash });
+        // The payee signs submitEvidence; the service only indexes the transaction it sent.
+        if (api.mode === "mock" || !sent.simulated) {
+          await api.submitMilestone(stage.id, { txHash: sent.simulated ? undefined : sent.hash });
+        }
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
           queryClient.invalidateQueries({ queryKey: ["agreements"] }),

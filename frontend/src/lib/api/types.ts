@@ -134,13 +134,54 @@ export interface EvidenceUploadResult {
   evidence: Evidence;
   agreementId: string;
   milestoneId: string;
+  /** What the payee signs into submitEvidence on the registry. */
+  evidenceHash: Hex;
+  evidenceExpiresAt: number;
+  /** Address the registry will accept the commit from. */
+  expectedSigner: Hex;
 }
 
-export interface DecisionInput {
+/** What POST /api/agreements/draft returns for the payer to register with, unchanged. */
+export interface DraftArtifacts {
+  agreementId: Hex;
+  policyHash: Hex;
+  policyVersion: number;
+  policyObjectId: string;
+  amountsHash: Hex;
+  /** Base units of the ERC-20 USDC (6 decimals), as strings. */
+  amounts: string[];
+  agreementEnd: number;
+  termEpochs: number;
+  flags: number;
+  totalEscrow: string;
+  payee: Hex;
+  verifier: Hex;
+}
+
+/** The verifier's evaluation: a rule verdict plus the exact attestation payload to sign. */
+export interface Evaluation {
+  approved: boolean;
+  action: 1 | 2;
+  rule: unknown;
+  attestation: {
+    eventId: Hex;
+    agreementId: Hex;
+    milestoneId: number;
+    action: number;
+    evidenceHash: Hex;
+    policyHash: Hex;
+    policyVersion: number;
+    actionSequence: bigint;
+    deadline: bigint;
+  };
+  expectedSigner: Hex;
+}
+
+export interface AttestationInput {
   verdict: Verdict;
   reason?: string;
-  signature?: Hex;
-  typedDataDigest?: Hex;
+  signature: Hex;
+  typedDataDigest: Hex;
   txHash?: Hex;
 }
 
@@ -154,11 +195,13 @@ export interface ApiClient {
   listAgreements(): Promise<Agreement[]>;
   getAgreement(id: string): Promise<AgreementDetail>;
   createAgreement(draft: AgreementDraft): Promise<Agreement>;
-  signAgreement(id: string, signature?: Hex): Promise<Agreement>;
   fundAgreement(id: string, input: { txHash?: Hex }): Promise<Agreement>;
   uploadEvidence(milestoneId: string, input: EvidenceUploadInput): Promise<EvidenceUploadResult>;
   submitMilestone(milestoneId: string, input: { txHash?: Hex }): Promise<Milestone>;
-  decideMilestone(milestoneId: string, input: DecisionInput): Promise<Milestone>;
+  /** Decrypt and evaluate the sealed evidence. The service returns the attestation preimage; it never signs. */
+  evaluateMilestone(milestoneId: string): Promise<Evaluation>;
+  /** Index an attestation the verifier already signed and sent. Mock mode records the verdict locally. */
+  recordAttestation(milestoneId: string, input: AttestationInput): Promise<Milestone>;
   listEvents(agreementId?: string): Promise<AgreementEvent[]>;
   streamEvents(onEvent: (event: AgreementEvent) => void, onStatus?: (status: StreamStatus) => void): () => void;
   getAttestation(eventId: string): Promise<Attestation | null>;

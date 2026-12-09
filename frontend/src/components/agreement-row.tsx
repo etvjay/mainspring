@@ -11,6 +11,8 @@ const segmentTone: Record<Milestone["state"], string> = {
   LOCKED: "bg-white/10",
   OPEN: "bg-[var(--gold)]/70",
   SUBMITTED: "bg-[var(--violet)]/80",
+  SETTLED: "bg-[var(--teal)]/80",
+  REJECTED: "bg-[var(--danger)]/70",
   PAID: "bg-[var(--teal)]/80",
 };
 

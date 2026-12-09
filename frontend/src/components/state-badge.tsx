@@ -14,6 +14,8 @@ const milestoneTone: Record<MilestoneState, Tone> = {
   LOCKED: "muted",
   OPEN: "gold",
   SUBMITTED: "violet",
+  SETTLED: "teal",
+  REJECTED: "danger",
   PAID: "teal",
 };
 
@@ -48,6 +50,8 @@ const stageLabel: Record<MilestoneState, string> = {
   LOCKED: "Locked",
   OPEN: "Open",
   SUBMITTED: "In review",
+  SETTLED: "Settled",
+  REJECTED: "Rejected",
   PAID: "Paid",
 };
 
