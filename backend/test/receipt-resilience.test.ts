@@ -166,3 +166,73 @@ describe("passive writeback retry", () => {
     expect(subscriber.health().lastError).toContain("Insufficient balance of WAL");
   });
 });
+
+describe("Arc backfill in bounded windows", () => {
+  /** A fake RPC that refuses any range wider than `maxRange`, like the public endpoint does. */
+  const fakeArc = (head: bigint, maxRange: bigint) => {
+    const calls: Array<[bigint, bigint]> = [];
+    return {
+      calls,
+      getBlockNumber: async () => head,
+      getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+        calls.push([fromBlock, toBlock]);
+        if (toBlock - fromBlock + 1n > maxRange) {
+          throw new Error(`requested range too large (${fromBlock}-${toBlock})`);
+        }
+        return [];
+      },
+    };
+  };
+
+  it("reaches the tip in windows the RPC accepts instead of losing the gap", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "backfill-")));
+    store.setCursors({ ...store.cursors(), arc: { chainId: 5042002, blockNumber: 1_000_000, logIndex: 0 } });
+    const arc = fakeArc(1_040_000n, 4_000n);
+    const subscriber = new Subscriber({
+      arc: { address: "0x0000000000000000000000000000000000000001" } as never,
+      walrus: null,
+      store,
+      arcPub: arc as never,
+    });
+
+    // First pass is refused once (2 000 is fine, but doubling to 50 000 is not) and stops there.
+    const first = await subscriber.pollArc();
+    expect(first.chunks).toBeGreaterThan(0);
+    expect(subscriber.health().errors).toBeGreaterThan(0);
+    expect(subscriber.health().lastError).toContain("requested range too large");
+    const cursorAfterFirst = BigInt(store.cursors().arc!.blockNumber);
+    expect(cursorAfterFirst).toBeGreaterThan(1_000_000n);
+
+    // Later passes continue from the persisted block, never from the start, until the tip is reached.
+    for (let pass = 0; pass < 40 && BigInt(store.cursors().arc!.blockNumber) < 1_040_000n; pass++) {
+      await subscriber.pollArc();
+    }
+    expect(BigInt(store.cursors().arc!.blockNumber)).toBe(1_040_000n);
+    expect(subscriber.health().lastArcBlock).toBe(1_040_000);
+    expect(arc.calls.every(([from, to]) => to - from + 1n <= 4_000n)).toBe(false); // the refused attempt is recorded
+  });
+
+  it("does not advance the cursor past a chunk it could not fetch", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "backfill-")));
+    store.setCursors({ ...store.cursors(), arc: { chainId: 5042002, blockNumber: 500, logIndex: 0 } });
+    const arc = {
+      getBlockNumber: async () => 900n,
+      getLogs: async () => {
+        throw new Error("requested range too large");
+      },
+    };
+    const subscriber = new Subscriber({
+      arc: { address: "0x0000000000000000000000000000000000000001" } as never,
+      walrus: null,
+      store,
+      arcPub: arc as never,
+    });
+
+    const result = await subscriber.pollArc();
+
+    expect(result.chunks).toBe(0);
+    expect(store.cursors().arc!.blockNumber).toBe(500);
+    expect(subscriber.health().errors).toBe(1);
+    expect(subscriber.health().lastError).toContain("501-");
+  });
+});

@@ -37,6 +37,9 @@ export interface SubscriberHealth {
 
 export class Subscriber {
   private running = false;
+  /** Bounded windows for the Arc backfill: start small, widen on success, shrink on a refusal. */
+  private arcChunk = 2_000;
+  private readonly arcChunkMax = 50_000;
   private readonly sui: SuiGrpcClient;
   private readonly arcPub: PublicClient;
   private readonly stats = {
@@ -57,18 +60,22 @@ export class Subscriber {
       store: Store;
       pollMs?: number;
       writebackRetryMs?: number;
+      /** Overridable so a test can drive the backfill against a fake RPC. */
+      arcPub?: PublicClient;
     },
   ) {
     this.sui = new SuiGrpcClient({ network: "testnet", baseUrl: config.sui.rpc });
-    this.arcPub = createPublicClient({
-      chain: {
-        id: ARC_CHAIN.id,
-        name: ARC_CHAIN.name,
-        nativeCurrency: ARC_CHAIN.nativeCurrency,
-        rpcUrls: { default: { http: [config.arc.rpc] } },
-      },
-      transport: http(config.arc.rpc),
-    }) as PublicClient;
+    this.arcPub =
+      deps.arcPub ??
+      (createPublicClient({
+        chain: {
+          id: ARC_CHAIN.id,
+          name: ARC_CHAIN.name,
+          nativeCurrency: ARC_CHAIN.nativeCurrency,
+          rpcUrls: { default: { http: [config.arc.rpc] } },
+        },
+        transport: http(config.arc.rpc),
+      }) as PublicClient);
   }
 
   start(): void {
@@ -180,63 +187,101 @@ export class Subscriber {
     }
   }
 
+  /**
+   * One Arc pass. The whole range is fetched in bounded windows instead of a single `getLogs` call, because
+   * a public RPC refuses a large range outright ("requested range too large") — and that used to be swallowed
+   * while the cursor advanced anyway, silently losing every event in the gap. Each window is applied and its
+   * cursor persisted before the next one starts, so a crash mid-backfill resumes rather than restarts.
+   */
+  async pollArc(): Promise<{ applied: number; chunks: number }> {
+    const head = await this.arcPub.getBlockNumber();
+    const cursor = this.deps.store.cursors().arc;
+    const start = BigInt(cursor?.blockNumber ?? Number(head) - 5) + 1n;
+    if (start > head) return { applied: 0, chunks: 0 };
+
+    this.stats.arcPolls++;
+    let from = start;
+    let applied = 0;
+    let chunks = 0;
+
+    while (from <= head) {
+      const to = from + BigInt(this.arcChunk) - 1n > head ? head : from + BigInt(this.arcChunk) - 1n;
+      let logs: Awaited<ReturnType<PublicClient["getLogs"]>>;
+      try {
+        logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to });
+      } catch (error) {
+        // Shrink and stop: the next pass retries the same block, and the failure is visible in health.
+        this.stats.errors++;
+        this.stats.lastError = `arc ${from}-${to}: ${error instanceof Error ? error.message : String(error)}`;
+        this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 4));
+        break;
+      }
+
+      applied += await this.applyLogs(logs);
+      chunks++;
+      // Widen only where the RPC accepted the range, so a fresh database backfills in a handful of calls.
+      this.arcChunk = Math.min(this.arcChunkMax, this.arcChunk * 2);
+      this.deps.store.setCursors({
+        ...this.deps.store.cursors(),
+        arc: { chainId: ARC_CHAIN.id, blockNumber: Number(to), logIndex: 0 },
+      });
+      this.stats.lastArcBlock = Number(to);
+      from = to + 1n;
+    }
+    return { applied, chunks };
+  }
+
+  private async applyLogs(logs: Awaited<ReturnType<PublicClient["getLogs"]>>): Promise<number> {
+    let applied = 0;
+    for (const log of logs) {
+      let decoded: { eventName: string; args?: unknown };
+      try {
+        decoded = decodeEventLog({
+          abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+          data: log.data,
+          topics: log.topics,
+        });
+      } catch {
+        continue;
+      }
+      if (decoded.eventName !== "ExecutionReceipt") {
+        await this.indexStateEvent(decoded.eventName, decoded.args, log.transactionHash as `0x${string}`);
+        continue;
+      }
+      const args = decoded.args as unknown as {
+        eventId: `0x${string}`;
+        agreementId: `0x${string}`;
+        milestoneId: number;
+        action: number;
+        evidenceHash: `0x${string}`;
+        actionSequence: bigint;
+        timestamp: bigint;
+      };
+      const receipt: Receipt = {
+        eventId: args.eventId,
+        agreementId: args.agreementId,
+        milestoneId: Number(args.milestoneId),
+        action: Number(args.action),
+        evidenceHash: args.evidenceHash,
+        actionSequence: Number(args.actionSequence),
+        timestamp: Number(args.timestamp),
+        blockNumber: Number(log.blockNumber),
+        logIndex: Number(log.logIndex),
+        txHash: log.transactionHash as `0x${string}`,
+      };
+      const appended = this.deps.store.appendReceipt(receipt);
+      if (appended.applied) this.stats.receipts++;
+      await this.indexStateEvent("ExecutionReceipt", args, log.transactionHash as `0x${string}`);
+      await this.writeBack(receipt);
+      applied++;
+    }
+    return applied;
+  }
+
   private async loopArc(): Promise<void> {
     while (this.running) {
       try {
-        await this.withRetry(async () => {
-          const head = await this.arcPub.getBlockNumber();
-          const cursor = this.deps.store.cursors().arc;
-          const from = BigInt(cursor?.blockNumber ?? Number(head) - 5) + 1n;
-          if (from > head) return;
-          this.stats.arcPolls++;
-          const logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: head });
-          for (const log of logs) {
-            let decoded: { eventName: string; args?: unknown };
-            try {
-              decoded = decodeEventLog({
-                abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
-                data: log.data,
-                topics: log.topics,
-              });
-            } catch {
-              continue;
-            }
-            if (decoded.eventName !== "ExecutionReceipt") {
-              await this.indexStateEvent(decoded.eventName, decoded.args, log.transactionHash as `0x${string}`);
-              continue;
-            }
-            const args = decoded.args as unknown as {
-              eventId: `0x${string}`;
-              agreementId: `0x${string}`;
-              milestoneId: number;
-              action: number;
-              evidenceHash: `0x${string}`;
-              actionSequence: bigint;
-              timestamp: bigint;
-            };
-            const receipt: Receipt = {
-              eventId: args.eventId,
-              agreementId: args.agreementId,
-              milestoneId: Number(args.milestoneId),
-              action: Number(args.action),
-              evidenceHash: args.evidenceHash,
-              actionSequence: Number(args.actionSequence),
-              timestamp: Number(args.timestamp),
-              blockNumber: Number(log.blockNumber),
-              logIndex: Number(log.logIndex),
-              txHash: log.transactionHash as `0x${string}`,
-            };
-            const appended = this.deps.store.appendReceipt(receipt);
-            if (appended.applied) this.stats.receipts++;
-            await this.indexStateEvent("ExecutionReceipt", args, log.transactionHash as `0x${string}`);
-            await this.writeBack(receipt);
-          }
-          this.deps.store.setCursors({
-            ...this.deps.store.cursors(),
-            arc: { chainId: ARC_CHAIN.id, blockNumber: Number(head), logIndex: 0 },
-          });
-          this.stats.lastArcBlock = Number(head);
-        }, "arc");
+        await this.withRetry(() => this.pollArc().then(() => undefined), "arc");
       } catch {
         /* the loop survives; health reports lastError */
       }

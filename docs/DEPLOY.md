@@ -91,6 +91,21 @@ stream, so one build serves any host and moving the API needs no rebuild.
 `handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
 console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.
 
+### If the host already runs a reverse proxy
+
+Most VPS images ship Caddy or nginx (or a panel) on :80/:443. Then the bundled Caddy has nowhere to bind and
+the API is unreachable from outside. Use the override instead of editing the base file:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.host.yml \
+  --env-file deploy/.env up -d --build
+```
+
+It publishes the API on `127.0.0.1:8787` (override with `API_HOST_PORT`) and parks the bundled Caddy behind
+the `bundled-proxy` profile. Point the host proxy at `http://127.0.0.1:8787`, forwarding the same path, and
+copy the `/api/events` settings out of `deploy/Caddyfile` — buffering off, no read timeout — or the console's
+live feed drops every thirty seconds.
+
 ## Path 2 — Fly.io (~$2–6/month for the machine + volume)
 
 ```bash
