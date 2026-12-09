@@ -50,6 +50,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/misc";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { findStage } from "@/lib/stage-id";
 
 type Signed = {
   signature: Hex;
@@ -79,7 +80,7 @@ export default function VerifyRoute() {
   const chain = useOnChainAgreement(agreementId, apiMilestones.length);
   const milestones = withChainState(apiMilestones, chain.data?.stages);
   const agreement = detail.data?.agreement;
-  const stage = milestones.find((item) => item.id === stageId);
+  const stage = findStage(milestones, agreementId, stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const meta = useRegistryMeta();
   const typehashMismatch = Boolean(
@@ -288,8 +289,8 @@ export default function VerifyRoute() {
       <PageHeader
         breadcrumb={[
           { label: "Agreements", to: "/" },
-          { label: agreement.code, to: `/agreements/${agreement.id}` },
-          { label: stage.title, to: `/agreements/${agreement.id}/stages/${stage.id}` },
+          { label: agreement.code, to: `/app/agreements/${agreement.id}` },
+          { label: stage.title, to: `/app/agreements/${agreement.id}/stages/${stage.index}` },
           { label: "Review" },
         ]}
         eyebrow="Verifier workbench"
@@ -297,7 +298,7 @@ export default function VerifyRoute() {
         description={`${agreement.contractor.name} submitted this stage to ${agreement.verifier.name}. Approving signs an EIP-712 attestation; the registry releases ${usdc(stage.amountUsdc)} on it.`}
         actions={
           <Button variant="ghost" size="sm" asChild>
-            <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
+            <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}`}>
               <ArrowLeft className="size-3.5" aria-hidden />
               Stage
             </Link>
@@ -580,7 +581,7 @@ deadline: +1 hour`}
                 </Button>
               ) : alreadyDecided ? (
                 <Button className="w-full" variant="secondary" asChild>
-                  <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
+                  <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}`}>
                     <BadgeCheck className="size-3.5" aria-hidden />
                     View final attestation
                   </Link>

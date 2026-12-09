@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Progress, Separator } from "@/components/ui/misc";
 import { CardSkeleton, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
+import { findStage } from "@/lib/stage-id";
 
 /** Unix seconds for a blob's last readable epoch; kept out of render so nothing impure runs there. */
 function expiryFromEpoch(expiryEpoch: number, currentEpoch: number) {
@@ -65,7 +66,7 @@ export default function EvidenceUploadRoute() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const agreement = detail.data?.agreement;
-  const stage = detail.data?.milestones.find((item) => item.id === stageId);
+  const stage = findStage(detail.data?.milestones ?? [], agreementId, stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const disputeTail = meta.data?.disputeTail ?? 0;
   const expiry = epochExpiry(currentEpoch + epochs, currentEpoch);
@@ -145,8 +146,8 @@ export default function EvidenceUploadRoute() {
       <PageHeader
         breadcrumb={[
           { label: "Agreements", to: "/" },
-          { label: agreement.code, to: `/agreements/${agreement.id}` },
-          { label: stage.title, to: `/agreements/${agreement.id}/stages/${stage.id}` },
+          { label: agreement.code, to: `/app/agreements/${agreement.id}` },
+          { label: stage.title, to: `/app/agreements/${agreement.id}/stages/${stage.index}` },
           { label: "Evidence" },
         ]}
         eyebrow="Contractor workbench"
@@ -154,7 +155,7 @@ export default function EvidenceUploadRoute() {
         description="The file is encrypted in your browser with a Seal policy, uploaded to Walrus as ciphertext, and anchored on Arc as a commitment. No one — including this console — sees the plaintext."
         actions={
           <Button variant="ghost" size="sm" asChild>
-            <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
+            <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}`}>
               <ArrowLeft className="size-3.5" aria-hidden />
               Stage
             </Link>
@@ -369,7 +370,7 @@ export default function EvidenceUploadRoute() {
                   <EvidenceRow evidence={uploaded} currentEpoch={currentEpoch} now={now} />
                   <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" asChild>
-                      <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
+                      <Link to={`/app/agreements/${agreement.id}/stages/${stage.index}`}>
                         <FileCheck2 className="size-3.5" aria-hidden />
                         Go submit for review
                         <ArrowRight className="size-3" aria-hidden />

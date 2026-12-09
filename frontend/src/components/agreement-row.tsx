@@ -32,7 +32,7 @@ export function AgreementRow({
 
   return (
     <Link
-      to={`/agreements/${agreement.id}`}
+      to={`/app/agreements/${agreement.id}`}
       className={cn(
         "group relative block overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[rgba(8,18,14,0.22)] hairline",
         waitingOnYou && "border-[rgba(240,180,76,0.28)]",

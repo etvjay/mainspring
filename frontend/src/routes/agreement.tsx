@@ -199,13 +199,13 @@ export default function AgreementRoute() {
             ) : null}
             {action?.milestoneId ? (
               <Button size="sm" variant="secondary" asChild>
-                <Link to={`/agreements/${agreement.id}/stages/${action.milestoneId}`}>
+                <Link to={`/app/agreements/${agreement.id}/stages/${action.milestoneId}`}>
                   {action.label}
                 </Link>
               </Button>
             ) : null}
             <Button size="sm" variant="ghost" asChild>
-              <Link to="/chain">Chain state</Link>
+              <Link to="/app/chain">Chain state</Link>
             </Button>
           </>
         }
