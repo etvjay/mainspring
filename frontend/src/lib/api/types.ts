@@ -80,6 +80,8 @@ export interface Agreement {
   paidUsdc: string;
   createdAt: string;
   updatedAt: string;
+  /** Registry policy hash the agreement was registered with. */
+  policyHash?: Hex;
   milestoneCount: number;
   milestonesPaid: number;
   policy: { packageId: string; registryObjectId: string; version: string };

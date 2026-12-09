@@ -30,24 +30,25 @@ async function load(): Promise<RuntimeConfig> {
   }
 }
 
-export function runtimeConfig() {
-  pending ??= load();
+export function runtimeConfig(): Promise<RuntimeConfig> {
+  pending ??= load().then((config) => {
+    // a missing or unreachable row is not a configuration: retry next time
+    if (!config.partyToken && !config.verifierToken && !config.apiBase) pending = null;
+    return config;
+  });
   return pending;
 }
 
-/** Token for party mutations; null when the deployment did not provide one. */
-export async function partyToken(): Promise<string | null> {
+export type ApiRole = "party" | "verifier";
+
+/** Role-scoped token for one mutating call; null when the deployment did not provide it. */
+export async function mutationToken(role: ApiRole): Promise<string | null> {
   const config = await runtimeConfig();
-  return config.partyToken?.trim() || config.apiToken?.trim() || null;
+  const raw = role === "verifier" ? config.verifierToken : config.partyToken;
+  return raw?.trim() || null;
 }
 
-/** Token for verifier mutations; null when the deployment did not provide one. */
-export async function verifierToken(): Promise<string | null> {
-  const config = await runtimeConfig();
-  return config.verifierToken?.trim() || config.apiToken?.trim() || null;
-}
-
-/** Public demo token: no authority beyond evidence upload for its sandbox agreement. */
+/** Public demo token: no authority beyond evidence upload for its one sandbox agreement. */
 export async function demoToken(): Promise<string | null> {
   const config = await runtimeConfig();
   return config.demoToken?.trim() || null;
@@ -56,9 +57,4 @@ export async function demoToken(): Promise<string | null> {
 export async function demoAgreementId(): Promise<string | null> {
   const config = await runtimeConfig();
   return config.demoAgreementId?.trim() || null;
-}
-
-export async function apiBaseUrl(fallback: string): Promise<string> {
-  const config = await runtimeConfig();
-  return (config.apiBase?.trim() || fallback).replace(/\/$/, "");
 }

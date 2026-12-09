@@ -27,18 +27,20 @@ import type {
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { saveDraftArtifacts } from "@/lib/api/drafts";
-import { apiBaseUrl, demoAgreementId, demoToken, partyToken, verifierToken } from "@/lib/runtime-config";
+import { demoAgreementId, demoToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 type Authority = "read" | "party" | "verifier";
 
 const ZERO_HASH = `0x${"0".repeat(64)}` as Hex;
 
-async function request<T>(path: string, init?: RequestInit, role: Authority = "read"): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, authority: Authority = "read"): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
-  // A public build carries only the demo token, and only the evidence routes may spend it, only for
-  // the one sandbox agreement it is scoped to.
+  // The route decides the role; a caller may also name it explicitly. A public build may hold only
+  // the demo token, spent solely on evidence routes for the one sandbox agreement it is scoped to.
+  const role: ApiRole =
+    authority === "verifier" || /(verify|decision|evaluate|simulate)$/.test(path) ? "verifier" : "party";
   const isEvidenceRoute = path === "/api/evidence/upload" || path.endsWith("/commit");
   const scopedDemo = isEvidenceRoute ? await demoAgreementId() : null;
   const namedAgreement = (() => {
@@ -53,12 +55,15 @@ async function request<T>(path: string, init?: RequestInit, role: Authority = "r
   })();
   const useDemo = Boolean(scopedDemo && namedAgreement.toLowerCase() === scopedDemo.toLowerCase());
   const token =
-    method === "GET"
-      ? null
-      : role === "verifier"
-        ? await verifierToken()
-        : ((await partyToken()) ?? (useDemo ? await demoToken() : null));
-  const base = await apiBaseUrl(API.baseUrl);
+    method === "GET" ? null : ((await mutationToken(role)) ?? (useDemo ? await demoToken() : null));
+  if (method !== "GET" && !token) {
+    throw new ApiError(
+      `This build has no ${role === "verifier" ? "verifier" : "party"} token, so it cannot send writes. Add ${role}Token to public/runtime-config.json.`,
+      "missing_token",
+      401,
+    );
+  }
+  const base = API.baseUrl.replace(/\/$/, "");
   try {
     response = await fetch(`${base}${path}`, {
       ...init,
@@ -170,6 +175,7 @@ function mapAgreement(raw: Json): Agreement {
     updatedAt: String(raw.createdAt ?? new Date().toISOString()),
     milestoneCount: stages.length || amountList.length,
     milestonesPaid: stages.filter((state) => state === "PAID").length,
+    policyHash: (raw.policyHash as Hex) ?? undefined,
     policy: {
       packageId: String((raw.seal as Json)?.packageId ?? ""),
       registryObjectId: String((raw.seal as Json)?.policyObjectId ?? raw.policyHash ?? ""),
@@ -299,11 +305,12 @@ class HttpApiClient implements ApiClient {
       policyId: "",
       status: "AVAILABLE",
     };
+    const stage = (raw.milestone as Json) ?? {};
     return {
       evidence,
       agreementId,
       milestoneId,
-      evidenceHash: evidence.evidenceCommitment,
+      evidenceHash: (stage.evidenceHash as Hex) ?? evidence.evidenceCommitment,
       evidenceExpiresAt: Number(raw.evidenceExpiresAt ?? 0),
       expectedSigner: String(raw.expectedSigner ?? "") as Hex,
     };

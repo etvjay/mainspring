@@ -25,4 +25,4 @@ writeFileSync(
     2,
   )}\n`,
 );
-console.log(`runtime config written to ${out} (party token ${(auth.partyToken ?? "").slice(0, 8)}…)`);
+console.log(`runtime config written to ${out} (party ${facts.api.auth.partyToken.slice(0, 6)}…, verifier ${facts.api.auth.verifierToken.slice(0, 6)}…)`);

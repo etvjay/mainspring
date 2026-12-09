@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { idBytes, submitEvidenceTx } from "@/lib/chain/registry";
 import type { Evidence } from "@/lib/api/types";
 import { WALRUS, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
@@ -36,6 +37,12 @@ import { Input } from "@/components/ui/input";
 import { Progress, Separator } from "@/components/ui/misc";
 import { CardSkeleton, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
+
+/** Unix seconds for a blob's last readable epoch; kept out of render so nothing impure runs there. */
+function expiryFromEpoch(expiryEpoch: number, currentEpoch: number) {
+  const remaining = Math.max(1, expiryEpoch - currentEpoch);
+  return Math.floor(Date.now() / 1000) + remaining * WALRUS.epochSeconds;
+}
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
@@ -82,13 +89,25 @@ export default function EvidenceUploadRoute() {
         epochs,
         onProgress: (fraction) => setProgress(fraction),
       });
+      if (api.mode === "http" && agreement) {
+        const expiresAt = result.evidenceExpiresAt ?? expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch);
+        await submitEvidenceTx({
+          agreementId: idBytes(agreement.id),
+          stageId: stage.index,
+          evidenceHash: result.evidence.evidenceCommitment,
+          evidenceExpiresAt: expiresAt,
+          account: agreement.contractor.address,
+        });
+      }
       setUploaded(result.evidence);
       setFile(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
         queryClient.invalidateQueries({ queryKey: ["agreements"] }),
       ]);
-      toast.success("Evidence sealed and published to Walrus");
+      toast.success(
+        api.mode === "http" ? "Evidence submitted on Arc and sealed on Walrus" : "Evidence sealed and published to Walrus",
+      );
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
