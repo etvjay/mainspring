@@ -21,6 +21,12 @@ export interface ApiTokens {
   party?: string | null;
   verifier?: string | null;
   admin?: string | null;
+  /** Public, disposable token for the hosted demo: one agreement, evidence routes only. */
+  demo?: string | null;
+  /** The single agreement the demo token may touch. */
+  demoAgreementId?: string | null;
+  /** Requests per minute per IP for the demo token. */
+  demoRateLimit?: number;
 }
 
 /**
@@ -94,11 +100,59 @@ export function createApi(
   };
   const configured = Boolean(apiTokens.admin || apiTokens.party || apiTokens.verifier);
 
+  const demo =
+    apiTokens.demo && apiTokens.demoAgreementId
+      ? {
+          token: apiTokens.demo,
+          agreementId: apiTokens.demoAgreementId.toLowerCase(),
+          limit: apiTokens.demoRateLimit ?? 12,
+        }
+      : null;
+
+  /**
+   * Per-IP limiter for the public demo token. Counted before the scope check, so hammering a route
+   * the token cannot reach still runs out instead of becoming a free probe loop.
+   */
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  const overLimit = (ip: string): boolean => {
+    const now = Date.now();
+    const entry = hits.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(ip, { count: 1, resetAt: now + 60_000 });
+      return false;
+    }
+    entry.count += 1;
+    return entry.count > demo!.limit;
+  };
+  const ipOf = (req: IncomingMessage) =>
+    String(
+      (Array.isArray(req.headers["x-forwarded-for"])
+        ? req.headers["x-forwarded-for"][0]
+        : req.headers["x-forwarded-for"]
+      )
+        ?.split(",")[0]
+        ?.trim() ??
+        req.socket.remoteAddress ??
+        "unknown",
+    );
+
+  /** The agreement a request names, so the demo token can be pinned to exactly one. */
+  const agreementIn = (path: string, params: Record<string, string>, body: Record<string, unknown>): string => {
+    const fromBody = typeof body.agreementId === "string" ? body.agreementId : "";
+    if (fromBody) return fromBody.toLowerCase();
+    const ref = String(params.id ?? "");
+    if (ref.includes(":")) return ref.split(":")[0]!.toLowerCase();
+    if (/^0x[0-9a-fA-F]{64}$/.test(ref)) return ref.toLowerCase();
+    return path.split("/")[3]?.toLowerCase() ?? "";
+  };
+
   const routes: Array<{
     method: "GET" | "POST";
     path: string;
     /** Authority the route needs. Reads are unguarded. */
     role?: Role;
+    /** The public demo token may call this route, for the one whitelisted agreement. */
+    demoAllowed?: boolean;
     handler: (params: Record<string, string>, body: Record<string, unknown>) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
@@ -114,6 +168,7 @@ export function createApi(
       method: "POST",
       path: "/api/evidence/upload",
       role: "party",
+      demoAllowed: true,
       handler: (_p, body) =>
         handlers.uploadEvidence(
           { agreementId: String(body.agreementId ?? ""), milestoneId: Number(body.milestoneId ?? 0) },
@@ -124,6 +179,7 @@ export function createApi(
       method: "POST",
       path: "/api/milestones/:id/commit",
       role: "party",
+      demoAllowed: true,
       handler: (p, body) => handlers.commitEvidence({ ...body, milestoneId: p.id as string }),
     },
     {
@@ -167,11 +223,14 @@ export function createApi(
           res.end();
           return;
         }
-        // Every mutating route signs with a server-held key. Reads stay open. A party token can
-        // register, evidence and withdraw but never attest; only the verifier token can attest.
+        // Mutations need a token. Reads stay open. A party token drafts and uploads but never
+        // attests; only the verifier token evaluates; the demo token is scoped to one agreement.
         if (req.method !== "GET" && configured) {
-          const granted = rolesFor(req.headers["x-api-token"]);
-          if (granted.size === 0) {
+          const presentedToken = req.headers["x-api-token"];
+          const tokenValue = Array.isArray(presentedToken) ? presentedToken[0] : presentedToken;
+          const granted = rolesFor(presentedToken);
+          const isDemoToken = Boolean(demo && tokenValue && tokenValue === demo.token);
+          if (granted.size === 0 && !isDemoToken) {
             send(res, 401, { error: "missing or invalid x-api-token" });
             return;
           }
@@ -278,17 +337,69 @@ export function createApi(
           if (route.method !== req.method) continue;
           const params = match(route.path, url.pathname);
           if (!params) continue;
+          const body = req.method === "POST" ? await readJson(req) : {};
           if (route.role && configured) {
-            const granted = rolesFor(req.headers["x-api-token"]);
+            const presented = req.headers["x-api-token"];
+            const token = Array.isArray(presented) ? presented[0] : presented;
+            const granted = rolesFor(presented);
             if (!granted.has(route.role)) {
-              send(res, 403, {
-                error: `this route needs the ${route.role} token`,
-                role: route.role,
-              });
-              return;
+              // The public demo token: one agreement, evidence routes only, rate limited per IP.
+              const usingDemo = Boolean(demo && token === demo.token);
+              if (!usingDemo) {
+                send(res, 403, { error: `this route needs the ${route.role} token`, role: route.role });
+                return;
+              }
+              const ip = ipOf(req);
+              if (overLimit(ip)) {
+                console.log(
+                  JSON.stringify({ at: new Date().toISOString(), demo: true, ip, path: url.pathname, status: 429 }),
+                );
+                send(res, 429, {
+                  error: `demo token is limited to ${demo!.limit} requests a minute`,
+                  retryAfterSeconds: 60,
+                });
+                return;
+              }
+              if (!route.demoAllowed) {
+                console.log(
+                  JSON.stringify({ at: new Date().toISOString(), demo: true, ip, path: url.pathname, status: 403 }),
+                );
+                send(res, 403, {
+                  error: `the demo token cannot reach ${url.pathname}; it may only upload evidence and commit for one agreement`,
+                  scope: "evidence",
+                });
+                return;
+              }
+              const named = agreementIn(url.pathname, params, body);
+              if (named !== demo!.agreementId) {
+                console.log(
+                  JSON.stringify({
+                    at: new Date().toISOString(),
+                    demo: true,
+                    ip,
+                    path: url.pathname,
+                    status: 403,
+                    agreement: named,
+                  }),
+                );
+                send(res, 403, {
+                  error: "the demo token is scoped to a single sandbox agreement",
+                  agreementId: demo!.agreementId,
+                });
+                return;
+              }
+              console.log(
+                JSON.stringify({
+                  at: new Date().toISOString(),
+                  demo: true,
+                  ip,
+                  path: url.pathname,
+                  status: 200,
+                  agreement: named,
+                }),
+              );
             }
           }
-          const body = req.method === "POST" ? await readJson(req) : {};
           send(res, 200, await route.handler(params, body));
           return;
         }

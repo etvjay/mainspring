@@ -30,6 +30,10 @@ export const config = {
     party: process.env.API_TOKEN_PARTY ?? null,
     verifier: process.env.API_TOKEN_VERIFIER ?? null,
     admin: process.env.API_TOKEN ?? null,
+    /** Public by design: the hosted console ships this one so a stranger can run the demo flow. */
+    demo: process.env.API_TOKEN_DEMO ?? null,
+    demoAgreementId: process.env.DEMO_AGREEMENT_ID ?? null,
+    demoRateLimit: Number(process.env.DEMO_RATE_LIMIT ?? 12),
   },
   dataDir: process.env.DATA_DIR ? fromRoot(process.env.DATA_DIR) : join(root, "data"),
   databaseUrl: process.env.DATABASE_URL ?? null,
