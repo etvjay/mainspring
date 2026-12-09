@@ -1,7 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "sonner";
 import { wagmiConfig } from "@/lib/chain/arc";
 import { BRAND } from "@/lib/brand";
@@ -51,6 +51,13 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Old console URLs keep their tail, so a shared stage link still opens that stage. */
+function LegacyRedirect({ prefix }: { prefix: string }) {
+  const { pathname, search } = useLocation();
+  const tail = pathname.replace(new RegExp(`^/${prefix}`), "");
+  return <Navigate to={`/app/${prefix}${tail}${search}`} replace />;
+}
+
 export default function App() {
   useEffect(() => {
     document.title = `${BRAND.name} — ${BRAND.caption}`;
@@ -84,7 +91,7 @@ export default function App() {
                     <Route path="*" element={<NotFoundRoute />} />
                   </Route>
                   {/* Legacy paths from the console-only build keep working. */}
-                  <Route path="/agreements/*" element={<Navigate to="/app/agreements" replace />} />
+                  <Route path="/agreements/*" element={<LegacyRedirect prefix="agreements" />} />
                   <Route path="/chain" element={<Navigate to="/app/chain" replace />} />
                   <Route path="/reviewers" element={<Navigate to="/app/reviewers" replace />} />
                   <Route path="*" element={<Navigate to="/app" replace />} />

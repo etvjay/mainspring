@@ -49,11 +49,12 @@ function SandboxNotice() {
 
 function sectionTitle(pathname: string) {
   if (pathname === "/app" || pathname === "/app/") return "Agreements";
-  if (pathname === "/chain") return "Chain state";
-  if (pathname === "/agreements/new") return "New agreement";
+  if (pathname === "/app/chain") return "Chain state";
+  if (pathname === "/app/reviewers") return "For reviewers";
+  if (pathname === "/app/agreements/new") return "New agreement";
   if (pathname.includes("/evidence")) return "Evidence upload";
   if (pathname.includes("/verify")) return "Verifier review";
-  if (pathname.startsWith("/agreements/")) return "Agreement";
+  if (pathname.startsWith("/app/agreements/")) return "Agreement";
   return BRAND.name;
 }
 
@@ -130,7 +131,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             {recent.map((agreement) => (
               <li key={agreement.id}>
                 <Link
-                  to={`/agreements/${agreement.id}`}
+                  to={`/app/agreements/${agreement.id}`}
                   onClick={onNavigate}
                   className="flex flex-col gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-[rgba(8,18,14,0.05)]"
                 >

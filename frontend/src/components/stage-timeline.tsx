@@ -9,7 +9,7 @@ function actionFor(stage: Milestone, role: Role, agreementId: string) {
   if (stage.state === "SUBMITTED") {
     return {
       label: role === "VERIFIER" ? "Review evidence" : "View review",
-      to: `/agreements/${agreementId}/stages/${stage.id}/verify`,
+      to: `/app/agreements/${agreementId}/stages/${stage.index}/verify`,
       primary: role === "VERIFIER",
     };
   }
@@ -18,12 +18,12 @@ function actionFor(stage: Milestone, role: Role, agreementId: string) {
       label: role === "CONTRACTOR" ? "Upload evidence" : "View stage",
       to:
         role === "CONTRACTOR" && !stage.evidence.length
-          ? `/agreements/${agreementId}/stages/${stage.id}/evidence`
-          : `/agreements/${agreementId}/stages/${stage.id}`,
+          ? `/app/agreements/${agreementId}/stages/${stage.index}/evidence`
+          : `/app/agreements/${agreementId}/stages/${stage.index}`,
       primary: role === "CONTRACTOR",
     };
   }
-  return { label: "Open", to: `/agreements/${agreementId}/stages/${stage.id}`, primary: false };
+  return { label: "Open", to: `/app/agreements/${agreementId}/stages/${stage.index}`, primary: false };
 }
 
 export function StageTimeline({
@@ -67,7 +67,7 @@ export function StageTimeline({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        to={`/agreements/${agreement.id}/stages/${stage.id}`}
+                        to={`/app/agreements/${agreement.id}/stages/${stage.index}`}
                         className="text-[13.5px] font-medium text-foreground transition-colors hover:text-[var(--gold)]"
                       >
                         {stage.title}
