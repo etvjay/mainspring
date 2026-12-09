@@ -33,6 +33,7 @@ import {
   buildAttestationTypedData,
   idBytes,
   readNextSequence,
+  txSender,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
 import { epochExpiry, formatBytes, usdc } from "@/lib/format";
@@ -151,7 +152,8 @@ export default function VerifyRoute() {
             queryClient.invalidateQueries({ queryKey: ["events"] }),
             queryClient.invalidateQueries({ queryKey: ["receipts"] }),
           ]);
-          return { hash: (milestone.paymentTxHash ?? ("0x" + "00".repeat(32))) as `0x${string}`, simulated: false };
+          const hash = (milestone.paymentTxHash ?? ("0x" + "00".repeat(32))) as `0x${string}`;
+          return { hash, simulated: false, signer: await txSender(hash) };
         },
       });
       if (result) toast.success("Verifier attested on Arc");

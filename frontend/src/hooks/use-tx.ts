@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { Hex } from "viem";
+import type { TxSigner } from "@/lib/chain/registry";
 
 export type TxStage = "idle" | "pending" | "success" | "error";
 
@@ -9,6 +10,7 @@ export interface TxState {
   description?: string;
   hash?: Hex;
   simulated?: boolean;
+  signer?: TxSigner;
   error?: string;
 }
 
@@ -19,7 +21,8 @@ export function useTxFlow() {
     async (options: {
       title: string;
       description?: string;
-      execute: () => Promise<{ hash: Hex; simulated: boolean }>;
+      signer?: TxSigner;
+      execute: () => Promise<{ hash: Hex; simulated: boolean; signer?: TxSigner }>;
     }) => {
       setState({ stage: "pending", title: options.title, description: options.description });
       try {
@@ -30,6 +33,7 @@ export function useTxFlow() {
           description: options.description,
           hash: result.hash,
           simulated: result.simulated,
+          signer: result.signer ?? options.signer,
         });
         return result;
       } catch (error) {
@@ -38,6 +42,7 @@ export function useTxFlow() {
           title: options.title,
           description: options.description,
           error: (error as Error).message,
+          signer: options.signer,
         });
         return null;
       }

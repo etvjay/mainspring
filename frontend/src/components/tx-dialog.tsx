@@ -1,5 +1,5 @@
 import { Check, ExternalLink, Loader2, TriangleAlert } from "lucide-react";
-import { explorerTx } from "@/config";
+import { explorerAddress, explorerTx } from "@/config";
 import type { TxState } from "@/hooks/use-tx";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -43,7 +43,40 @@ export function TxDialog({
               <p className="text-[12.5px] text-foreground">Settled and indexed</p>
             </div>
             <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
-              <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Transaction</span>
+              <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Signed by</span>
+              {tx.signer ? (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-foreground">
+                  <a
+                    href={explorerAddress(tx.signer.address)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono hover:text-[var(--gold)]"
+                  >
+                    {tx.signer.address}
+                  </a>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] ${
+                      tx.signer.source === "service"
+                        ? "border-[rgba(224,169,74,0.35)] text-[#e0a94a]"
+                        : "border-[rgba(69,214,160,0.3)] text-[var(--teal)]"
+                    }`}
+                  >
+                    {tx.signer.source === "wallet"
+                      ? "your wallet"
+                      : tx.signer.source === "local"
+                        ? "local demo key"
+                        : "protocol service"}
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1 text-[11.5px] text-muted-foreground">Unknown signer</p>
+              )}
+              {tx.signer?.source === "service" ? (
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#e0a94a]">
+                  This step is relayed by the protocol service, which holds the verifier key. No party wallet signs it.
+                </p>
+              ) : null}
+              <span className="mt-3 block text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Transaction</span>
               <p className="mt-1 break-all font-mono text-[11px] text-foreground">{tx.hash}</p>
               {tx.simulated ? (
                 <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#e0a94a]">

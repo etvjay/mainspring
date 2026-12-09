@@ -26,9 +26,11 @@ import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
 import {
   evidenceExpiryFromEpoch,
+  hasLocalKey,
   idBytes,
   openStage,
   submitEvidenceTx,
+  txSender,
   withdrawTx,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, usePendingWithdrawals, withChainAgreement, withChainState } from "@/hooks/use-onchain";
@@ -100,7 +102,7 @@ function Stepper({ state }: { state: MilestoneState }) {
 export default function StageRoute() {
   const { agreementId = "", stageId = "" } = useParams();
   const { role } = usePersona();
-  const { address, status } = useConnection();
+  const { status } = useConnection();
   const now = useNow(1000);
   const queryClient = useQueryClient();
   const detail = useAgreement(agreementId);
@@ -117,9 +119,7 @@ export default function StageRoute() {
     () => milestones.find((item) => item.id === stageId),
     [milestones, stageId],
   );
-  const pending = usePendingWithdrawals(
-    (status === "connected" && address) || detail.data?.agreement.contractor.address,
-  );
+  const pending = usePendingWithdrawals(detail.data?.agreement.contractor.address);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const milestoneEvents = useMemo(
     () => feed.events.filter((event) => event.milestoneId === stageId || event.type.startsWith("AGREEMENT")),
@@ -129,8 +129,8 @@ export default function StageRoute() {
   async function submit() {
     if (!agreement || !stage) return;
     const latest = stage.evidence[stage.evidence.length - 1];
-    const account = (status === "connected" && address) || agreement.contractor.address;
-    if (registryConfigured && status !== "connected") {
+    const account = agreement.contractor.address;
+    if (registryConfigured && status !== "connected" && !hasLocalKey(account)) {
       toast.error("Connect the contractor wallet", {
         description: "The evidence commitment is written by the payee on Arc.",
       });
@@ -143,12 +143,17 @@ export default function StageRoute() {
       description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
       execute: async () => {
         if (api.mode === "http") {
-          await api.submitMilestone(stage.id, {});
+          const milestone = await api.submitMilestone(stage.id, {});
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
             queryClient.invalidateQueries({ queryKey: ["agreements"] }),
           ]);
-          return { hash: ("0x" + "00".repeat(32)) as `0x${string}`, simulated: true };
+          const attempted = milestone.submitTxHash;
+          return {
+            hash: (attempted ?? ("0x" + "00".repeat(32))) as `0x${string}`,
+            simulated: !attempted,
+            signer: attempted ? await txSender(attempted) : undefined,
+          };
         }
         const sent = await submitEvidenceTx({
           agreementId: idBytes(agreement.id),
@@ -175,21 +180,17 @@ export default function StageRoute() {
 
   async function open() {
     if (!agreement || !stage) return;
-    const account = (status === "connected" && address) || agreement.client.address;
+    const account = agreement.contractor.address;
     const result = await tx.run({
       title: "Open stage",
       description: `${stage.title} becomes available to the contractor`,
       execute: async () => {
-        if (api.mode === "http") {
-          await api.submitMilestone(stage.id, {});
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
-            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
-          ]);
-          return { hash: ("0x" + "00".repeat(32)) as `0x${string}`, simulated: true };
-        }
         const sent = await openStage({ agreementId: idBytes(agreement.id), stageId: stage.index, account });
-        await queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] }),
+          queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+          queryClient.invalidateQueries({ queryKey: ["agreements"] }),
+        ]);
         return sent;
       },
     });
@@ -198,13 +199,16 @@ export default function StageRoute() {
 
   async function withdraw() {
     if (!agreement) return;
-    const account = (status === "connected" && address) || agreement.contractor.address;
+    const account = agreement.contractor.address;
     const result = await tx.run({
       title: "Withdraw released funds",
       description: `${agreement.contractor.name} claims the released USDC`,
       execute: async () => {
         const sent = await withdrawTx(account);
-        await queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] }),
+          queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+        ]);
         return sent;
       },
     });
@@ -280,7 +284,7 @@ export default function StageRoute() {
                 Open stage
               </Button>
             ) : null}
-            {api.mode === "mock" && role === "CONTRACTOR" && pending.data && pending.data > 0n ? (
+            {role === "CONTRACTOR" && pending.data && pending.data > 0n ? (
               <Button size="sm" variant="secondary" onClick={() => void withdraw()}>
                 <Wallet className="size-3.5" aria-hidden />
                 Withdraw {usdc(Number(pending.data) / 1e6)}
@@ -473,6 +477,11 @@ export default function StageRoute() {
               events={milestoneEvents.slice(0, 6)}
               status={feed.status}
               now={now}
+              signingParties={[
+                agreement.client.address,
+                agreement.contractor.address,
+                agreement.verifier.address,
+              ]}
               className="max-h-[320px]"
               hideEmptyDescription
             />

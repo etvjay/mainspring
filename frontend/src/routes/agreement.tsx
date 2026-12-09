@@ -313,6 +313,11 @@ export default function AgreementRoute() {
               error={feed.error}
               onRetry={() => void feed.refetch()}
               now={now}
+              signingParties={[
+                agreement.client.address,
+                agreement.contractor.address,
+                agreement.verifier.address,
+              ]}
               className="max-h-[520px]"
             />
           </Card>

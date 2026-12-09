@@ -4,6 +4,7 @@ import type { StreamStatus } from "@/lib/api/types";
 import { EVENT_META, ROLE_LABEL } from "@/lib/domain";
 import { explorerTx } from "@/config";
 import { relativeTime, shortAddress } from "@/lib/format";
+import { useEventSigners } from "@/hooks/use-event-signers";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/misc";
@@ -46,6 +47,7 @@ export function EventFeed({
   now,
   className,
   hideEmptyDescription,
+  signingParties,
 }: {
   events: AgreementEvent[];
   status: StreamStatus;
@@ -55,13 +57,19 @@ export function EventFeed({
   now: number;
   className?: string;
   hideEmptyDescription?: boolean;
+  /** Addresses the console knows as parties, so a relayed signature is visible as such. */
+  signingParties?: string[];
 }) {
+  const signers = useEventSigners(events.map((event) => event.txHash));
+  const isParty = (value?: string | null) =>
+    Boolean(value && signingParties?.some((party) => party.toLowerCase() === value.toLowerCase()));
   return (
     <div className={cn("flex flex-col", className)}>
       <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Protocol events</span>
           <span className="font-mono text-[10px] text-[var(--muted-2)]">{events.length}</span>
+          <span className="text-[10px] text-[var(--muted-2)]">indexed by the protocol service, senders read from Arc</span>
         </div>
         <StreamStatusChip status={status} />
       </div>
@@ -139,7 +147,24 @@ export function EventFeed({
                     ) : null}
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[var(--muted-2)]">
                       <span>{ROLE_LABEL[event.actorRole]}</span>
-                      <span className="font-mono">{shortAddress(event.actor)}</span>
+                      {event.txHash && signers.data?.[event.txHash] ? (
+                        <span className="inline-flex items-center gap-1">
+                          <span>signed by</span>
+                          <span className="font-mono text-foreground/80">{shortAddress(signers.data[event.txHash]!)}</span>
+                          <span
+                            className={cn(
+                              "rounded border px-1 py-px text-[9px] uppercase tracking-[0.1em]",
+                              isParty(signers.data[event.txHash])
+                                ? "border-[rgba(69,214,160,0.3)] text-[#6fe3b6]"
+                                : "border-[rgba(224,169,74,0.35)] text-[#e0a94a]",
+                            )}
+                          >
+                            {isParty(signers.data[event.txHash]) ? "party key" : "service relay"}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="font-mono">{shortAddress(event.actor)}</span>
+                      )}
                       {event.txHash ? (
                         <a
                           href={explorerTx(event.txHash)}

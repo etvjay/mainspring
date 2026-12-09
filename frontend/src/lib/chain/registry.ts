@@ -15,6 +15,8 @@ import {
   type WalletClient,
 } from "viem";
 import { getConnectorClient } from "@wagmi/core";
+import { createWalletClient } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import {
   ACTION,
   FLAG_RELEASE_ON_APPROVAL,
@@ -80,6 +82,29 @@ export const publicClient = createPublicClient({
   transport: http(ARC.rpcUrl),
 });
 
+export type SignerSource = "wallet" | "local" | "service";
+export interface TxSigner {
+  address: Address;
+  source: SignerSource;
+}
+
+const demoKeys: [string | undefined, Address | undefined][] = [
+  [import.meta.env.VITE_DEMO_CLIENT_KEY as string | undefined, import.meta.env.VITE_DEMO_CLIENT_ADDRESS as Address | undefined],
+  [import.meta.env.VITE_DEMO_CONTRACTOR_KEY as string | undefined, import.meta.env.VITE_DEMO_CONTRACTOR_ADDRESS as Address | undefined],
+  [import.meta.env.VITE_DEMO_VERIFIER_KEY as string | undefined, import.meta.env.VITE_DEMO_VERIFIER_ADDRESS as Address | undefined],
+];
+
+/** True when this build holds a signable local demo key for the party. */
+export function hasLocalKey(account: Address) {
+  return Boolean(localAccountFor(account));
+}
+
+/** A gitignored demo key for this exact party, else null so the injected wallet signs. */
+function localAccountFor(account: Address) {
+  const match = demoKeys.find(([, address]) => address && address.toLowerCase() === account.toLowerCase());
+  return match?.[0] ? privateKeyToAccount(match[0] as Hex) : null;
+}
+
 async function walletClient(account?: Address) {
   return (await getConnectorClient(wagmiConfig, {
     chainId: ARC.id,
@@ -99,14 +124,19 @@ async function sendCall(input: {
   args: readonly unknown[];
   account: Address;
   value?: bigint;
-}): Promise<{ hash: Hex; simulated: boolean }> {
+}): Promise<{ hash: Hex; simulated: boolean; signer: TxSigner }> {
+  const signer: TxSigner = { address: input.account, source: "wallet" };
   if (!registryConfigured || simulateTransactions) {
     await new Promise((resolve) => setTimeout(resolve, 700));
-    return { hash: simulatedHash(), simulated: true };
+    return { hash: simulatedHash(), simulated: true, signer };
   }
-  const wallet = await walletClient(input.account);
+  const local = localAccountFor(input.account);
+  const wallet = local
+    ? (createWalletClient({ account: local, chain: arcTestnet, transport: http(ARC.rpcUrl) }) as unknown as WalletClient)
+    : await walletClient(input.account);
+  if (local) signer.source = "local";
   const hash = await wallet.sendTransaction({
-    account: input.account,
+    account: local ?? input.account,
     chain: arcTestnet,
     to: input.to,
     data: encodeFunctionData({
@@ -117,7 +147,7 @@ async function sendCall(input: {
     value: input.value ?? 0n,
   });
   await publicClient.waitForTransactionReceipt({ hash });
-  return { hash, simulated: false };
+  return { hash, simulated: false, signer };
 }
 
 export async function approveUsdc(amount: bigint, account: Address) {
@@ -220,6 +250,16 @@ export async function withdrawTx(account: Address) {
     args: [],
     account,
   });
+}
+
+/** Who actually sent an already-mined transaction, read from Arc. */
+export async function txSender(hash: Hex): Promise<TxSigner> {
+  try {
+    const transaction = await publicClient.getTransaction({ hash });
+    return { address: transaction.from, source: "service" };
+  } catch {
+    return { address: "0x0000000000000000000000000000000000000000", source: "service" };
+  }
 }
 
 /* ------------------------------ typed reads ------------------------------ */

@@ -258,6 +258,11 @@ export default function DashboardRoute() {
               error={feed.error}
               onRetry={() => void feed.refetch()}
               now={now}
+              signingParties={agreementsQuery.data?.flatMap((item) => [
+                item.client.address,
+                item.contractor.address,
+                item.verifier.address,
+              ])}
               className="max-h-[430px]"
             />
           </Card>

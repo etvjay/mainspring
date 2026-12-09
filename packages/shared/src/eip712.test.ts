@@ -7,10 +7,10 @@ import {
   AGREEMENT_TERMS_TYPE_STRING,
   attestationTypedData,
 } from "./eip712";
-import { ARC_CHAIN_ID, EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, eip712Domain } from "./chain";
+import { ARC_CHAIN_ID, DEPLOYED_REGISTRY, EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, eip712Domain } from "./chain";
 import type { EventAttestation } from "./types";
 
-const VERIFYING_CONTRACT = "0x962e621945ba4c0108194be7b4c320be0a84628a" as const;
+const VERIFYING_CONTRACT = DEPLOYED_REGISTRY;
 const DOMAIN_TYPE =
   "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
 
@@ -27,8 +27,10 @@ const WORKED_EXAMPLE: EventAttestation = {
   deadline: 1_796_800_000n,
 };
 
-const WORKED_DIGEST = "0x949824ca75dca4801649f340793c9743c3360aa280762bbd4697bc07e2b9b0e6";
+const WORKED_DIGEST = "0xe7ff08e40d2df3e084beb76b647af3149418e282afe104f8f98bce05d1522b72";
 const WORKED_STRUCT_HASH = "0x7f56eb26a00506968109e84318c6f90a78e7477b9ab41971fcdec872c2fa287a";
+/** handoffs/chain.json eip712.domainSeparator for the hardened deployment. */
+const DEPLOYED_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
 
 /** Independent of viem's hashTypedData: keccak(0x1901 ‖ separator ‖ structHash). */
 function contractDigest(message: EventAttestation, domainName = "ReactiveEventProtocol"): {
@@ -113,5 +115,23 @@ describe("attestation digest", () => {
   it("changes when the domain name changes", () => {
     const changed = contractDigest(WORKED_EXAMPLE, "SomeOtherRegistry");
     expect(changed.digest).not.toBe(WORKED_DIGEST);
+  });
+
+  it("derives the deployed domain separator for the hardened registry", () => {
+    const domain = eip712Domain(VERIFYING_CONTRACT);
+    const separator = keccak256(
+      encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "uint256" }, { type: "address" }],
+        [
+          keccak256(toBytes(DOMAIN_TYPE)),
+          keccak256(toBytes(domain.name)),
+          keccak256(toBytes(domain.version)),
+          BigInt(domain.chainId),
+          domain.verifyingContract,
+        ],
+      ),
+    );
+    expect(separator).toBe(DEPLOYED_DOMAIN_SEPARATOR);
+    expect(contractDigest(WORKED_EXAMPLE).separator).toBe(DEPLOYED_DOMAIN_SEPARATOR);
   });
 });

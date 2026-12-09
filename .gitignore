@@ -16,3 +16,6 @@ renders/
 coverage/
 
 e2e/
+
+# deploy-time secrets: never bundled, never committed
+frontend/public/runtime-config.json

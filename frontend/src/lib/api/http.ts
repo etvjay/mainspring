@@ -23,15 +23,18 @@ import type {
   WalrusClock,
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
+import { mutationToken } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const token = method === "GET" ? null : await mutationToken();
   try {
     response = await fetch(`${API.baseUrl}${path}`, {
       ...init,
-      headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+      headers: { "content-type": "application/json", ...(token ? { "x-api-token": token } : {}), ...(init?.headers ?? {}) },
     });
   } catch {
     throw new ApiError("The protocol API is unreachable. Check the backend and try again.", "network_error");

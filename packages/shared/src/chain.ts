@@ -59,7 +59,7 @@ export function registryFromEnv(env: Record<string, string | undefined>): HexAdd
  * Testnet deployment of ReactiveEventRegistry. An env-provided address wins;
  * this constant makes the live registry the default for the demo build.
  */
-export const DEPLOYED_REGISTRY: HexAddress = "0x962e621945ba4c0108194be7b4c320be0a84628a";
+export const DEPLOYED_REGISTRY: HexAddress = "0xe061688ea455d9b13801f7b52b99407d9514ad62";
 
 export const ARC_WALLET_PARAMS = {
   chainId: ARC.idHex,
