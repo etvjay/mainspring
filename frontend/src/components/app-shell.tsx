@@ -27,7 +27,7 @@ function sectionTitle(pathname: string) {
   if (pathname.includes("/evidence")) return "Evidence upload";
   if (pathname.includes("/verify")) return "Verifier review";
   if (pathname.startsWith("/agreements/")) return "Agreement";
-  return "Clause";
+  return "Reactive";
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

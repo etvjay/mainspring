@@ -24,7 +24,7 @@ export function ChainBanner() {
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[var(--gold)]" aria-hidden />
             <div>
               <p className="text-[13px] font-medium text-foreground">
-                Your wallet is on chain {chainId}. Clause only settles on Arc Testnet.
+                Your wallet is on chain {chainId}. The registry only settles on Arc Testnet.
               </p>
               <button
                 type="button"

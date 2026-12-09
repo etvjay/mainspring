@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Role } from "@/lib/api/types";
 
-const STORAGE_KEY = "clause.persona";
+const STORAGE_KEY = "reactive.persona";
 
 const PersonaContext = createContext<{
   role: Role;
