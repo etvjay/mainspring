@@ -1,6 +1,7 @@
 export type Hex = `0x${string}`;
 
-export type MilestoneState = "LOCKED" | "OPEN" | "SUBMITTED" | "PAID" | "REJECTED";
+/** Stage states. The Milestone* names are historical: milestoneId is the stage identifier. */
+export type MilestoneState = "LOCKED" | "OPEN" | "SUBMITTED" | "SETTLED" | "REJECTED";
 
 export interface SealRef {
   packageId: string;
@@ -42,15 +43,19 @@ export interface AgreementRecord {
   client: string;
   contractor: string;
   verifier: string;
-  milestoneCount: number;
-  amountPerMilestone: string;
+  /** Policy data: one escrowed amount per stage; the stage count is amounts.length. */
+  amounts: string[];
   termEpochs: number;
   agreementEnd: number;
   policyHash: Hex;
   policyVersion: number;
+  /** Whether an APPROVE releases the stage amount or only records verification. */
+  releaseOnApproval: boolean;
   rule: Rule;
   seal: SealRef;
   status: "FUNDED" | "COMPLETE";
+  /** EIP-712 AgreementTerms signatures collected through /agreements/:id/sign. */
+  signatures?: Record<string, { signer: string; signature: string; digest: string }>;
   createdAt: string;
   tx: { register: string; gasUsed: number };
   milestones: MilestoneRecord[];

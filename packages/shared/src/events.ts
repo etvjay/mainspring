@@ -1,9 +1,9 @@
 /** Event schemas the backend depends on, in one place. */
 export const ARC_EVENTS = {
   AgreementRegistered:
-    "AgreementRegistered(bytes32,address,address,address,bytes32,uint32,uint32,uint32,uint64,uint256)",
-  MilestoneOpened: "MilestoneOpened(bytes32,uint32)",
-  MilestoneSubmitted: "MilestoneSubmitted(bytes32,uint32,bytes32,uint64,uint64)",
+    "AgreementRegistered(bytes32,address,address,address,bytes32,uint32,uint32,uint32,uint64,uint8,uint256)",
+  StageOpened: "StageOpened(bytes32,uint32)",
+  EvidenceSubmitted: "EvidenceSubmitted(bytes32,uint32,bytes32,uint64,uint64)",
   ExecutionReceipt: "ExecutionReceipt(bytes32,uint32,bytes32,uint8,bytes32,uint64,uint64)",
   Withdrawal: "Withdrawal(address,uint256)",
 } as const;

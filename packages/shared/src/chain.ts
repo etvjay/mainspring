@@ -13,7 +13,8 @@ export const ARC_CHAIN = {
   usdc: process.env.ARC_USDC ?? "0x3600000000000000000000000000000000000000",
 } as const;
 
-export const EIP712_DOMAIN_NAME = "ArcMilestoneRegistry";
+/** Distinct from the application name: milestone agreements are one consumer of the protocol. */
+export const EIP712_DOMAIN_NAME = "ReactiveEventProtocol";
 export const EIP712_DOMAIN_VERSION = "1";
 
 export function eip712Domain(verifyingContract: `0x${string}`) {

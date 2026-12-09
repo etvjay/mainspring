@@ -13,6 +13,35 @@ export const ATTESTATION_TYPES = {
   ],
 } as const;
 
+/** What the parties sign off-chain before the agreement is registered and funded. */
+export const AGREEMENT_TERMS_TYPES = {
+  AgreementTerms: [
+    { name: "title", type: "string" },
+    { name: "agreementId", type: "bytes32" },
+    { name: "payer", type: "address" },
+    { name: "payee", type: "address" },
+    { name: "verifier", type: "address" },
+    { name: "policyHash", type: "bytes32" },
+    { name: "policyVersion", type: "uint32" },
+    { name: "stageCount", type: "uint32" },
+    { name: "amountsHash", type: "bytes32" },
+    { name: "agreementEnd", type: "uint64" },
+  ],
+} as const;
+
+export interface AgreementTerms {
+  title: string;
+  agreementId: `0x${string}`;
+  payer: `0x${string}`;
+  payee: `0x${string}`;
+  verifier: `0x${string}`;
+  policyHash: `0x${string}`;
+  policyVersion: number;
+  stageCount: number;
+  amountsHash: `0x${string}`;
+  agreementEnd: bigint;
+}
+
 export const ACTION = { APPROVE: 1, REJECT: 2 } as const;
 export type Action = (typeof ACTION)[keyof typeof ACTION];
 

@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+interface IERC20 {
+    function transferFrom(address, address, uint256) external returns (bool);
+    function transfer(address, uint256) external returns (bool);
+}
+
+/// @title ReactiveEventRegistry
+/// @notice Generic escrow + stage state machine for the Reactive Event Protocol. An agreement is
+///         a payer, a payee, a verifier and a policy supplied as registration data: the policy
+///         commitment, its version, how many stages exist, what each stage is worth and whether
+///         an approval releases money. Evidence lives on Walrus (encrypted with Seal); only its
+///         commitment and declared expiry are stored here, and a stage advances on an EIP-712
+///         attestation from the agreement's verifier.
+///         Nothing here assumes a stage count, equal stage amounts or payment on approval.
+contract ReactiveEventRegistry {
+    enum State {
+        NONE,
+        LOCKED,
+        OPEN,
+        SUBMITTED,
+        SETTLED,
+        REJECTED
+    }
+
+    uint32 public constant MAX_TERM_EPOCHS = 53;
+    uint32 public constant MAX_STAGES = 64;
+    uint64 public constant DISPUTE_TAIL = 30 days;
+    uint8 public constant FLAG_RELEASE_ON_APPROVAL = 1;
+
+    uint8 public constant ACTION_APPROVE = 1;
+    uint8 public constant ACTION_REJECT = 2;
+
+    /// @dev Policy data supplied at registration. `amounts[i]` is the escrowed value of stage i.
+    struct Policy {
+        bytes32 policyHash;
+        uint32 policyVersion;
+        uint32 termEpochs;
+        uint64 agreementEnd;
+        uint8 flags;
+        uint256[] amounts;
+    }
+
+    struct Agreement {
+        address payer;
+        address payee;
+        address verifier;
+        bytes32 policyHash;
+        uint32 policyVersion;
+        uint32 stageCount;
+        uint32 termEpochs;
+        uint64 agreementEnd;
+        uint64 createdAt;
+        uint8 flags;
+        bool active;
+    }
+
+    /// @dev Mirrors the frozen EIP-712 type; field order and names are the signed payload.
+    struct Attestation {
+        bytes32 eventId;
+        bytes32 agreementId;
+        uint32 milestoneId;
+        uint8 action;
+        bytes32 evidenceHash;
+        uint64 actionSequence;
+        uint64 deadline;
+    }
+
+    struct Stage {
+        State state;
+        uint256 amount;
+        bytes32 evidenceHash;
+        uint64 evidenceExpiresAt;
+        uint64 submittedAt;
+    }
+
+    /// @dev Frozen in spec v0.2. `milestoneId` is the stage identifier; the name is historical.
+    bytes32 public constant ATTESTATION_TYPEHASH = keccak256(
+        "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)"
+    );
+
+    IERC20 public immutable usdc;
+    bytes32 public immutable domainSeparator;
+    address public immutable owner;
+
+    mapping(bytes32 => Agreement) public agreements;
+    mapping(bytes32 => mapping(uint32 => Stage)) public stages;
+    mapping(bytes32 => bool) public eventUsed;
+    mapping(bytes32 => uint64) public actionSequence;
+    mapping(address => uint256) public pendingWithdrawals;
+
+    event AgreementRegistered(
+        bytes32 indexed agreementId,
+        address indexed payer,
+        address indexed payee,
+        address verifier,
+        bytes32 policyHash,
+        uint32 policyVersion,
+        uint32 stageCount,
+        uint32 termEpochs,
+        uint64 agreementEnd,
+        uint8 flags,
+        uint256 totalEscrow
+    );
+    event StageOpened(bytes32 indexed agreementId, uint32 indexed stageId);
+    event EvidenceSubmitted(
+        bytes32 indexed agreementId,
+        uint32 indexed stageId,
+        bytes32 evidenceHash,
+        uint64 evidenceExpiresAt,
+        uint64 actionSequence
+    );
+    event ExecutionReceipt(
+        bytes32 indexed agreementId,
+        uint32 indexed stageId,
+        bytes32 indexed eventId,
+        uint8 action,
+        bytes32 evidenceHash,
+        uint64 actionSequence,
+        uint64 timestamp
+    );
+    event Withdrawal(address indexed to, uint256 amount);
+
+    error NotVerifier();
+    error NotPayee();
+    error BadState();
+    error BadPolicy();
+    error StaleAttestation();
+    error ReusedEvent();
+    error BadSequence();
+    error BadSignature();
+    error Expired();
+    error TermTooLong();
+    error EvidenceExpiryTooShort();
+    error ZeroAmount();
+    error TransferFailed();
+
+    constructor(IERC20 _usdc) {
+        usdc = _usdc;
+        owner = msg.sender;
+        domainSeparator = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("ReactiveEventProtocol"),
+                keccak256("1"),
+                block.chainid,
+                address(this)
+            )
+        );
+    }
+
+    /// @notice Escrows the sum of `policy.amounts` and locks one stage per amount.
+    /// @dev The policy (stage count, per-stage amounts, release semantics) is data, not code:
+    ///      a one-shot invoice is one stage with the full amount; an SLA can set
+    ///      `FLAG_RELEASE_ON_APPROVAL` off so attestations only record verification.
+    function registerAgreement(bytes32 agreementId, address payee, address verifier, Policy calldata policy) external {
+        if (agreements[agreementId].payer != address(0)) revert BadState();
+        if (payee == address(0) || verifier == address(0)) revert BadPolicy();
+        if (policy.amounts.length == 0 || policy.amounts.length > MAX_STAGES) revert BadPolicy();
+        if (policy.termEpochs == 0 || policy.termEpochs > MAX_TERM_EPOCHS) revert TermTooLong();
+
+        uint256 total;
+        Agreement storage a = agreements[agreementId];
+        uint32 count = uint32(policy.amounts.length);
+        for (uint32 i = 0; i < count; i++) {
+            uint256 amount = policy.amounts[i];
+            if (amount == 0) revert ZeroAmount();
+            stages[agreementId][i].state = State.LOCKED;
+            stages[agreementId][i].amount = amount;
+            total += amount;
+        }
+
+        a.payer = msg.sender;
+        a.payee = payee;
+        a.verifier = verifier;
+        a.policyHash = policy.policyHash;
+        a.policyVersion = policy.policyVersion;
+        a.stageCount = count;
+        a.termEpochs = policy.termEpochs;
+        a.agreementEnd = policy.agreementEnd;
+        a.createdAt = uint64(block.timestamp);
+        a.flags = policy.flags;
+        a.active = true;
+
+        if (!usdc.transferFrom(msg.sender, address(this), total)) revert TransferFailed();
+        emit AgreementRegistered(
+            agreementId,
+            msg.sender,
+            payee,
+            verifier,
+            policy.policyHash,
+            policy.policyVersion,
+            count,
+            policy.termEpochs,
+            policy.agreementEnd,
+            policy.flags,
+            total
+        );
+    }
+
+    function openStage(bytes32 agreementId, uint32 stageId) external {
+        Agreement storage a = agreements[agreementId];
+        if (msg.sender != a.payee) revert NotPayee();
+        Stage storage s = stages[agreementId][stageId];
+        if (s.state != State.LOCKED) revert BadState();
+        s.state = State.OPEN;
+        emit StageOpened(agreementId, stageId);
+    }
+
+    /// @param evidenceExpiresAt unix seconds at which the Walrus evidence blob lapses.
+    ///        Must outlive the agreement by the dispute tail.
+    function submitEvidence(bytes32 agreementId, uint32 stageId, bytes32 evidenceHash, uint64 evidenceExpiresAt)
+        external
+    {
+        Agreement storage a = agreements[agreementId];
+        if (msg.sender != a.payee) revert NotPayee();
+        if (evidenceExpiresAt < a.agreementEnd + DISPUTE_TAIL || evidenceExpiresAt <= block.timestamp) {
+            revert EvidenceExpiryTooShort();
+        }
+        Stage storage s = stages[agreementId][stageId];
+        if (s.state != State.OPEN) revert BadState();
+        s.state = State.SUBMITTED;
+        s.evidenceHash = evidenceHash;
+        s.evidenceExpiresAt = evidenceExpiresAt;
+        s.submittedAt = uint64(block.timestamp);
+        uint64 seq = ++actionSequence[agreementId];
+        emit EvidenceSubmitted(agreementId, stageId, evidenceHash, evidenceExpiresAt, seq);
+    }
+
+    /// @dev `att.milestoneId` is the stage identifier — the field name is frozen by spec v0.2.
+    function attest(Attestation calldata att, bytes calldata signature) external {
+        bytes32 eventId = att.eventId;
+        bytes32 agreementId = att.agreementId;
+        uint32 milestoneId = att.milestoneId;
+        uint8 action = att.action;
+        bytes32 evidenceHash = att.evidenceHash;
+        uint64 actionSeq = att.actionSequence;
+        uint64 deadline = att.deadline;
+        Agreement storage a = agreements[agreementId];
+        if (!a.active) revert BadState();
+        if (block.timestamp > deadline) revert Expired();
+        if (eventUsed[eventId]) revert ReusedEvent();
+        if (actionSeq != actionSequence[agreementId] + 1) revert BadSequence();
+        Stage storage s = stages[agreementId][milestoneId];
+        if (s.state != State.SUBMITTED) revert BadState();
+        if (s.evidenceHash != evidenceHash) revert StaleAttestation();
+        if (action != ACTION_APPROVE && action != ACTION_REJECT) revert BadState();
+
+        bytes32 structHash = keccak256(
+            abi.encode(
+                ATTESTATION_TYPEHASH,
+                eventId,
+                agreementId,
+                milestoneId,
+                action,
+                evidenceHash,
+                a.policyHash,
+                a.policyVersion,
+                actionSeq,
+                deadline
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        if (_recover(digest, signature) != a.verifier) revert BadSignature();
+
+        eventUsed[eventId] = true;
+        actionSequence[agreementId] = actionSeq;
+
+        if (action == ACTION_APPROVE) {
+            s.state = State.SETTLED;
+            if (a.flags & FLAG_RELEASE_ON_APPROVAL != 0) pendingWithdrawals[a.payee] += s.amount;
+        } else {
+            s.state = State.REJECTED;
+        }
+        emit ExecutionReceipt(
+            agreementId, milestoneId, eventId, action, evidenceHash, actionSeq, uint64(block.timestamp)
+        );
+    }
+
+    function withdraw() external {
+        uint256 amt = pendingWithdrawals[msg.sender];
+        require(amt > 0, "NOTHING");
+        pendingWithdrawals[msg.sender] = 0;
+        if (!usdc.transfer(msg.sender, amt)) revert TransferFailed();
+        emit Withdrawal(msg.sender, amt);
+    }
+
+    function nextSequence(bytes32 agreementId) external view returns (uint64) {
+        return actionSequence[agreementId] + 1;
+    }
+
+    function _recover(bytes32 digest, bytes calldata sig) internal pure returns (address) {
+        if (sig.length != 65) revert BadSignature();
+        bytes32 r = bytes32(sig[0:32]);
+        bytes32 s = bytes32(sig[32:64]);
+        uint8 v = uint8(sig[64]);
+        if (v < 27) v += 27;
+        address signer = ecrecover(digest, v, r, s);
+        if (signer == address(0)) revert BadSignature();
+        return signer;
+    }
+}
