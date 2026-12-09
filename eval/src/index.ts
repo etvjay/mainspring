@@ -16,6 +16,7 @@ import { securityChecks } from "./checks/security.ts";
 import { experienceChecks } from "./checks/experience.ts";
 import { reproducibilityChecks } from "./checks/reproducibility.ts";
 import { needsHuman } from "./human.ts";
+import { applyAdjudications, loadAdjudications } from "./adjudications.ts";
 import { score, writeReports } from "./report.ts";
 import type { Criterion, CriterionResult, Report } from "./types.ts";
 import { run } from "./util.ts";
@@ -77,7 +78,13 @@ async function main(): Promise<void> {
 
   const results: CriterionResult[] = [...protocol, ...security, ...experience, ...reproducibility];
   const human = needsHuman(criteria.criteria, ctx, flow);
-  const all = [...results, ...human].sort((a, b) => criteria.criteria.findIndex((c) => c.id === a.id) - criteria.criteria.findIndex((c) => c.id === b.id));
+  const adjudicated = applyAdjudications(
+    [...results, ...human],
+    loadAdjudications(root),
+  );
+  if (adjudicated.applied.length) console.error(`adjudicated: ${adjudicated.applied.join(", ")}`);
+  if (adjudicated.refused.length) console.error(`adjudication refused (not movable or no evidence): ${adjudicated.refused.join(", ")}`);
+  const all = adjudicated.results.sort((a, b) => criteria.criteria.findIndex((c) => c.id === a.id) - criteria.criteria.findIndex((c) => c.id === b.id));
 
   // Fill text/check from the criteria file for any check that constructed its own row.
   const byId = new Map(criteria.criteria.map((c) => [c.id, c]));

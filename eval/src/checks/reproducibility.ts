@@ -31,7 +31,37 @@ export async function reproducibilityChecks(ctx: Context): Promise<CriterionResu
       const verify = await run("make", ["verify"], { cwd: ctx.paths.clean, env: PATH_ENV, timeoutMs: 1_500_000 });
       r.evidence.push(excerpt(`make verify exit ${verify.code}\n${verify.stdout}\n${verify.stderr}`, 1600));
       const total = verify.stdout.match(/(\d+) passed/g)?.join(", ") ?? "";
-      r.observed = `clean clone: pnpm install + make verify exit ${verify.code}${total ? ` (${total})` : ""} in ${Math.round(verify.durationMs / 1000)}s`;
+
+      // Provenance: the served artefact must be reproducible from the scored tree, or the report says
+      // so instead of implying it.
+      const build = await run("pnpm", ["--filter", "@mainspring/console", "build"], {
+        cwd: ctx.paths.clean,
+        env: {
+          ...PATH_ENV,
+          VITE_BASE: "/mainspring/",
+          VITE_API_MODE: "http",
+          VITE_ARC_REGISTRY_ADDRESS: ctx.deployment.registry,
+          VITE_SIMULATE_TX: "false",
+        },
+        timeoutMs: 900_000,
+      });
+      const builtAsset = /(index-[A-Za-z0-9_-]+\.js)/.exec(`${build.stdout}\n${build.stderr}`)?.[1] ?? "";
+      let servedAsset = "";
+      try {
+        const html = await (await fetch(ctx.deployment.site)).text();
+        servedAsset = /assets\/(index-[A-Za-z0-9_-]+\.js)/.exec(html)?.[1] ?? "";
+      } catch {
+        servedAsset = "";
+      }
+      const provenance =
+        builtAsset && servedAsset
+          ? builtAsset === servedAsset
+            ? `rebuilt asset ${builtAsset} equals the served bundle`
+            : `rebuilt asset ${builtAsset} DIFFERS from the served bundle ${servedAsset}`
+          : `provenance inconclusive (built ${builtAsset || "none"}, served ${servedAsset || "unreadable"})`;
+      r.evidence.push(`provenance: ${provenance}`);
+
+      r.observed = `clean clone: pnpm install + make verify exit ${verify.code}${total ? ` (${total})` : ""} in ${Math.round(verify.durationMs / 1000)}s; ${provenance}`;
       return { ...r, verdict: verify.code === 0 ? ("pass" as const) : ("fail" as const), reason: verify.code === 0 ? undefined : "make verify failed from a clean clone" };
     }),
   );
