@@ -1,0 +1,573 @@
+{
+  "product": "Mainspring",
+  "generatedAt": "2026-12-09T12:38:42.760Z",
+  "commit": "bc143838135c940e2cf35bfa0776b3222f6c82f9",
+  "commitSubject": "merge: console accessibility pass, 390 px fix, and the draft-only public token",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux-x64",
+    "evalRoot": "/workspace/mainspring/eval"
+  },
+  "deployment": {
+    "chainId": 5042002,
+    "rpc": "https://rpc.testnet.arc.io",
+    "registry": "0xe061688ea455d9b13801f7b52b99407d9514ad62",
+    "apiBase": "https://4000-cs6x2fgxspr319n0zwlrjkiv72b3r14y.capysandbox.net",
+    "site": "https://etvjay.github.io/mainspring/"
+  },
+  "results": [
+    {
+      "id": "P1",
+      "group": "protocol",
+      "text": "Two parties create and authorize an agreement",
+      "check": "e2e: register + sign with both roles",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did two distinct parties create and authorize one agreement? Look: Open https://etvjay.github.io/mainspring/agreements/0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505 and read the parties card; then scan the agreement's events. Yes: Payer, payee and verifier addresses are all different, and the registration was signed by the payer while the attestation was signed by the verifier. Runner already observed: runner drafted an agreement through the API, registered it with the payer key (tx 0x1d3db5d4c0…), and the verifier key signed the attestation that settled stage 0"
+      ],
+      "observed": "runner drafted an agreement through the API, registered it with the payer key (tx 0x1d3db5d4c0…), and the verifier key signed the attestation that settled stage 0"
+    },
+    {
+      "id": "P2",
+      "group": "protocol",
+      "text": "Private documents encrypted through Seal",
+      "check": "seal encrypt with threshold >= 3",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 963,
+      "evidence": [
+        "{\"ok\":true,\"ms\":764,\"plaintext\":35,\"ciphertext\":513}"
+      ],
+      "command": "node --input-type=module -e '<SealClient.encrypt threshold=3>' (backend/)",
+      "observed": "threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 764ms"
+    },
+    {
+      "id": "P3",
+      "group": "protocol",
+      "text": "Ciphertext stored on Walrus and retrievable",
+      "check": "blobId read back byte-identical via aggregator",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "blobId IsrIgmBujRiiOcxvmmfXSMFUBkrV2qQ3GFi7VwdIgBc\naggregator HTTP ok: true\nbytes on aggregator: 774 (writer reported ciphertext 774)\nsha256 (two reads identical): 2eac5a121c1f3c3f511c4c9d2790d3a3b7ae3c7b04efe4fbd1a3b5af4daf2bb2 / true",
+        "verifier later decrypted this blob and settled stage 0: true"
+      ],
+      "command": "GET https://aggregator.walrus-testnet.walrus.space/v1/blobs/IsrIgmBujRiiOcxvmmfXSMFUBkrV2qQ3GFi7VwdIgBc",
+      "observed": "blob IsrIgmBujRiiOc… served 774B, identical across reads, AEAD-decryptable by the verifier"
+    },
+    {
+      "id": "P4",
+      "group": "protocol",
+      "text": "Unauthorized party cannot decrypt",
+      "check": "seal negative test returns NoAccessError",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 939,
+      "evidence": [
+        "{\"decrypted\":false,\"outsider\":\"31[redacted]\",\"error\":\"User does not have access to one or more of the requested keys\"}"
+      ],
+      "command": "node --input-type=module -e '<SealClient.decrypt as random Sui identity>' (backend/)",
+      "observed": "outsider 0x13d39d07e98af8715e47477f91a3dab651baa720d98ea27a2e41a16b325faecb refused: User does not have access to one or more of the requested keys"
+    },
+    {
+      "id": "P5",
+      "group": "protocol",
+      "text": "Client funds escrow on Arc",
+      "check": "chain read: registry USDC balance / agreement funded",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did the client fund escrow on Arc before any evidence existed? Look: Open https://explorer.testnet.arc.io/address/0xe061688ea455d9b13801f7b52b99407d9514ad62 and look at the token transfers around the registration tx, or read registry USDC balance before/after. Yes: The registry's USDC balance rises by exactly the sum of stage amounts, in the same transaction that registers the agreement. Runner already observed: registry USDC balance 13122000 -> 13142000 (delta 20000) on registration"
+      ],
+      "observed": "registry USDC balance 13122000 -> 13142000 (delta 20000) on registration"
+    },
+    {
+      "id": "P6",
+      "group": "protocol",
+      "text": "Contractor submits stage evidence",
+      "check": "submitEvidence tx + evidence commitment on chain",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did the contractor submit stage evidence, and did its commitment land on chain? Look: Open https://etvjay.github.io/mainspring/agreements/0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505/stages/0 — the stage timeline shows an EvidenceSubmitted step with a tx link. Yes: The stage is SUBMITTED, the evidence hash on chain equals the manifest commitment, and the blob id is shown. Runner already observed: stage 0 went OPEN -> SUBMITTED with evidence hash 0x17d29523860d…"
+      ],
+      "observed": "stage 0 went OPEN -> SUBMITTED with evidence hash 0x17d29523860d…"
+    },
+    {
+      "id": "P7",
+      "group": "protocol",
+      "text": "Event system detects the submission without polling",
+      "check": "subscriber observed BlobCertified/Arc log within 5s",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "EvidenceSubmitted pushed over wss://rpc.testnet.arc.io 1069ms after the tx was sent"
+      ],
+      "command": "viem webSocket watchContractEvent(EvidenceSubmitted) around a real submitEvidence tx",
+      "observed": "push latency 1069ms"
+    },
+    {
+      "id": "P8",
+      "group": "protocol",
+      "text": "Authorized verification occurs",
+      "check": "verifier decrypts and evaluates policy",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did the authorized verifier decrypt the evidence and evaluate the policy? Look: Open https://etvjay.github.io/mainspring/agreements/0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505/stages/0/verify and run the evaluation as the verifier. Yes: The verifier sees the decrypted manifest and a rule verdict whose conditions name the metrics that were checked. Runner already observed: the deployed /evaluate endpoint decrypted the blob and returned a verdict payload that the verifier then signed"
+      ],
+      "observed": "the deployed /evaluate endpoint decrypted the blob and returned a verdict payload that the verifier then signed"
+    },
+    {
+      "id": "P9",
+      "group": "protocol",
+      "text": "Signed EIP-712 attestation generated",
+      "check": "typehash + digest equality against contract",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "onchain ATTESTATION_TYPEHASH 0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
+        "keccak256(source type string)  0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
+        "onchain domainSeparator        0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5",
+        "derived domainSeparator        0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5",
+        "handoff domainSeparator        0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5"
+      ],
+      "command": "eth_call ATTESTATION_TYPEHASH(), domainSeparator() on the deployed registry",
+      "observed": "typehash match=true, derived domain match=true, handoff match=true; a verifier-signed attestation settled on chain"
+    },
+    {
+      "id": "P10",
+      "group": "protocol",
+      "text": "Arc validates the attestation",
+      "check": "attest tx reverts on tamper; settles on valid",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "valid attestation tx 0x5742eb82025e91e89ca0fd20c34e9a0fdf5c5d651a112e38ac341d7c5ee036f9 -> stage state 4 (SETTLED)",
+        "replayed eventId: expected ReusedEvent, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "out-of-order sequence: expected BadSequence, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "expired deadline: expected Expired, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "tampered evidence hash: expected StaleAttestation, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "wrong signer: expected BadSignature, observed reverted (The contract function \"attest\" reverted with the following s)"
+      ],
+      "command": "register/open/submit/attest on chain + eth_call simulations of invalid attestations",
+      "observed": "valid settled; 5/5 invalid attestations rejected"
+    },
+    {
+      "id": "P11",
+      "group": "protocol",
+      "text": "Correct payment executes",
+      "check": "balance delta equals stage amount",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did the payee receive exactly the stage amount? Look: Compare pendingWithdrawals(payee) to the stage amount, then withdraw and compare the payee balance delta. Yes: Pending credit equals the stage amount exactly, and the withdrawal moves that amount minus gas. Runner already observed: pendingWithdrawals(payee) after approval = 10000 (stage amount 10000); withdrawal value = 10000000000000000"
+      ],
+      "observed": "pendingWithdrawals(payee) after approval = 10000 (stage amount 10000); withdrawal value = 10000000000000000"
+    },
+    {
+      "id": "P12",
+      "group": "protocol",
+      "text": "Arc emits an execution receipt",
+      "check": "PaymentExecuted log present with matching eventId",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "ExecutionReceipt eventId 0x16b9aaf5b76df878d6ae5e38af2f6047c7f007db81b866a32513d7571e2ee8db stage 0 action 1 in tx 0x5742eb82025e91e89ca0fd20c34e9a0fdf5c5d651a112e38ac341d7c5ee036f9",
+        "ExecutionReceipt eventId 0x25a83cd7bd6d6f70f5b3e46e41aa9792d05881f642c0d64b8ec5671b53baeedb stage 1 action 2 in tx 0xa14cbc6300bcb4d9b077b9b9d11414e5fff009c3a60fca215945c0d254fc39df"
+      ],
+      "command": "eth_getLogs on the attestation block, decode ExecutionReceipt",
+      "observed": "2 ExecutionReceipt logs, eventIds match the signed attestations: true"
+    },
+    {
+      "id": "P13",
+      "group": "protocol",
+      "text": "Receipt recorded back on Walrus",
+      "check": "receipt blobId exists and references the event",
+      "auto": true,
+      "verdict": "blocked",
+      "durationMs": 660,
+      "evidence": [],
+      "command": "SSE GET /api/events waiting for receipt-written, then GET aggregator/v1/blobs/<blobId>",
+      "reason": "the API indexed 48 receipts, but no receipt-written event reached the SSE stream for either attestation within 60s; events seen: hello, receipt, sui"
+    },
+    {
+      "id": "P14",
+      "group": "protocol",
+      "text": "After a stage settles, the next stage opens when the payee calls openStage",
+      "check": "payee openStage on the next stage succeeds and moves it LOCKED -> OPEN (deviation recorded in an ADR)",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 10,
+      "evidence": [
+        "stage 1 after stage 0 settled, before any payee action: LOCKED (1)",
+        "stage 1 after the payee called openStage: OPEN (2)",
+        "ADR recording the deviation: docs/adr/0009-payee-opens-each-stage.md",
+        "1:# ADR 0009 — the payee opens each stage; the registry does not auto-advance\n16:The payee opens each stage. An approval settles the current stage and, if the policy sets"
+      ],
+      "command": "eth_call stages(agreementId, 1) after settlement, then openStage as payee; grep docs/adr for the deviation",
+      "observed": "settlement left stage 1 LOCKED; payee openStage moved it to OPEN; ADR 0009-payee-opens-each-stage.md"
+    },
+    {
+      "id": "P15",
+      "group": "protocol",
+      "text": "Full cycle repeats successfully",
+      "check": "second stage reaches terminal state",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Did a second full cycle run and reach a terminal state? Look: Open https://etvjay.github.io/mainspring/agreements/0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505 and read stage 2's badge. Yes: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE. Runner already observed: stage 1 went SUBMITTED -> REJECTED from the same deployment and flow"
+      ],
+      "observed": "stage 1 went SUBMITTED -> REJECTED from the same deployment and flow"
+    },
+    {
+      "id": "P16",
+      "group": "protocol",
+      "text": "Invalid, replayed and out-of-order attestations rejected",
+      "check": "negative suite: BadSignature/ReusedEvent/BadSequence/Expired",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 1951,
+      "evidence": [
+        "replayed eventId: expected ReusedEvent -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "out-of-order sequence: expected BadSequence -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "expired deadline: expected Expired -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "tampered evidence hash: expected StaleAttestation -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "wrong signer: expected BadSignature -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "forge test --match-test testRejects -> 26 passed, exit 0"
+      ],
+      "command": "eth_call attest() simulations against the deployed registry with forged payloads",
+      "observed": "5/5 invalid attestations rejected live; 26 named-reason forge tests pass"
+    },
+    {
+      "id": "P17",
+      "group": "protocol",
+      "text": "No periodic keeper in the normal path",
+      "check": "no cron/setInterval in the request path; subscriber is event-driven",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 10,
+      "evidence": [
+        "backend/src/api/server.ts:348:          const keepAlive = setInterval(() => res.write(\": keep-alive\\n\\n\"), 15_000);",
+        "subscriber loop: listEvents(cursor) / getLogs(cursor) — no wall-clock business logic",
+        "71:    void this.loopSui();\n72:    void this.loopArc();\n99:  private async loopSui(): Promise<void> {\n104:          const res = await this.sui.listEvents({\n131:  private async loopArc(): Promise<void> {\n140:          const logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: head });"
+      ],
+      "command": "grep -rnE 'setInterval|cron|node-cron|agenda' backend/src packages/shared/src",
+      "observed": "no timer in the request path; the only loop advances event cursors (note: the subscriber is a cursor poller at 1.5s, not a websocket push)"
+    },
+    {
+      "id": "P18",
+      "group": "protocol",
+      "text": "Policy is data: three shapes settle from one deployment",
+      "check": "forge testTwoPoliciesCoexistInOneDeployment + record-only",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 187,
+      "evidence": [
+        "No files changed, compilation skipped\n\nRan 3 tests for test/ReactiveEventRegistry.t.sol:ReactiveEventRegistryTest\n[PASS] testInvoicePolicySettlesSingleStageInFull() (gas: 564353)\n[PASS] testPolicyWithoutReleaseRecordsWithoutPaying() (gas: 497803)\n[PASS] testTwoPoliciesCoexistInOneDeployment() (gas: 1009505)\nSuite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.18ms (2.01ms CPU time)\n\nRan 1 test suite in 5.48ms (2.18ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)",
+        "live deployment agreement shapes (stageCount:flags): 2:1, 1:1"
+      ],
+      "command": "cd contracts && forge test --match-test 'testTwoPoliciesCoexistInOneDeployment|testInvoicePolicySettlesSingleStageInFull|testPolicyWithoutReleaseRecordsWithoutPaying' -vv",
+      "observed": "3 shape tests pass; 2 distinct shapes registered on the live deployment"
+    },
+    {
+      "id": "S1",
+      "group": "security",
+      "text": "No high or medium static analysis findings unaddressed",
+      "check": "slither --fail-high --fail-medium with documented baseline",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 16490,
+      "evidence": [
+        "…[truncated]\n);\n    │         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n    │\n    ╰ help: https://getfoundry.sh/forge/linting/reentrancy-events\n\nwarning[ecrecover]: `ecrecover` call does not reject malleable signatures\n    ╭▸ src/ReactiveEventRegistry.sol:303:26\n    │\n303 │         address signer = ecrecover(digest, v, r, s);\n    │                          ━━━━━━━━━━━━━━━━━━━━━━━━━━\n    │\n    ╰ help: https://getfoundry.sh/forge/linting/ecrecover\n\nwarning[environment-read-across-mutation]: `block.timestamp` may be reused across `vm.warp`\n    ╭▸ test/ReactiveEventRegistry.t.sol:291:34\n    │\n291 │         uint64 deadline = uint64(block.timestamp);\n    │                                  ━━━━━━━━━━━━━━━\n    ‡\n294 │         vm.warp(block.timestamp + 1);\n    │         ──────────────────────────── `vm.warp` changes this environment here\n    │\n    ├ help: capture it with `vm.getBlockTimestamp()` instead\n    ╰ help: https://getfoundry.sh/forge/linting/environment-read-across-mutation\n\nwarning[environment-read-across-mutation]: `block.timestamp` may be reused across `vm.warp`\n    ╭▸ test/ReactiveEventRegistry.t.sol:512:17\n    │\n512 │         vm.warp(block.timestamp + 60 days);\n    │         ────────━━━━━━━━━━━━━━━─────────── `vm.warp` changes this environment here\n    │\n    ├ help: capture it with `vm.getBlockTimestamp()` instead\n    ╰ help: https://getfoundry.sh/forge/linting/environment-read-across-mutation",
+        "$ make audit-semgrep\nexit 0\nsemgrep scan --config p/typescript --config p/secrets --config p/nodejsscan --error --quiet backend packages",
+        "documented baseline:\n…[truncated]\nand the only code after it is an event emit, so a reentrant token could not re-enter into stale state. USDC on Arc is not a hook token.\"\n    },\n    {\n      \"check\": \"timestamp\",\n      \"impact\": \"Low\",\n      \"reason\": \"Deadlines and evidence expiry are wall-clock by design: a validator can shift them by seconds, which cannot change a settlement outcome in an agreement that runs for days. The agreement existence check the detector flags is an address comparison, not a time comparison.\"\n    }\n  ]\n}"
+      ],
+      "command": "make audit-slither",
+      "observed": "slither exit 0 (baseline applied), semgrep exit 0"
+    },
+    {
+      "id": "S2",
+      "group": "security",
+      "text": "No secrets in history",
+      "check": "gitleaks detect on full history",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 675,
+      "evidence": [
+        "history depth: 68 commits",
+        "exit 0\n\n12:36PM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai\n12:36PM INF 64 commits scanned.\n12:36PM INF scanned ~2860320 bytes (2.86 MB) in 254ms\n12:36PM INF no leaks found"
+      ],
+      "command": "gitleaks detect --source . --config .gitleaks.toml --no-banner --redact",
+      "observed": "gitleaks clean across 68 commits"
+    },
+    {
+      "id": "S3",
+      "group": "security",
+      "text": "No known vulnerable dependencies",
+      "check": "pnpm audit --audit-level high",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 208,
+      "evidence": [
+        "exit 0\nNo known vulnerabilities found"
+      ],
+      "command": "pnpm audit --audit-level high",
+      "observed": "pnpm audit exit 0"
+    },
+    {
+      "id": "S4",
+      "group": "security",
+      "text": "No copyleft contamination in shipped deps",
+      "check": "licence check",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 190,
+      "evidence": [
+        "exit 0\n{\n  \"licenceKinds\": [\n    \"(Apache-2.0 AND BSD-3-Clause)\",\n    \"Apache-2.0\",\n    \"ISC\",\n    \"MIT\",\n    \"Unknown\"\n  ],\n  \"allowlisted\": [\n    \"@mysten/walrus-wasm\"\n  ],\n  \"offenders\": [],\n  \"unknowns\": [],\n  \"scannedPackages\": 47\n}"
+      ],
+      "command": "node scripts/check-licenses.mjs",
+      "observed": "licence gate exit 0"
+    },
+    {
+      "id": "S5",
+      "group": "security",
+      "text": "SealClient is per principal",
+      "check": "regression: decrypt as A then B on a shared instance must fail",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 210,
+      "evidence": [
+        "{\"samePrincipalShares\":true,\"distinctPrincipalsDiffer\":true,\"exported\":[\"SealCapabilityError\",\"SealRegistry\"]}",
+        "clientFor() keys the client map by principal:\n…[truncated]\ns: false,\n      timeout: 30_000,\n    });\n    this.owners.set(client, key);\n    this.clients.set(key, client);\n    return client;\n  }\n\n  /** Test seam: an opaque token that is identical only for the same principal's client. */\n  tokenFor(principalAddress: string): symbol {\n    const client = this.clientFor(principalAddress);\n    let token = this.tokens.get(client);\n    if (!token) {\n      token = Symbol(principalAddress.toLowerCase());\n      this.tokens.set(client, token);\n    }\n    return token;"
+      ],
+      "command": "node --experimental-transform-types -e '<SealRegistry two-principal isolation>' (backend/)",
+      "observed": "per-principal clients: distinct=true, same principal stable=true, SealClient exported=false"
+    },
+    {
+      "id": "S6",
+      "group": "security",
+      "text": "Privacy claim is honest about public EVM data",
+      "check": "docs and UI state what is public",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Does the product say plainly what is public on a public chain? Look: Open https://etvjay.github.io/mainspring/chain and the agreement page; find the sentence about what an observer can see. Yes: The UI/docs name what is public (addresses, amounts, commitments, timing) and what is private (manifest contents), without implying the chain hides anything."
+      ]
+    },
+    {
+      "id": "E1",
+      "group": "experience",
+      "text": "Three judge-facing flows complete without a dead end",
+      "check": "playwright: book -> stage -> verify",
+      "auto": true,
+      "verdict": "blocked",
+      "durationMs": 21292,
+      "evidence": [
+        "site runtime-config read 2026-12-09T12:37:09.248Z: bundle=index-B2XQ-Nrs.js apiBase=https://4000-cs6x2fgxspr319n0zwlrjkiv72b3r14y.capysandbox.net sandbox=0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505 publicToken=present",
+        "payer for the browser flow: 0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399 holds 2.34183650876588868 USDC at 2026-12-09T12:37:38.869Z",
+        "browser sandbox: seed failed (exit 0); browser used the handoff sandbox",
+        "{\"flows\":[{\"name\":\"book\",\"ok\":true,\"detail\":\"draft created under the public cap; console moved to /app/agreements/114[redacted]\",\"screenshots\":[\"/workspace/mainspring/eval/runs/browser/flow-book.png\"],\"steps\":[\"loaded /app/agreements/new (h1 \\\"Draft an agreement\\\")\",\"filled 2 address field(s) from the deployment handoff\",\"primary action visible: true; example stage amounts: 6500, 9000\",\"draft with the template amounts -> HTTP 400\",\"template refusal: { \\\"error\\\": \\\"escrow 15500 USDC exceeds the per-agreement cap of 5 USDC\\\" }\",\"after Create draft: url=/app/agreements/626[redacted] statuses=400,200\"]},{\"name\":\"stage\",\"ok\":false,\"detail\":\"the stage page reports \\\"Stage not found\\\"\",\"screenshots\":[\"/workspace/mainspring/eval/runs/browser/flow-stage.png\"],\"steps\":[\"switched persona to Contractor\",\"stage page reached: true\",\"evidence route visible: false, submit control visible: false\",\"stage page renders: \\\"\\\"\"]},{\"name\":\"verify\",\"ok\":false,\"detail\":\"the verify surface needs a browser wallet to sign, which the harness cannot provide\",\"screenshots\":[\"/workspace/mainspring/eval/runs/browser/flow-verify.png\"],\"steps\":[\"switched persona to Verifier\",\"verify page reached: false\",\"signing control visible: true; wallet required: true\"]}]}"
+      ],
+      "command": "pnpm --dir eval exec tsx src/browser/run-site.ts --mode flows --base <published site>",
+      "observed": "book: complete; stage: blocked — the stage page reports \"Stage not found\"; verify: blocked — the verify surface needs a browser wallet to sign, which the harness cannot provide",
+      "reason": "stage: the stage page reports \"Stage not found\"; verify: the verify surface needs a browser wallet to sign, which the harness cannot provide"
+    },
+    {
+      "id": "E2",
+      "group": "experience",
+      "text": "Every simulated surface is labelled simulated",
+      "check": "manual + string audit",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Is every simulated surface labelled simulated? Look: Run the console with no wallet connected and look for 'simulated' on the write affordances and the tx dialog. Yes: Simulated writes, simulated signatures and sample data are all visibly marked; nothing invented is presented as live."
+      ]
+    },
+    {
+      "id": "E3",
+      "group": "experience",
+      "text": "Accessibility passes automated checks",
+      "check": "axe on all routes, no critical violations",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 26313,
+      "evidence": [
+        "site runtime-config read 2026-12-09T12:37:09.248Z: bundle=index-B2XQ-Nrs.js apiBase=https://4000-cs6x2fgxspr319n0zwlrjkiv72b3r14y.capysandbox.net sandbox=0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505",
+        "…[truncated]\n4 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/agreements/new\"]},{\"route\":\"agreement\",\"path\":\"app/agreements/661[redacted]\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/agreements/934[redacted]\"]},{\"route\":\"stage\",\"path\":\"app/agreements/1044[redacted]/stages/0\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/agreements/1326[redacted]/stages/0\"]},{\"route\":\"evidence upload\",\"path\":\"app/agreements/1455[redacted]/stages/0/evidence\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/agreements/1746[redacted]/stages/0/evidence\"]},{\"route\":\"verify\",\"path\":\"app/agreements/1875[redacted]/stages/0/verify\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/agreements/2164[redacted]/stages/0/verify\"]},{\"route\":\"chain state\",\"path\":\"app/chain\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/chain\"]},{\"route\":\"reviewers\",\"path\":\"app/reviewers\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://etvjay.github.io/mainspring/app/reviewers\"]}]}"
+      ],
+      "command": "pnpm --dir eval exec tsx src/browser/run-site.ts --mode a11y --base <published site>",
+      "observed": "9 routes scanned, 0 critical (0 serious) violations"
+    },
+    {
+      "id": "E4",
+      "group": "experience",
+      "text": "Usable at 390px and 1440px",
+      "check": "no horizontal overflow, screenshots at both",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 37542,
+      "evidence": [
+        "site runtime-config read 2026-12-09T12:37:09.248Z: bundle=index-B2XQ-Nrs.js apiBase=https://4000-cs6x2fgxspr319n0zwlrjkiv72b3r14y.capysandbox.net sandbox=0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505",
+        "…[truncated]\nailed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"agreement\",\"path\":\"app/agreements/3025[redacted]\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/agreement-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"stage\",\"path\":\"app/agreements/3326[redacted]/stages/0\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/stage-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"evidence upload\",\"path\":\"app/agreements/3642[redacted]/stages/0/evidence\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/evidence-upload-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"verify\",\"path\":\"app/agreements/3968[redacted]/stages/0/verify\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/verify-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"chain state\",\"path\":\"app/chain\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/chain-state-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"reviewers\",\"path\":\"app/reviewers\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/reviewers-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]}]}"
+      ],
+      "command": "pnpm --dir eval exec tsx src/browser/run-site.ts --mode viewport --base <published site>",
+      "observed": "18 route/viewport pairs; 0 overflow"
+    },
+    {
+      "id": "E5",
+      "group": "experience",
+      "text": "Evidence risk is visible: blobId, expiry, countdown",
+      "check": "string audit on stage view",
+      "auto": false,
+      "verdict": "needs-human",
+      "durationMs": 0,
+      "evidence": [
+        "Is evidence risk visible — blob id, expiry and countdown? Look: Open https://etvjay.github.io/mainspring/agreements/0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505/stages/0 and find the evidence card. Yes: The stage shows the blob id, the retention expiry, and a countdown or 'expired' state; a judge can tell when the evidence lapses."
+      ]
+    },
+    {
+      "id": "R1",
+      "group": "reproducibility",
+      "text": "Clean clone builds, typechecks, tests from one command",
+      "check": "rm -rf node_modules dist && make gate",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 30408,
+      "evidence": [
+        "git clone exit 0",
+        "…[truncated]\nto date, resolution step is skipped\nPackages are hard linked from the content-addressable store to the virtual store.\n  Content-addressable store is at: /home/user/.local/share/pnpm/store/v11\n  Virtual store is at:             node_modules/.pnpm\nPackages: +327\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 327, reused 327, downloaded 0, added 327, done\n\ndevDependencies:\n+ @biomejs/biome 1.9.4\n+ @eslint/js 9.39.5\n+ @types/node 26.6.11\n+ eslint 9.39.5\n+ eslint-config-prettier 10.1.9\n+ eslint-plugin-react-hooks 7.1.1\n+ globals 16.5.0\n+ prettier 3.10.2\n+ typescript 5.9.3\n+ typescript-eslint 8.75.0\n+ vitest 5.1.2\n\nDone in 1s using pnpm v12.11.2",
+        "…[truncated]\n 12.10 kB\nfrontend build: dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2    15.19 kB\nfrontend build: dist/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2              18.74 kB\nfrontend build: dist/assets/inter-greek-wght-normal-CkhJZR-_.woff2                 18.99 kB\nfrontend build: dist/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2          25.96 kB\nfrontend build: dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2        40.40 kB\nfrontend build: dist/assets/inter-latin-wght-normal-Dx4kXJAl.woff2                 48.25 kB\nfrontend build: dist/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2             85.06 kB\nfrontend build: dist/assets/index-DlxltHXz.css                                     59.54 kB │ gzip:  14.10 kB\nfrontend build: dist/assets/rolldown-runtime-BLXQ4ufn.js                            0.77 kB │ gzip:   0.44 kB\nfrontend build: dist/assets/react-h12s4B4A.js                                     248.77 kB │ gzip:  79.00 kB\nfrontend build: dist/assets/index-uWvVpkzk.js                                     390.39 kB │ gzip: 105.95 kB\nfrontend build: dist/assets/wallet-34TyGgu_.js                                    400.07 kB │ gzip: 122.55 kB\nfrontend build: \nfrontend build: ✓ built in 428ms\nfrontend build: Done\n\n$ biome check backend packages scripts && pnpm --filter @mainspring/console lint\n$ eslint src\n$ pnpm --filter @mainspring/shared build && pnpm -r --parallel typecheck && tsc -p tsconfig.check.json --noEmit\n$ tsc -p tsconfig.json\n$ pnpm --filter @mainspring/shared build && pnpm -r test\n$ tsc -p tsconfig.json\n$ pnpm -r build"
+      ],
+      "command": "git clone /workspace/mainspring <clean> && pnpm install --frozen-lockfile && make verify",
+      "observed": "clean clone: pnpm install + make verify exit 0 (38 passed, 2 passed, 10 passed, 7 passed, 23 passed, 6 passed, 35 passed) in 29s"
+    },
+    {
+      "id": "R2",
+      "group": "reproducibility",
+      "text": "Pinned toolchain and lockfile committed",
+      "check": ".nvmrc, .tool-versions, foundry.toml solc pin, lockfile",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 53,
+      "evidence": [
+        ".nvmrc: 24",
+        ".tool-versions: nodejs 24.22.3\npnpm 12",
+        "foundry.toml solc pin: solc_version = \"0.8.28\"",
+        "package.json engines: >=24.22.0, packageManager: pnpm@12.11.2",
+        "git-tracked: .nvmrc, .tool-versions, pnpm-lock.yaml"
+      ],
+      "command": "cat .nvmrc .tool-versions contracts/foundry.toml package.json; git ls-files pnpm-lock.yaml",
+      "observed": "nvm=true asdf=true solc=true packageManager=true lockfile=true"
+    },
+    {
+      "id": "R3",
+      "group": "reproducibility",
+      "text": "Migrations run from an empty database",
+      "check": "docker compose down -v && make migrate",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 9099,
+      "evidence": [
+        "compose down exit 0",
+        "make db-up exit 0\ndocker compose -f docker-compose.yml up -d db\nwaiting for postgres...\npostgres ready at postgres://milestone:milestone@localhost:5432/milestone\n\n Network infra_default Creating \n Volume infra_db-data Creating \n Volume infra_db-data Created \n Network infra_default Created \n Container milestone-db Creating \n Container milestone-db Created \n Container milestone-db Starting \n Container milestone-db Started",
+        "migration attempt 1 hit a cold-start connection error; retrying after 6s",
+        "make migrate exit 0\ncd .. && DATABASE_URL=postgres://milestone:milestone@localhost:5432/milestone pnpm --filter @mainspring/backend migrate\n{\"applied\":[\"001_init.sql\"]}\n\n$ node --experimental-transform-types --no-warnings scripts/migrate.ts",
+        "\\dt\n            List of relations\n Schema |    Name    | Type  |   Owner   \n--------+------------+-------+-----------\n public | agreements | table | milestone\n public | cursors    | table | milestone\n public | receipts   | table | milestone\n public | writeback  | table | milestone\n(4 rows)"
+      ],
+      "command": "cd infra && docker compose down -v && make db-up && make migrate",
+      "observed": "make migrate exit 0: cd .. && DATABASE_URL=postgres://milestone:milestone@localhost:5432/milestone pnpm --filter @mainspring/backend migrate\n{\"applied\":[\"001_init.sql\"]}"
+    },
+    {
+      "id": "R4",
+      "group": "reproducibility",
+      "text": "Deployed addresses and chain params in one source of truth",
+      "check": "packages/shared/src/chain.ts only",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 99,
+      "evidence": [
+        "packages/shared/src/chain.ts:26:export const REGISTRY_ADDRESS = \"0xe061688ea455d9b13801f7b52b99407d9514ad62\" as const;",
+        "live registry 0xe061688ea455d9b13801f7b52b99407d9514ad62 on chainId 5042002 answers MAX_TERM_EPOCHS=53"
+      ],
+      "command": "git grep -ni 0xe061688ea455d9b13801f7b52b99407d9514ad62 -- ':!*.md' ':!docs' ':!eval' ':!contracts/lib'"
+    }
+  ],
+  "groups": [
+    {
+      "group": "protocol",
+      "weight": 40,
+      "criteria": 18,
+      "pass": 11,
+      "fail": 0,
+      "blocked": 1,
+      "needsHuman": 6,
+      "score": 0.6111111111111112,
+      "autoScore": 0.9166666666666666,
+      "weighted": 24.444444444444446
+    },
+    {
+      "group": "security",
+      "weight": 25,
+      "criteria": 6,
+      "pass": 5,
+      "fail": 0,
+      "blocked": 0,
+      "needsHuman": 1,
+      "score": 0.8333333333333335,
+      "autoScore": 1,
+      "weighted": 20.833333333333336
+    },
+    {
+      "group": "experience",
+      "weight": 20,
+      "criteria": 5,
+      "pass": 2,
+      "fail": 0,
+      "blocked": 1,
+      "needsHuman": 2,
+      "score": 0.4,
+      "autoScore": 0.6666666666666666,
+      "weighted": 8
+    },
+    {
+      "group": "reproducibility",
+      "weight": 15,
+      "criteria": 4,
+      "pass": 4,
+      "fail": 0,
+      "blocked": 0,
+      "needsHuman": 0,
+      "score": 1,
+      "autoScore": 1,
+      "weighted": 15
+    }
+  ],
+  "overall": {
+    "score": 0.6827777777777778,
+    "autoScore": 0.9,
+    "weightedSum": 68.27777777777779,
+    "arithmetic": "protocol 61.1% x 40 = 24.44 + security 83.3% x 25 = 20.83 + experience 40.0% x 20 = 8.00 + reproducibility 100.0% x 15 = 15.00 = 68.28 / 100 = 0.6828"
+  },
+  "counts": {
+    "pass": 22,
+    "fail": 0,
+    "blocked": 2,
+    "needs-human": 9
+  },
+  "runtimeMs": 307311
+}
