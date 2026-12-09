@@ -1,7 +1,0 @@
-{
-  "site_name": "Mainspring console",
-  "headers": {
-    "/runtime-config.json": { "Cache-Control": "no-store" }
-  },
-  "routes": { "/*": "/index.html" }
-}
