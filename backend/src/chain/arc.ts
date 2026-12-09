@@ -150,6 +150,17 @@ export class ArcClient {
     })) as bigint;
   }
 
+  /** Stage state as the chain holds it: 1 LOCKED, 2 OPEN, 3 SUBMITTED, 4 SETTLED, 5 REJECTED. */
+  async stageState(agreementId: `0x${string}`, stageId: number): Promise<{ state: number; evidenceHash: string }> {
+    const stage = (await this.pub.readContract({
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "stages",
+      args: [agreementId, stageId],
+    })) as readonly unknown[];
+    return { state: Number(stage[0]), evidenceHash: String(stage[2]) };
+  }
+
   async nextSequence(agreementId: `0x${string}`): Promise<bigint> {
     return (await this.pub.readContract({
       address: this.address,

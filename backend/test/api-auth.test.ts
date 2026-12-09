@@ -22,21 +22,16 @@ beforeAll(async () => {
       calls.push("createAgreement");
       return { ok: true };
     },
-    openMilestone: async () => ({ ok: true }),
-    submitEvidence: async () => ({ ok: true }),
-    simulateVerification: async () => ({ ok: true }),
-    verifyMilestone: async () => {
-      calls.push("verifyMilestone");
+    submitEvidence: async () => {
+      calls.push("submitEvidence");
       return { ok: true };
     },
-    signAgreement: async () => ({ ok: true }),
-    decideMilestone: async () => {
-      calls.push("decideMilestone");
+    evaluate: async () => {
+      calls.push("evaluate");
       return { ok: true };
     },
     walrusClock: async () => ({ epoch: 1 }),
     demoActors: () => ({ payer: "0x1", payee: "0x2", verifier: "0x3", walrusWriter: "0x4", registry: "0x5" }),
-    withdraw: async () => ({ ok: true }),
     listAgreements: () => ({ agreements: [] }),
     getAgreement: () => ({ ok: true }),
     receipts: () => ({ count: 0 }),
@@ -70,31 +65,39 @@ describe("token scoping", () => {
     expect(res.status).toBe(200);
   });
 
-  it("refuses a party token trying to attest", async () => {
+  it("refuses a party token asking for the verifier's evaluation", async () => {
     calls.length = 0;
-    const res = await post("/api/agreements/0x01/milestones/0/verify", PARTY);
+    const res = await post("/api/agreements/0x01/milestones/0/evaluate", PARTY);
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ role: "verifier" });
-    expect(calls).not.toContain("verifyMilestone");
+    expect(calls).not.toContain("evaluate");
   });
 
-  it("refuses a party token making a verifier decision", async () => {
-    calls.length = 0;
-    const res = await post("/api/milestones/0x01/decision", PARTY, { decision: "approve" });
-    expect(res.status).toBe(403);
-    expect(calls).not.toContain("decideMilestone");
-  });
-
-  it("refuses a verifier token trying to register or withdraw", async () => {
+  it("refuses a verifier token drafting or uploading evidence", async () => {
     expect((await post("/api/agreements", VERIFIER, { title: "x" })).status).toBe(403);
-    expect((await post("/api/agreements/0x01/withdraw", VERIFIER)).status).toBe(403);
+    expect((await post("/api/agreements/0x01/milestones/0/evidence", VERIFIER, {})).status).toBe(403);
   });
 
-  it("lets the verifier token attest", async () => {
+  it("lets the verifier token evaluate", async () => {
     calls.length = 0;
-    const res = await post("/api/agreements/0x01/milestones/0/verify", VERIFIER);
+    const res = await post("/api/agreements/0x01/milestones/0/evaluate", VERIFIER);
     expect(res.status).toBe(200);
-    expect(calls).toContain("verifyMilestone");
+    expect(calls).toContain("evaluate");
+  });
+
+  it("has no route that signs on the caller's behalf", async () => {
+    // The service holds no Arc key, so every signing route must be gone, not merely token-gated.
+    for (const path of [
+      "/api/agreements/0x01/milestones/0/verify",
+      "/api/agreements/0x01/milestones/0/simulate",
+      "/api/agreements/0x01/milestones/0/open",
+      "/api/agreements/0x01/withdraw",
+      "/api/milestones/0x01/decision",
+      "/api/agreements/0x01/sign",
+    ]) {
+      const status = (await post(path, VERIFIER, {})).status;
+      expect(status, path).toBe(404);
+    }
   });
 
   it("keeps reads open", async () => {

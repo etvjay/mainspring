@@ -149,7 +149,10 @@ export class Subscriber {
             } catch {
               continue;
             }
-            if (decoded.eventName !== "ExecutionReceipt") continue;
+            if (decoded.eventName !== "ExecutionReceipt") {
+              await this.indexStateEvent(decoded.eventName, decoded.args, log.transactionHash as `0x${string}`);
+              continue;
+            }
             const args = decoded.args as unknown as {
               eventId: `0x${string}`;
               agreementId: `0x${string}`;
@@ -173,6 +176,7 @@ export class Subscriber {
             };
             const appended = this.deps.store.appendReceipt(receipt);
             if (appended.applied) this.stats.receipts++;
+            await this.indexStateEvent("ExecutionReceipt", args, log.transactionHash as `0x${string}`);
             await this.writeBack(receipt);
           }
           this.deps.store.setCursors({
@@ -185,6 +189,77 @@ export class Subscriber {
         /* the loop survives; health reports lastError */
       }
       await sleep(this.deps.pollMs ?? 1_500);
+    }
+  }
+
+  /**
+   * The chain is the authority for state. The API never signs, so it learns that a stage opened, was
+   * submitted or settled only here, from the same logs every other reader sees.
+   */
+  private async indexStateEvent(eventName: string, rawArgs: unknown, txHash: `0x${string}`): Promise<void> {
+    const args = rawArgs as Record<string, unknown>;
+    const agreementId = String(args.agreementId ?? "");
+    if (!agreementId) return;
+
+    if (eventName === "AgreementRegistered") {
+      const gasUsed = await this.arcPub
+        .getTransactionReceipt({ hash: txHash })
+        .then((r) => Number(r.gasUsed))
+        .catch(() => 0);
+      const applied = this.deps.store.updateAgreement(agreementId, (agreement) => {
+        agreement.client = String(args.payer);
+        agreement.contractor = String(args.payee);
+        agreement.verifier = String(args.verifier);
+        agreement.policyHash = args.policyHash as `0x${string}`;
+        agreement.policyVersion = Number(args.policyVersion);
+        agreement.termEpochs = Number(args.termEpochs);
+        agreement.agreementEnd = Number(args.agreementEnd);
+        agreement.releaseOnApproval = (Number(args.flags) & 1) === 1;
+        agreement.tx = { register: txHash, gasUsed };
+      });
+      if (applied) bus.emit("agreement", { agreementId, event: "AgreementRegistered", txHash });
+      return;
+    }
+
+    const stageId = Number(args.stageId ?? args.milestoneId ?? -1);
+    if (stageId < 0) return;
+
+    if (eventName === "StageOpened") {
+      this.deps.store.updateAgreement(agreementId, (agreement) => {
+        const stage = agreement.milestones[stageId];
+        if (stage && stage.state === "LOCKED") {
+          stage.state = "OPEN";
+          stage.openTx = txHash;
+        }
+      });
+      return;
+    }
+
+    if (eventName === "EvidenceSubmitted") {
+      this.deps.store.updateAgreement(agreementId, (agreement) => {
+        const stage = agreement.milestones[stageId];
+        if (!stage) return;
+        stage.state = "SUBMITTED";
+        stage.evidenceHash = args.evidenceHash as `0x${string}`;
+        stage.evidenceExpiresAt = Number(args.evidenceExpiresAt);
+        stage.submitTx = txHash;
+      });
+      return;
+    }
+
+    if (eventName === "ExecutionReceipt") {
+      const action = Number(args.action);
+      this.deps.store.updateAgreement(agreementId, (agreement) => {
+        const stage = agreement.milestones[stageId];
+        if (!stage) return;
+        stage.state = action === 1 ? "SETTLED" : "REJECTED";
+        stage.attestation = {
+          eventId: args.eventId as `0x${string}`,
+          txHash,
+          gasUsed: 0,
+          actionSequence: Number(args.actionSequence),
+        };
+      });
     }
   }
 

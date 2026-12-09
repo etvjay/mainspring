@@ -11,8 +11,15 @@ import { join } from "node:path";
 import type { AgreementRecord, Receipt } from "@mainspring/shared";
 import { config } from "../config.ts";
 
-/** An agreement is COMPLETE once every milestone reached a terminal state; escrow can still be withdrawn. */
-export function agreementStatus(milestones: AgreementRecord["milestones"]): AgreementRecord["status"] {
+/**
+ * Status is derived, never set by hand: a draft until the registration transaction is recorded,
+ * COMPLETE once every stage reached a terminal state, FUNDED in between.
+ */
+export function agreementStatus(
+  milestones: AgreementRecord["milestones"],
+  tx: AgreementRecord["tx"] = { register: "", gasUsed: 0 },
+): AgreementRecord["status"] {
+  if (!tx?.register) return "DRAFT";
   const settled = milestones.every((m) => m.state === "SETTLED" || m.state === "REJECTED");
   return settled ? "COMPLETE" : "FUNDED";
 }
@@ -64,17 +71,36 @@ export class Store {
   }
 
   listAgreements(): AgreementRecord[] {
-    return Object.values(this.state.agreements).map((a) => ({ ...a, status: agreementStatus(a.milestones) }));
+    return Object.values(this.state.agreements).map((a) => ({
+      ...a,
+      status: agreementStatus(a.milestones, a.tx),
+    }));
   }
 
   getAgreement(id: string): AgreementRecord {
     const found = this.state.agreements[id];
     if (!found) throw Object.assign(new Error("agreement not found"), { status: 404 });
-    return { ...found, status: agreementStatus(found.milestones) };
+    return { ...found, status: agreementStatus(found.milestones, found.tx) };
+  }
+
+  /**
+   * Apply a chain event to a known agreement. Returns false when the agreement was never drafted
+   * through this API, so the caller can leave it to the receipts index.
+   */
+  updateAgreement(id: string, mutate: (agreement: AgreementRecord) => void): boolean {
+    const found = this.state.agreements[id];
+    if (!found) return false;
+    const next: AgreementRecord = { ...found, milestones: found.milestones.map((m) => ({ ...m })) };
+    mutate(next);
+    next.status = agreementStatus(next.milestones, next.tx);
+    this.state.agreements[id] = next;
+    this.persist();
+    bus.emit("agreement", { agreementId: id, status: next.status });
+    return true;
   }
 
   putAgreement(agreement: AgreementRecord): AgreementRecord {
-    agreement.status = agreementStatus(agreement.milestones);
+    agreement.status = agreementStatus(agreement.milestones, agreement.tx);
     this.state.agreements[agreement.agreementId] = agreement;
     this.persist();
     bus.emit("agreement", { agreementId: agreement.agreementId, status: agreement.status });

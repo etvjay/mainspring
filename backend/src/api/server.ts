@@ -23,18 +23,20 @@ export interface ApiTokens {
   admin?: string | null;
 }
 
+/**
+ * No handler here signs anything. The console holds the party keys; this service drafts policy,
+ * seals and stores evidence, evaluates the rule, and indexes what the chain emits.
+ */
 export interface ApiHandlers {
   registry: `0x${string}`;
+  draftAgreement(body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
-  openMilestone(params: { id: string; m: string }): Promise<unknown>;
+  uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
   submitEvidence(params: { id: string; m: string }, body: Record<string, unknown>): Promise<unknown>;
-  simulateVerification(params: { id: string; m: string }): Promise<unknown>;
-  verifyMilestone(params: { id: string; m: string }): Promise<unknown>;
-  signAgreement(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
-  decideMilestone(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
+  commitEvidence(body: Record<string, unknown>): Promise<unknown>;
+  evaluate(params: { id: string; m: string }): Promise<unknown>;
   walrusClock(): Promise<unknown>;
   demoActors(): { payer: string; payee: string; verifier: string; walrusWriter: string; registry: string };
-  withdraw(params: { id: string }): Promise<unknown>;
   listAgreements(): unknown;
   getAgreement(id: string): unknown;
   receipts(): unknown;
@@ -100,13 +102,29 @@ export function createApi(
     handler: (params: Record<string, string>, body: Record<string, unknown>) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
+    {
+      method: "POST",
+      path: "/api/agreements/draft",
+      role: "party",
+      handler: (_p, body) => handlers.draftAgreement(body),
+    },
     { method: "POST", path: "/api/agreements", role: "party", handler: (_p, body) => handlers.createAgreement(body) },
     { method: "GET", path: "/api/agreements/:id", handler: (p) => handlers.getAgreement(p.id as string) },
     {
       method: "POST",
-      path: "/api/agreements/:id/milestones/:m/open",
+      path: "/api/evidence/upload",
       role: "party",
-      handler: (p) => handlers.openMilestone({ id: p.id as string, m: p.m as string }),
+      handler: (_p, body) =>
+        handlers.uploadEvidence(
+          { agreementId: String(body.agreementId ?? ""), milestoneId: Number(body.milestoneId ?? 0) },
+          body,
+        ),
+    },
+    {
+      method: "POST",
+      path: "/api/milestones/:id/commit",
+      role: "party",
+      handler: (p, body) => handlers.commitEvidence({ ...body, milestoneId: p.id as string }),
     },
     {
       method: "POST",
@@ -116,33 +134,11 @@ export function createApi(
     },
     {
       method: "POST",
-      path: "/api/agreements/:id/milestones/:m/simulate",
-      handler: (p) => handlers.simulateVerification({ id: p.id as string, m: p.m as string }),
-    },
-    {
-      method: "POST",
-      path: "/api/agreements/:id/milestones/:m/verify",
+      path: "/api/agreements/:id/milestones/:m/evaluate",
       role: "verifier",
-      handler: (p) => handlers.verifyMilestone({ id: p.id as string, m: p.m as string }),
-    },
-    {
-      method: "POST",
-      path: "/api/agreements/:id/sign",
-      handler: (p, body) => handlers.signAgreement({ id: p.id as string }, body),
-    },
-    {
-      method: "POST",
-      path: "/api/milestones/:id/decision",
-      role: "verifier",
-      handler: (p, body) => handlers.decideMilestone({ id: p.id as string }, body),
+      handler: (p) => handlers.evaluate({ id: p.id as string, m: p.m as string }),
     },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
-    {
-      method: "POST",
-      path: "/api/agreements/:id/withdraw",
-      role: "party",
-      handler: (p) => handlers.withdraw({ id: p.id as string }),
-    },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },
     { method: "GET", path: "/api/receipts/:eventId", handler: (p) => handlers.getReceipt(p.eventId as string) },
   ];
@@ -237,10 +233,12 @@ export function createApi(
             },
             // Public addresses of the disposable testnet actors, so the console can label roles.
             demo: handlers.demoActors(),
-            // Mutations sign with server-held keys, so they need the demo token; reads are open.
+            // This service never signs: the console holds the party keys. Tokens still gate the
+            // routes that write to Seal/Walrus or read sealed evidence.
+            signing: "client-side: the console signs with the acting party's key, including attestations",
             auth: {
               mutations: configured
-                ? "x-api-token required; party token for register/evidence/withdraw, verifier token for verify/decision"
+                ? "x-api-token required; party token for draft/evidence, verifier token for evaluate"
                 : "open (no API_TOKEN* set)",
             },
             routes: ROUTES,

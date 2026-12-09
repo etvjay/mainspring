@@ -1,7 +1,12 @@
 export type Hex = `0x${string}`;
 
 /** Stage states. The Milestone* names are historical: milestoneId is the stage identifier. */
-export type MilestoneState = "LOCKED" | "OPEN" | "SUBMITTED" | "SETTLED" | "REJECTED";
+export type MilestoneState = "LOCKED" | "OPEN" | "SUBMITTED" | "SETTLED" | "REJECTED" | "PAID";
+
+/** Application-level view of a whole agreement, as the console renders it. */
+export type AgreementState = "DRAFT" | "ACTIVE" | "COMPLETED";
+export type PartyRole = "CLIENT" | "CONTRACTOR" | "VERIFIER";
+export type Verdict = "APPROVE" | "REJECT";
 
 export interface SealRef {
   packageId: string;
@@ -53,11 +58,13 @@ export interface AgreementRecord {
   releaseOnApproval: boolean;
   rule: Rule;
   seal: SealRef;
-  status: "FUNDED" | "COMPLETE";
+  /** DRAFT until the payer's registration transaction lands, then FUNDED until every stage settles. */
+  status: "DRAFT" | "FUNDED" | "COMPLETE";
   /** EIP-712 AgreementTerms signatures collected through /agreements/:id/sign. */
   signatures?: Record<string, { signer: string; signature: string; digest: string }>;
   createdAt: string;
-  tx: { register: string; gasUsed: number };
+  /** Null while the agreement is a DRAFT: the payer signs registration in their own wallet. */
+  tx: { register: string; gasUsed: number } | null;
   milestones: MilestoneRecord[];
 }
 
@@ -90,3 +97,22 @@ export interface RuleEvaluation {
   conditions: Array<{ field: string; op: string; expected?: unknown; actual?: unknown; ok: boolean }>;
   evaluatedAt: string;
 }
+
+/** Stage.State as a uint8, exactly as the registry's enum orders it. */
+export const STAGE_STATE = {
+  NONE: 0,
+  LOCKED: 1,
+  OPEN: 2,
+  SUBMITTED: 3,
+  SETTLED: 4,
+  REJECTED: 5,
+} as const;
+
+export const STAGE_STATE_LABEL: Record<number, MilestoneState> = {
+  0: "LOCKED",
+  1: "LOCKED",
+  2: "OPEN",
+  3: "SUBMITTED",
+  4: "SETTLED",
+  5: "REJECTED",
+};

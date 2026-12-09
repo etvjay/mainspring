@@ -1,108 +1,91 @@
-// Two-milestone demo driven entirely through the HTTP API, against real Arc + Walrus.
-const BASE = process.env.BASE ?? "http://127.0.0.1:4000";
+// Two-stage demo against real Arc + Walrus, signed end to end by the parties' own keys.
+import { makeClient } from "./client.ts";
 
-async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<{ json: any; ms: number }> {
-  const started = Date.now();
-  const res = await fetch(BASE + path, {
-    method,
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${JSON.stringify(json).slice(0, 300)}`);
-  return { json, ms: Date.now() - started };
-}
-
+const client = makeClient();
 const log = (step: string, extra: unknown) => console.log(JSON.stringify({ step, ...(extra as object) }));
 
-const { json: agreement } = (await call("POST", "/api/agreements", {
+const draft = await client.draft({
   title: "Demo: website redesign",
   amounts: ["1", "1"],
   releaseOnApproval: true,
-  termEpochs: 53,
-  agreementEndDays: 10,
   rule: {
     all: [
       { field: "metrics.testsPassing", op: ">=", value: 10 },
       { field: "deliverables", op: "not-empty" },
     ],
   },
-})) as { json: any };
+});
+const agreementId = draft.agreementId;
 
+const registered = await client.register(draft);
 log("agreement", {
-  id: agreement.agreementId,
-  registerTx: agreement.tx.register,
-  gasUsed: agreement.tx.gasUsed,
-  sealPolicy: agreement.seal.policyObjectId,
+  id: agreementId,
+  registerTx: registered.hash,
+  gasUsed: registered.gasUsed,
+  approveTx: registered.approveHash ?? null,
+  signer: client.accounts.payer,
 });
 
-log("open0", (await call("POST", `/api/agreements/${agreement.agreementId}/milestones/0/open`, {})).json);
-const ev0 = (
-  await call("POST", `/api/agreements/${agreement.agreementId}/milestones/0/evidence`, {
-    manifest: {
-      version: 1,
-      agreementId: agreement.agreementId,
-      milestoneId: 0,
-      deliverables: ["Wireframes", "Design system tokens"],
-      metrics: { testsPassing: 12, pagesDelivered: 6 },
-      submittedBy: agreement.contractor,
-      submittedAt: new Date().toISOString(),
-    },
-  })
-).json;
+const opened0 = await client.open(agreementId, 0);
+log("open0", { tx: opened0.hash, gasUsed: opened0.gasUsed, signer: client.accounts.payee });
+
+const ev0 = await client.evidence(agreementId, 0, {
+  version: 1,
+  agreementId,
+  milestoneId: 0,
+  deliverables: ["Wireframes", "Design system tokens"],
+  metrics: { testsPassing: 12, pagesDelivered: 6 },
+  submittedBy: client.accounts.payee,
+  submittedAt: new Date().toISOString(),
+});
+const submitted0 = await client.submit(agreementId, 0, ev0.evidenceHash, ev0.evidenceExpiresAt);
 log("evidence0", {
-  blobId: ev0.walrus.blobId,
-  blobObjectId: ev0.walrus.blobObjectId,
-  epochs: [ev0.walrus.registeredEpoch, ev0.walrus.endEpoch],
+  blobId: ev0.blobId,
   ciphertextBytes: ev0.ciphertextBytes,
-  plaintextBytes: ev0.plaintextBytes,
-  submitTx: ev0.tx.hash,
-  gasUsed: ev0.tx.gasUsed,
+  evidenceHash: ev0.evidenceHash,
+  submitTx: submitted0.hash,
+  gasUsed: submitted0.gasUsed,
 });
 
-const sim0 = (await call("POST", `/api/agreements/${agreement.agreementId}/milestones/0/simulate`, {})).json;
-log("simulate0", { approved: sim0.approved, conditions: sim0.rule.conditions });
-
-const v0 = (await call("POST", `/api/agreements/${agreement.agreementId}/milestones/0/verify`, {})).json;
+const v0 = await client.attest(agreementId, 0);
 log("verify0", {
   approved: v0.approved,
-  tx: v0.attestation?.txHash,
-  gasUsed: v0.attestation?.gasUsed,
-  actionSequence: v0.attestation?.actionSequence,
-  decryptMs: v0.timings.decryptAndEvaluateMs,
+  tx: v0.hash,
+  gasUsed: v0.gasUsed,
+  actionSequence: Number(v0.actionSequence),
+  decryptMs: v0.decryptMs,
+  signer: client.accounts.verifier,
 });
 
-log("open1", (await call("POST", `/api/agreements/${agreement.agreementId}/milestones/1/open`, {})).json);
-const ev1 = (
-  await call("POST", `/api/agreements/${agreement.agreementId}/milestones/1/evidence`, {
-    manifest: {
-      version: 1,
-      agreementId: agreement.agreementId,
-      milestoneId: 1,
-      deliverables: ["Launch"],
-      metrics: { testsPassing: 3, pagesDelivered: 2 },
-      submittedBy: agreement.contractor,
-      submittedAt: new Date().toISOString(),
-    },
-  })
-).json;
-log("evidence1", {
-  blobId: ev1.walrus.blobId,
-  epochs: [ev1.walrus.registeredEpoch, ev1.walrus.endEpoch],
-  submitTx: ev1.tx.hash,
-  gasUsed: ev1.tx.gasUsed,
-});
+const opened1 = await client.open(agreementId, 1);
+log("open1", { tx: opened1.hash, gasUsed: opened1.gasUsed });
 
-const v1 = (await call("POST", `/api/agreements/${agreement.agreementId}/milestones/1/verify`, {})).json;
+const ev1 = await client.evidence(agreementId, 1, {
+  version: 1,
+  agreementId,
+  milestoneId: 1,
+  deliverables: ["Launch"],
+  metrics: { testsPassing: 3, pagesDelivered: 2 },
+  submittedBy: client.accounts.payee,
+  submittedAt: new Date().toISOString(),
+});
+await client.submit(agreementId, 1, ev1.evidenceHash, ev1.evidenceExpiresAt);
+
+const v1 = await client.attest(agreementId, 1);
 log("verify1", {
   approved: v1.approved,
-  tx: v1.attestation?.txHash,
-  gasUsed: v1.attestation?.gasUsed,
-  failing: v1.rule.conditions.filter((c: { ok: boolean }) => !c.ok),
+  tx: v1.hash,
+  gasUsed: v1.gasUsed,
+  actionSequence: Number(v1.actionSequence),
 });
 
-log("withdraw", (await call("POST", `/api/agreements/${agreement.agreementId}/withdraw`, {})).json);
-const receipts = (await call("GET", "/api/receipts")).json;
-log("receipts", { count: receipts.count });
-const final = (await call("GET", `/api/agreements/${agreement.agreementId}`)).json;
-log("final", { status: final.status, milestones: final.milestones.map((m: any) => m.state) });
+const withdrawn = await client.withdraw();
+log("withdraw", { tx: withdrawn.hash, gasUsed: withdrawn.gasUsed, signer: client.accounts.payee });
+
+const receipts = await client.call<{ count: number }>("GET", "/api/receipts");
+log("receipts", { count: receipts.json.count });
+const final = await client.call<{ status: string; milestones: Array<{ state: string }> }>(
+  "GET",
+  `/api/agreements/${agreementId}`,
+);
+log("final", { status: final.json.status, milestones: final.json.milestones.map((m) => m.state) });

@@ -12,7 +12,7 @@ export const ROUTES: RouteDoc[] = [
     method: "POST",
     path: "/api/agreements",
     description:
-      "create agreement {title, amounts | milestoneCount + amountPerMilestone, releaseOnApproval, rule, termEpochs, agreementEndDays}: creates the per-agreement Seal policy object, approves USDC and registers on Arc",
+      "draft an agreement {title, amounts | milestoneCount + amountPerMilestone, contractor, verifier, payer?, releaseOnApproval, rule, termEpochs, agreementEndDays}: creates the per-agreement Seal policy object and returns the registration payload the payer signs. No transaction is sent.",
   },
   {
     method: "GET",
@@ -22,38 +22,16 @@ export const ROUTES: RouteDoc[] = [
   },
   {
     method: "POST",
-    path: "/api/agreements/:id/sign",
-    description:
-      "sign the agreement terms {role?: client|contractor}: EIP-712 signature over the terms, digest and domain, recorded and idempotent",
-  },
-  {
-    method: "POST",
-    path: "/api/agreements/:id/milestones/:m/open",
-    description: "payee opens the stage (LOCKED → OPEN)",
-  },
-  {
-    method: "POST",
     path: "/api/agreements/:id/milestones/:m/evidence",
     description:
-      "submit evidence {manifest}: encrypt with Seal, write to Walrus via relay, commit on Arc (OPEN → SUBMITTED)",
+      "seal evidence {manifest}: encrypt with Seal, write to Walrus, return the commitment and expiry the payee signs into submitEvidence. No transaction is sent; the stage becomes SUBMITTED when the chain emits the event.",
   },
   {
     method: "POST",
-    path: "/api/agreements/:id/milestones/:m/simulate",
-    description: "run the verifier without submitting: fetch, decrypt, evaluate the rule, return the decision",
-  },
-  {
-    method: "POST",
-    path: "/api/agreements/:id/milestones/:m/verify",
-    description: "run the verifier and submit the EIP-712 attestation (SUBMITTED → SETTLED or REJECTED)",
-  },
-  {
-    method: "POST",
-    path: "/api/milestones/:id/decision",
+    path: "/api/agreements/:id/milestones/:m/evaluate",
     description:
-      "verifier decision without re-reading evidence: {milestoneId?, decision: approve|reject} → attest on Arc, same receipt",
+      "decrypt the sealed evidence, run the policy rule, and return the verdict plus the exact EIP-712 attestation payload for the verifier to sign and send. No signature is produced here.",
   },
-  { method: "POST", path: "/api/agreements/:id/withdraw", description: "payee pulls released escrow" },
   {
     method: "GET",
     path: "/api/walrus/clock",

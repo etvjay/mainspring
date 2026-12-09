@@ -2,28 +2,35 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   AGREEMENT_TERMS_TYPES,
   ARC_CHAIN,
+  ATTESTATION_TYPES,
   type AgreementRecord,
   type AgreementTerms,
   type MilestoneRecord,
   REGISTRY_ADDRESS,
   type Rule,
+  STAGE_STATE_LABEL,
   eip712Domain,
 } from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
-import { http, createWalletClient, hashTypedData, keccak256, parseUnits, toHex } from "viem";
+import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
-import { assertEscrowAllowed, assertWithdrawAllowed } from "./guards.ts";
+import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
-import { verifyMilestone } from "./verifier/engine.ts";
+import { evaluateEvidence } from "./verifier/engine.ts";
 import { WalrusStore } from "./walrus/uploader.ts";
 
+/**
+ * The protocol service. It holds no Arc key and signs nothing: policy is drafted here, evidence is
+ * sealed and written here, the verification engine evaluates here, and everything the chain says is
+ * indexed here. The console signs every transaction with the acting party's own key.
+ */
 const store = new Store();
 
 function fail(message: string): never {
@@ -31,27 +38,30 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function loadKeys(): { client: `0x${string}`; contractor: `0x${string}`; verifier: `0x${string}`; suiKeyFile: string } {
-  const fromEnv =
-    process.env.CLIENT_PRIVATE_KEY && process.env.CONTRACTOR_PRIVATE_KEY && process.env.VERIFIER_PRIVATE_KEY;
-  if (fromEnv) {
-    return {
-      client: process.env.CLIENT_PRIVATE_KEY as `0x${string}`,
-      contractor: process.env.CONTRACTOR_PRIVATE_KEY as `0x${string}`,
-      verifier: process.env.VERIFIER_PRIVATE_KEY as `0x${string}`,
-      suiKeyFile: process.env.SUI_KEY_FILE ?? "data/sui.key",
-    };
-  }
+/** Party addresses for labelling only; no key material is used by this process. */
+function loadActors(): { payer: string; payee: string; verifier: string } {
+  const fromEnv = {
+    payer: process.env.PAYER_ADDRESS ?? "",
+    payee: process.env.PAYEE_ADDRESS ?? "",
+    verifier: process.env.VERIFIER_ADDRESS ?? "",
+  };
+  if (fromEnv.payer && fromEnv.payee && fromEnv.verifier) return fromEnv;
   const file = `${config.dataDir}/keys.json`;
-  if (!existsSync(file))
-    fail(
-      `missing ${file}: run "pnpm seed" first (or set CLIENT_PRIVATE_KEY/CONTRACTOR_PRIVATE_KEY/VERIFIER_PRIVATE_KEY)`,
-    );
-  return JSON.parse(readFileSync(file, "utf8")) as {
-    client: `0x${string}`;
-    contractor: `0x${string}`;
-    verifier: `0x${string}`;
-    suiKeyFile: string;
+  if (!existsSync(file)) return fromEnv;
+  const keys = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+  // Addresses only: the process derives them from the demo key file and never keeps the keys.
+  const addressOf = (key: string | undefined) => {
+    if (!key) return "";
+    try {
+      return privateKeyToAccount(key as `0x${string}`).address;
+    } catch {
+      return "";
+    }
+  };
+  return {
+    payer: fromEnv.payer || addressOf(keys.client),
+    payee: fromEnv.payee || addressOf(keys.contractor),
+    verifier: fromEnv.verifier || addressOf(keys.verifier),
   };
 }
 
@@ -65,17 +75,31 @@ function loadRegistry(): `0x${string}` {
   return REGISTRY_ADDRESS;
 }
 
-const keys = loadKeys();
+/** The Sui principal that writes to Walrus and holds the verifier's Seal decryption capability. */
+function loadSuiKeypair(): Ed25519Keypair {
+  if (process.env.SUI_KEY_FILE) {
+    const explicit = fromRoot(process.env.SUI_KEY_FILE);
+    if (!existsSync(explicit)) fail(`missing ${process.env.SUI_KEY_FILE} (SUI_KEY_FILE)`);
+    return Ed25519Keypair.fromSecretKey(readFileSync(explicit, "utf8").trim());
+  }
+  const keysFile = `${config.dataDir}/keys.json`;
+  const recorded = existsSync(keysFile)
+    ? (JSON.parse(readFileSync(keysFile, "utf8")) as { suiKeyFile?: string }).suiKeyFile
+    : undefined;
+  const candidate = fromRoot(recorded ?? `${config.dataDir}/sui.key`);
+  if (!existsSync(candidate)) {
+    fail(`missing ${candidate}: set SUI_KEY_FILE to the Sui key that writes to Walrus and decrypts evidence`);
+  }
+  return Ed25519Keypair.fromSecretKey(readFileSync(candidate, "utf8").trim());
+}
+
 const registry = loadRegistry();
 const arc = new ArcClient(registry);
 const seal = new SealRegistry();
-const suiKeypair = Ed25519Keypair.fromSecretKey(readFileSync(fromRoot(keys.suiKeyFile), "utf8").trim());
+const suiKeypair = loadSuiKeypair();
 const walrus = new WalrusStore(suiKeypair);
 const subscriber = new Subscriber({ arc, walrus, store });
-
-const clientAddress = privateKeyToAccount(keys.client).address;
-const contractorAddress = privateKeyToAccount(keys.contractor).address;
-const verifierAddress = privateKeyToAccount(keys.verifier).address;
+const actors = loadActors();
 
 async function createSealPolicy(commitment: Buffer, members: string[]): Promise<string> {
   const tx = new Transaction();
@@ -101,42 +125,6 @@ async function createSealPolicy(commitment: Buffer, members: string[]): Promise<
   return created.objectId;
 }
 
-async function approveUsdc(amount: bigint): Promise<void> {
-  const account = privateKeyToAccount(keys.client);
-  const wallet = createWalletClient({
-    account,
-    chain: {
-      id: ARC_CHAIN.id,
-      name: ARC_CHAIN.name,
-      nativeCurrency: ARC_CHAIN.nativeCurrency,
-      rpcUrls: { default: { http: [config.arc.rpc] } },
-    },
-    transport: http(config.arc.rpc),
-  });
-  const hash = await wallet.writeContract({
-    address: config.arc.usdc,
-    abi: [
-      {
-        type: "function",
-        name: "approve",
-        stateMutability: "nonpayable",
-        inputs: [
-          { name: "spender", type: "address" },
-          { name: "amount", type: "uint256" },
-        ],
-        outputs: [{ type: "bool" }],
-      },
-    ] as const,
-    functionName: "approve",
-    args: [registry, amount],
-    gas: 120_000n,
-    maxFeePerGas: config.arc.maxFeePerGas,
-    maxPriorityFeePerGas: 0n,
-  });
-  const receipt = await arc.pub.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error("USDC approve failed");
-}
-
 const api = {
   registry,
   listAgreements: () => ({ agreements: store.listAgreements() }),
@@ -152,12 +140,29 @@ const api = {
     return found;
   },
 
-  async createAgreement(body: Record<string, unknown>) {
+  /**
+   * Draft an agreement: policy as data, a Seal policy object created for it, and the exact
+   * artifacts the payer needs to register it themselves. Nothing is approved, spent or registered
+   * here, and the response names the signer the client must hold.
+   */
+  async draftAgreement(body: Record<string, unknown>) {
     const termEpochs = Number(body.termEpochs ?? config.limits.maxTermEpochs);
     if (!Number.isInteger(termEpochs) || termEpochs < 1 || termEpochs > config.limits.maxTermEpochs) {
       throw Object.assign(new Error(`termEpochs must be 1..${config.limits.maxTermEpochs}`), { status: 400 });
     }
-    // Policy as data: the caller supplies one amount per stage, or a count and a uniform amount.
+    const payer = String(body.payer ?? actors.payer ?? "");
+    const payee = String(body.contractor ?? body.payee ?? actors.payee ?? "");
+    const verifier = String(body.verifier ?? actors.verifier ?? "");
+    for (const [label, value] of [
+      ["payer", payer],
+      ["contractor", payee],
+      ["verifier", verifier],
+    ] as const) {
+      if (!isAddress(value, { strict: false })) {
+        throw Object.assign(new Error(`${label} must be a 0x address, received "${value}"`), { status: 400 });
+      }
+    }
+
     const requestedAmounts = Array.isArray(body.amounts) ? (body.amounts as unknown[]).map((a) => String(a)) : null;
     const milestoneCount = requestedAmounts ? requestedAmounts.length : Number(body.milestoneCount ?? 2);
     if (!Number.isInteger(milestoneCount) || milestoneCount < 1 || milestoneCount > 64) {
@@ -173,27 +178,12 @@ const api = {
     const agreementId = keccak256(toHex(`${String(body.title ?? "agreement")}:${Date.now()}`));
     const policyVersion = 1;
     const commitment = Buffer.from(keccak256(toHex(`${agreementId}:policy:v${policyVersion}`)).slice(2), "hex");
-    const policyObjectId = await createSealPolicy(commitment, [contractorAddress, verifierAddress]);
+    const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
     const policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
 
     const total = amounts.reduce((sum, a) => sum + a, 0n);
-    // Spend guard: refuse before approving or registering, so a bad caller never reaches USDC.
-    assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(clientAddress) });
-
-    await approveUsdc(total);
-    const tx = await arc.registerAgreement(keys.client, {
-      agreementId,
-      payee: contractorAddress,
-      verifier: verifierAddress,
-      policy: {
-        policyHash,
-        policyVersion,
-        termEpochs,
-        agreementEnd,
-        flags: releaseOnApproval ? 1 : 0,
-        amounts,
-      },
-    });
+    // Spend guard: the demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
+    assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(payer as `0x${string}`) });
 
     const milestone = (id: number): MilestoneRecord => ({
       id,
@@ -209,9 +199,9 @@ const api = {
     const agreement: AgreementRecord = {
       agreementId,
       title: String(body.title ?? "untitled"),
-      client: clientAddress,
-      contractor: contractorAddress,
-      verifier: verifierAddress,
+      client: payer,
+      contractor: payee,
+      verifier,
       amounts: amounts.map((a) => a.toString()),
       termEpochs,
       agreementEnd: Number(agreementEnd),
@@ -220,31 +210,89 @@ const api = {
       releaseOnApproval,
       rule: (body.rule as Rule | undefined) ?? { all: [{ field: "metrics.testsPassing", op: ">=", value: 10 }] },
       seal: { packageId: config.sui.packageId, policyObjectId, commitment: `0x${commitment.toString("hex")}` },
-      status: "FUNDED",
+      status: "DRAFT",
       createdAt: new Date().toISOString(),
-      tx: { register: tx.hash, gasUsed: tx.gasUsed },
+      tx: null,
       milestones: Array.from({ length: milestoneCount }, (_, i) => milestone(i)),
     };
-    return store.putAgreement(agreement);
-  },
-
-  async openMilestone({ id, m }: { id: string; m: string }) {
-    const agreement = store.getAgreement(id);
-    const milestone = agreement.milestones[Number(m)];
-    if (!milestone) throw Object.assign(new Error("milestone not found"), { status: 404 });
-    const tx = await arc.openStage(keys.contractor, agreement.agreementId, Number(m));
-    milestone.state = "OPEN";
-    milestone.openTx = tx.hash;
     store.putAgreement(agreement);
-    return { agreementId: id, milestone, tx: tx.hash, gasUsed: tx.gasUsed };
+
+    // What the client signs (consent to the terms) and what it sends (the registration call).
+    const terms: AgreementTerms = {
+      title: agreement.title,
+      agreementId,
+      payer: payer as `0x${string}`,
+      payee: payee as `0x${string}`,
+      verifier: verifier as `0x${string}`,
+      policyHash,
+      policyVersion,
+      stageCount: amounts.length,
+      amountsHash: keccak256(toHex(amounts.map((a) => a.toString()).join(","))),
+      agreementEnd,
+    };
+    const typedData = {
+      domain: eip712Domain(registry),
+      types: AGREEMENT_TERMS_TYPES,
+      primaryType: "AgreementTerms" as const,
+      message: terms,
+      digest: hashTypedData({
+        domain: eip712Domain(registry),
+        types: AGREEMENT_TERMS_TYPES,
+        primaryType: "AgreementTerms",
+        message: terms,
+      }),
+    };
+
+    return {
+      ...agreement,
+      expectedSigner: payer,
+      artifacts: {
+        agreementId,
+        policyHash,
+        policyVersion,
+        policyObjectId,
+        commitment: agreement.seal.commitment,
+        sealPackageId: agreement.seal.packageId,
+        amountsHash: terms.amountsHash,
+        amounts: amounts.map((a) => a.toString()),
+        agreementEnd: Number(agreementEnd),
+        termEpochs,
+        flags: releaseOnApproval ? 1 : 0,
+        totalEscrow: total.toString(),
+        payee,
+        verifier,
+      },
+      typedData,
+      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+    };
   },
 
-  async submitEvidence({ id, m }: { id: string; m: string }, body: Record<string, unknown>) {
+  /** Deprecated single-call shape kept for local scripts; it drafts only, exactly like the split route. */
+  async createAgreement(body: Record<string, unknown>) {
+    const drafted = (await this.draftAgreement(body)) as Record<string, unknown>;
+    return { ...drafted, legacy: "POST /api/agreements is deprecated; use POST /api/agreements/draft" };
+  },
+
+  /**
+   * Seal the evidence and publish the ciphertext to Walrus. Returns the commitment and expiry the
+   * payee signs into submitEvidence; the commit itself is the payee's own transaction.
+   */
+  async uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>) {
+    const id = params.agreementId;
+    const milestoneId = params.milestoneId;
+    const body0 = body;
     const agreement = store.getAgreement(id);
-    const milestoneId = Number(m);
     const milestone = agreement.milestones[milestoneId];
     if (!milestone) throw Object.assign(new Error("milestone not found"), { status: 404 });
-    if (milestone.state !== "OPEN") throw Object.assign(new Error(`milestone is ${milestone.state}`), { status: 409 });
+    // The chain is the authority for preconditions; the index lags by a poll or two.
+    const { state } = await arc.stageState(agreement.agreementId, milestoneId);
+    if (state !== 2)
+      throw Object.assign(new Error(`milestone is ${STAGE_STATE_LABEL[state] ?? state}`), { status: 409 });
+    if (!agreement.seal.policyObjectId) {
+      throw Object.assign(new Error("this agreement has no Seal policy object; it was not drafted here"), {
+        status: 409,
+      });
+    }
 
     const manifest =
       (body.manifest as ReturnType<typeof buildManifest> | undefined) ??
@@ -257,7 +305,6 @@ const api = {
       });
     const bytes = manifestBytes(manifest);
     const evidenceHash = evidenceHashOf(manifest);
-
     const ciphertext = await seal.encrypt({
       packageId: agreement.seal.packageId,
       identity: agreement.seal.commitment,
@@ -275,15 +322,7 @@ const api = {
       });
     }
 
-    const tx = await arc.submitEvidence(
-      keys.contractor,
-      agreement.agreementId,
-      milestoneId,
-      evidenceHash,
-      evidenceExpiresAt,
-    );
     Object.assign(milestone, {
-      state: "SUBMITTED",
       evidenceHash,
       blobId: written.blobId,
       blobObjectId: written.blobObjectId,
@@ -292,158 +331,138 @@ const api = {
       evidenceExpiresAt: Number(evidenceExpiresAt),
       ciphertextBytes: ciphertext.length,
       plaintextBytes: bytes.length,
-      submitTx: tx.hash,
     });
     store.putAgreement(agreement);
     return {
       agreementId: id,
       milestone,
+      // Only the payee can commit this commitment; the console refuses to proceed without that key.
+      expectedSigner: agreement.contractor,
+      blobIds: [written.blobId],
+      evidenceHash,
+      evidenceExpiresAt: Number(evidenceExpiresAt),
+      manifest,
       walrus: written,
       ciphertextBytes: ciphertext.length,
       plaintextBytes: bytes.length,
-      evidenceHash,
-      tx: { hash: tx.hash, gasUsed: tx.gasUsed },
+      commit: {
+        to: registry,
+        function: "submitEvidence(bytes32,uint32,bytes32,uint64)",
+        args: [agreement.agreementId, milestoneId, evidenceHash, Number(evidenceExpiresAt)],
+      },
     };
   },
 
-  async simulateVerification({ id, m }: { id: string; m: string }) {
-    const agreement = store.getAgreement(id);
-    return verifyMilestone({
-      agreement,
-      milestoneId: Number(m),
-      arc,
-      seal,
-      walrus,
-      verifierKey: keys.verifier,
-      suiAddress: suiKeypair.toSuiAddress(),
-      suiKeypair,
-      submit: false,
-    });
+  /** Deprecated path shape: same body semantics, keyed by agreement + stage in the URL. */
+  async submitEvidence({ id, m }: { id: string; m: string }, body: Record<string, unknown>) {
+    const uploaded = (await this.uploadEvidence({ agreementId: id, milestoneId: Number(m) }, body)) as Record<
+      string,
+      unknown
+    >;
+    return { ...uploaded, legacy: "use POST /api/evidence/upload" };
   },
 
-  async verifyMilestone({ id, m }: { id: string; m: string }) {
-    const agreement = store.getAgreement(id);
-    const result = await verifyMilestone({
-      agreement,
-      milestoneId: Number(m),
-      arc,
-      seal,
-      walrus,
-      verifierKey: keys.verifier,
-      suiAddress: suiKeypair.toSuiAddress(),
-      suiKeypair,
-    });
-    const milestone = agreement.milestones[Number(m)];
-    if (milestone) {
-      milestone.state = result.approved ? "SETTLED" : "REJECTED";
-      milestone.attestation = result.attestation;
-      store.putAgreement(agreement);
-    }
-    return result;
-  },
-
-  /** Off-chain terms signature. Idempotent: re-signing the same role replaces its signature. */
-  async signAgreement({ id }: { id: string }, body: Record<string, unknown>) {
-    const agreement = store.getAgreement(id);
-    const role = String(body.role ?? "client");
-    const signerKey =
-      role === "contractor"
-        ? keys.contractor
-        : role === "verifier"
-          ? keys.verifier
-          : role === "client"
-            ? keys.client
-            : null;
-    if (!signerKey) throw Object.assign(new Error("role must be client, contractor or verifier"), { status: 400 });
-
-    const account = privateKeyToAccount(signerKey);
-    const amountsHash = keccak256(toHex(agreement.amounts.join(",")));
-    const terms: AgreementTerms = {
-      title: agreement.title,
-      agreementId: agreement.agreementId,
-      payer: agreement.client as `0x${string}`,
-      payee: agreement.contractor as `0x${string}`,
-      verifier: agreement.verifier as `0x${string}`,
-      policyHash: agreement.policyHash,
-      policyVersion: agreement.policyVersion,
-      stageCount: agreement.amounts.length,
-      amountsHash,
-      agreementEnd: BigInt(agreement.agreementEnd),
-    };
-    const signature = await account.signTypedData({
-      domain: eip712Domain(registry),
-      types: AGREEMENT_TERMS_TYPES,
-      primaryType: "AgreementTerms",
-      message: terms,
-    });
-    const digest = hashTypedData({
-      domain: eip712Domain(registry),
-      types: AGREEMENT_TERMS_TYPES,
-      primaryType: "AgreementTerms",
-      message: terms,
-    });
-    agreement.signatures = { ...(agreement.signatures ?? {}), [role]: { signer: account.address, signature, digest } };
-    store.putAgreement(agreement);
-    return {
-      agreementId: agreement.agreementId,
-      role,
-      signer: account.address,
-      signature,
-      digest,
-      terms,
-      domain: eip712Domain(registry),
-    };
-  },
-
-  /** Verifier decision on an already-submitted stage. Same attestation path as /verify. */
-  async decideMilestone({ id }: { id: string }, body: Record<string, unknown>) {
-    const agreement = store.getAgreement(id);
-    const milestoneId = Number(body.milestoneId ?? 0);
-    const raw = String(body.decision ?? body.action ?? "approve").toLowerCase();
-    const action = raw === "reject" || raw === "2" ? 2 : 1;
-    const milestone = agreement.milestones[milestoneId];
-    if (!milestone) throw Object.assign(new Error("milestone not found"), { status: 404 });
-    if (milestone.state !== "SUBMITTED") {
-      throw Object.assign(new Error(`milestone is ${milestone.state}, evidence must be submitted first`), {
-        status: 409,
+  /**
+   * Record a commit the payee already sent. Reads the transaction back from Arc and indexes the
+   * stage from the event, so the API never takes the caller's word for what happened.
+   */
+  async commitEvidence(body: Record<string, unknown>) {
+    const milestoneRef = String(body.milestoneId ?? body.id ?? "");
+    const [agreementId, stagePart] = milestoneRef.includes(":")
+      ? milestoneRef.split(":")
+      : [String(body.agreementId ?? ""), String(body.stageId ?? "0")];
+    // Agreement ids are bytes32 commitments, not addresses.
+    if (!/^0x[0-9a-fA-F]{64}$/.test(agreementId ?? "")) {
+      throw Object.assign(new Error("commit needs a bytes32 agreementId or a milestoneId of <agreementId>:<stage>"), {
+        status: 400,
       });
     }
-    if (!milestone.evidenceHash) throw Object.assign(new Error("no evidence hash on the stage"), { status: 409 });
-
-    const eventId = keccak256(toHex(`${agreement.agreementId}:${milestoneId}:${action}:${Date.now()}`));
-    const attestation = await arc.attest(keys.verifier, {
-      eventId,
-      agreementId: agreement.agreementId,
-      milestoneId,
-      action,
-      evidenceHash: milestone.evidenceHash as `0x${string}`,
-      deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
+    const txHash = String(body.txHash ?? "");
+    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+      throw Object.assign(new Error("commit needs the txHash the payee signed"), { status: 400 });
+    }
+    const agreement = store.getAgreement(agreementId as string);
+    const receipt = await arc.pub.getTransactionReceipt({ hash: txHash as `0x${string}` });
+    if (receipt.status !== "success") {
+      throw Object.assign(new Error("that transaction reverted on Arc"), { status: 422 });
+    }
+    if (receipt.from.toLowerCase() !== agreement.contractor.toLowerCase()) {
+      throw Object.assign(new Error(`evidence must be committed by the payee ${agreement.contractor}`), {
+        status: 403,
+      });
+    }
+    const logged = receipt.logs.some(
+      (log) => log.address.toLowerCase() === registry.toLowerCase() && log.topics[0] !== undefined,
+    );
+    if (!logged) {
+      throw Object.assign(new Error("that transaction emitted no registry event"), { status: 422 });
+    }
+    // The stage itself is authoritative on chain; mirror it into the index immediately.
+    const onChain = await arc.stageState(agreementId as `0x${string}`, Number(stagePart));
+    store.updateAgreement(agreementId as string, (record) => {
+      const stage = record.milestones[Number(stagePart)];
+      if (!stage) return;
+      stage.state = STAGE_STATE_LABEL[onChain.state] ?? stage.state;
+      stage.evidenceHash = (onChain.evidenceHash as `0x${string}`) || stage.evidenceHash;
+      stage.submitTx = txHash;
     });
-    milestone.state = action === 1 ? "SETTLED" : "REJECTED";
-    milestone.attestation = {
-      eventId,
-      txHash: attestation.hash,
-      gasUsed: attestation.gasUsed,
-      actionSequence: Number(attestation.actionSequence),
-    };
-    store.putAgreement(agreement);
     return {
-      agreementId: agreement.agreementId,
-      milestoneId,
-      decision: action === 1 ? "approve" : "reject",
-      action,
-      tx: attestation.hash,
-      gasUsed: attestation.gasUsed,
-      actionSequence: Number(attestation.actionSequence),
-      milestone,
+      agreementId,
+      milestoneId: Number(stagePart),
+      txHash,
+      signer: receipt.from,
+      stage: store.getAgreement(agreementId as string).milestones[Number(stagePart)],
+    };
+  },
+
+  /** Decrypt, evaluate the policy rule, and hand the verifier the exact payload to sign. */
+  async evaluate({ id, m }: { id: string; m: string }) {
+    const agreement = store.getAgreement(id);
+    const { state, evidenceHash } = await arc.stageState(agreement.agreementId, Number(m));
+    if (state !== 3) {
+      throw Object.assign(
+        new Error(`milestone is ${STAGE_STATE_LABEL[state] ?? state}, evidence must be submitted first`),
+        {
+          status: 409,
+        },
+      );
+    }
+    const result = await evaluateEvidence({
+      agreement,
+      milestoneId: Number(m),
+      onChainEvidenceHash: evidenceHash as `0x${string}`,
+      arc,
+      seal,
+      walrus,
+      suiAddress: suiKeypair.toSuiAddress(),
+      suiKeypair,
+    });
+    const typedData = {
+      domain: eip712Domain(registry),
+      types: ATTESTATION_TYPES,
+      primaryType: "EventAttestation" as const,
+      message: result.attestation,
+      digest: hashTypedData({
+        domain: eip712Domain(registry),
+        types: ATTESTATION_TYPES,
+        primaryType: "EventAttestation",
+        message: result.attestation,
+      }),
+    };
+    return {
+      ...result,
+      // Only the verifier's key may sign this; the console checks before it asks for a signature.
+      expectedSigner: agreement.verifier,
+      typedData,
+      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
     };
   },
 
   demoActors() {
     return {
-      payer: clientAddress,
-      payee: contractorAddress,
-      verifier: verifierAddress,
+      payer: actors.payer,
+      payee: actors.payee,
+      verifier: actors.verifier,
       walrusWriter: suiKeypair.toSuiAddress(),
       registry,
     };
@@ -473,14 +492,12 @@ const api = {
       maxTermEpochs: config.limits.maxTermEpochs,
       disputeTailSeconds: config.limits.disputeTailSeconds,
       maxRetentionEndEpoch: epoch + config.limits.maxTermEpochs,
+      // Limits the client-side preflight uses; the service enforces the escrow one itself.
+      limits: {
+        maxEscrowPerAgreement: MAX_ESCROW_PER_AGREEMENT.toString(),
+        maxWithdrawPerCall: MAX_WITHDRAW_PER_CALL.toString(),
+      },
     };
-  },
-
-  async withdraw({ id }: { id: string }) {
-    const agreement = store.getAgreement(id);
-    assertWithdrawAllowed({ pending: await arc.pendingWithdrawals(contractorAddress) });
-    const tx = await arc.withdraw(keys.contractor);
-    return { agreementId: agreement.agreementId, tx: tx.hash, gasUsed: tx.gasUsed };
   },
 };
 
@@ -490,6 +507,12 @@ const { server } = createApi(api, subscriber, config.port, {
 });
 server.listen(config.port, () => {
   console.log(
-    JSON.stringify({ listening: config.port, registry, walrusWriter: walrus.address, chainId: ARC_CHAIN.id }),
+    JSON.stringify({
+      listening: config.port,
+      registry,
+      walrusWriter: walrus.address,
+      chainId: ARC_CHAIN.id,
+      signs: false,
+    }),
   );
 });
