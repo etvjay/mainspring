@@ -1,5 +1,5 @@
 {
-  "_readme": "Accepted Slither findings. Every entry states why it is safe to accept; anything not listed here that is High or Medium fails the gate. Reviewed 2026-12-09 against ReactiveEventRegistry at 0x962e621945ba4c0108194be7b4c320be0a84628a.",
+  "_readme": "Accepted Slither findings. Every entry states why it is safe to accept; anything not listed here that is High or Medium fails the gate. Reviewed 2026-12-09 against ReactiveEventRegistry at 0xe061688ea455d9b13801f7b52b99407d9514ad62 (commit 672e6d6).",
   "accepted": [
     {
       "check": "reentrancy-events",

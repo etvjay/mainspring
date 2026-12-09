@@ -17,8 +17,8 @@ import {
 } from "viem";
 import { describe, expect, it } from "vitest";
 
-const REGISTRY = (process.env.REGISTRY_ADDRESS ?? "0x962e621945ba4c0108194be7b4c320be0a84628a") as Hex;
-const ONCHAIN_DOMAIN_SEPARATOR = "0xe42f22c8db623f58e729045ad193393072fc60cc6ce7db37052362e58c1bddff";
+const REGISTRY = (process.env.REGISTRY_ADDRESS ?? "0xe061688ea455d9b13801f7b52b99407d9514ad62") as Hex;
+const ONCHAIN_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
 
 const ABI = [
   {

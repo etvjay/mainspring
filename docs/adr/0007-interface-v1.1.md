@@ -3,10 +3,17 @@
 **Status:** accepted, 2026-12-09. The deployed bytecode is the normative interface; the spec prose is
 descriptive wherever the two diverge.
 
-Verified source: `ReactiveEventRegistry` at `0x962e621945ba4c0108194be7b4c320be0a84628a` on Arc
-testnet (chainId 5042002), Sourcify `exact_match` for creation and runtime, mirrored into the Arc
-explorer (`is_verified: true`, solc `v0.8.28+commit.7893614a`, optimizer on, 200 runs, constructor
-arg `0x3600000000000000000000000000000000000000`).
+Verified source: `ReactiveEventRegistry` at **`0xe061688ea455d9b13801f7b52b99407d9514ad62`** on Arc
+testnet (chainId 5042002), deployed from commit **`672e6d6`**, tx
+`0x4546cda573b32bd9703172d7a3616aa44e25853ab4c6ead2f9491b80b769efba`, block 76,385,499, 1,345,668
+gas. Sourcify reports `exact_match` for creation and runtime and the Arc explorer mirrors it
+(`is_verified: true`, solc `v0.8.28+commit.7893614a`, optimizer on, 200 runs, constructor arg
+`0x3600000000000000000000000000000000000000`).
+
+**Deprecated:** `0x962e621945ba4c0108194be7b4c320be0a84628a` was deployed from commit `0c52611`,
+before canonical-signature enforcement existed. It never held real value, so nothing was migrated.
+The rule that came out of it: whatever is deployed must be the commit that verifies, and a security
+fix landing after a deployment is a redeploy trigger, not a note.
 
 ## Why v1.1 exists
 
@@ -40,7 +47,7 @@ Hashes, in order:
 `0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984`,
 `0xea5b4f10a95fe65661c73de97a56cb81020ac8dac43cf70d9353d6063af6d2c0`,
 `0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f`.
-Domain separator for this deployment: `0xe42f22c8db623f58e729045ad193393072fc60cc6ce7db37052362e58c1bddff`.
+Domain separator for this deployment: `0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5`.
 
 `milestoneId` is the **stage identifier**. The name is frozen in the signed payload; see ADR 0005.
 

@@ -5,6 +5,7 @@ import {
   type AgreementRecord,
   type AgreementTerms,
   type MilestoneRecord,
+  REGISTRY_ADDRESS,
   type Rule,
   eip712Domain,
 } from "@mainspring/shared";
@@ -56,9 +57,11 @@ function loadKeys(): { client: `0x${string}`; contractor: `0x${string}`; verifie
 function loadRegistry(): `0x${string}` {
   if (process.env.REGISTRY_ADDRESS) return process.env.REGISTRY_ADDRESS as `0x${string}`;
   const file = `${config.dataDir}/deployment.json`;
-  if (!existsSync(file)) fail(`missing ${file}: run "pnpm deploy:arc" first (or set REGISTRY_ADDRESS)`);
-  const deployment = JSON.parse(readFileSync(file, "utf8")) as { registry: `0x${string}` };
-  return deployment.registry;
+  if (existsSync(file)) {
+    const deployment = JSON.parse(readFileSync(file, "utf8")) as { registry: `0x${string}` };
+    return deployment.registry;
+  }
+  return REGISTRY_ADDRESS;
 }
 
 const keys = loadKeys();

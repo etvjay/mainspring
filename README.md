@@ -12,7 +12,7 @@ settled in USDC on **Arc**, evidenced on **Walrus**, encrypted with **Seal**. Sp
 [docs/spec.md](docs/spec.md); flows and the protocol/application split are in
 [docs/architecture.md](docs/architecture.md).
 
-Deployed registry: **`ReactiveEventRegistry` at `0x962e621945ba4c0108194be7b4c320be0a84628a`** on
+Deployed registry: **`ReactiveEventRegistry` at `0xe061688ea455d9b13801f7b52b99407d9514ad62`** on
 Arc testnet (chainId 5042002), EIP-712 domain `ReactiveEventProtocol` v1. Two-stage milestone
 split payments and a single-stage invoice have both settled against it.
 

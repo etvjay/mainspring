@@ -12,7 +12,7 @@ import {
 } from "@mainspring/shared";
 import { type Hex, encodeAbiParameters, hashTypedData, keccak256, parseAbiParameters, stringToHex } from "viem";
 
-const registry = "0x962e621945ba4c0108194be7b4c320be0a84628a" as Hex;
+const registry = "0xe061688ea455d9b13801f7b52b99407d9514ad62" as Hex;
 const domain = eip712Domain(registry);
 
 // Inputs from the settled invoice decision, so the shape is the one the verifier signs.

@@ -16,8 +16,8 @@ import {
 import { type Hex, encodeAbiParameters, hashTypedData, keccak256, parseAbiParameters, stringToHex } from "viem";
 import { describe, expect, it } from "vitest";
 
-const REGISTRY = "0x962e621945ba4c0108194be7b4c320be0a84628a" as Hex;
-const ONCHAIN_DOMAIN_SEPARATOR = "0xe42f22c8db623f58e729045ad193393072fc60cc6ce7db37052362e58c1bddff";
+const REGISTRY = "0xe061688ea455d9b13801f7b52b99407d9514ad62" as Hex;
+const ONCHAIN_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
 
 const MESSAGE = {
   eventId: "0x9f1d6f0a5f3f4b0e7d5f8e1c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e" as Hex,
@@ -80,6 +80,6 @@ describe("eip712 fixtures", () => {
     );
     const manual = keccak256(`0x1901${ONCHAIN_DOMAIN_SEPARATOR.slice(2)}${structHash.slice(2)}` as Hex);
     expect(viaViem).toBe(manual);
-    expect(viaViem).toBe("0x949824ca75dca4801649f340793c9743c3360aa280762bbd4697bc07e2b9b0e6");
+    expect(viaViem).toBe("0xe7ff08e40d2df3e084beb76b647af3149418e282afe104f8f98bce05d1522b72");
   });
 });
