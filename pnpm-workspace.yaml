@@ -1,0 +1,12 @@
+packages:
+  - "backend"
+  - "packages/*"
+
+allowBuilds:
+  '@biomejs/biome': true
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - "@mysten/seal@2.0.5"
+  - "@mysten/sui@3.1.2"
+  - "@mysten/walrus@2.0.5"

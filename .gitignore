@@ -7,7 +7,9 @@ cache/
 broadcast/
 coverage/
 dist/
+*.tsbuildinfo
 .DS_Store
 data/state.json
 data/keys.json
 data/deployment.json
+data/*.log

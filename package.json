@@ -2,22 +2,30 @@
   "name": "milestone-protocol",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "engines": { "node": ">=22" },
-  "scripts": {
-    "dev": "node src/index.mjs",
-    "dev:local": "node scripts/dev-local.mjs",
-    "seed": "node scripts/seed.mjs",
-    "deploy:arc": "node scripts/deploy-arc.mjs",
-    "compile": "node scripts/compile.mjs",
-    "test": "node --test tests/",
-    "test:contract": "node --test tests/contract.test.mjs"
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24.22.0"
   },
-  "dependencies": {
-    "@mysten/seal": "^2.0.5",
-    "@mysten/sui": "^3.1.2",
-    "@mysten/walrus": "^2.0.5",
-    "solc": "0.8.28",
-    "viem": "^2.58.10"
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm -r --parallel typecheck && tsc -p tsconfig.check.json --noEmit",
+    "test": "pnpm -r test",
+    "test:integration": "pnpm --filter @milestone/backend test:integration",
+    "build": "pnpm -r build",
+    "abis": "pnpm --filter @milestone/shared generate:abis",
+    "contracts:test": "cd contracts && forge fmt --check && forge test -vvv",
+    "dev": "pnpm --filter @milestone/backend dev",
+    "seed": "pnpm --filter @milestone/backend seed",
+    "demo": "pnpm --filter @milestone/backend demo",
+    "deploy:arc": "pnpm --filter @milestone/backend deploy:arc"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.7.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild"]
   }
 }
