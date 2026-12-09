@@ -6,7 +6,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
     <input
       type={type}
       className={cn(
-        "flex h-9 w-full rounded-lg border border-[var(--line-strong)] bg-[#0a0c10] px-3 text-[13px] text-foreground placeholder:text-[var(--muted-2)] transition-colors focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(240,180,76,0.18)] disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-9 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--panel-inset)] px-3 text-[13px] text-foreground placeholder:text-[var(--muted-2)] transition-colors focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(240,180,76,0.18)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -18,7 +18,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return (
     <textarea
       className={cn(
-        "flex min-h-[84px] w-full resize-y rounded-lg border border-[var(--line-strong)] bg-[#0a0c10] px-3 py-2.5 text-[13px] leading-relaxed text-foreground placeholder:text-[var(--muted-2)] transition-colors focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(240,180,76,0.18)] disabled:cursor-not-allowed disabled:opacity-50",
+        "flex min-h-[84px] w-full resize-y rounded-lg border border-[var(--line-strong)] bg-[var(--panel-inset)] px-3 py-2.5 text-[13px] leading-relaxed text-foreground placeholder:text-[var(--muted-2)] transition-colors focus-visible:border-[rgba(240,180,76,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(240,180,76,0.18)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

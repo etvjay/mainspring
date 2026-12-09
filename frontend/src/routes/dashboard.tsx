@@ -88,14 +88,14 @@ export default function DashboardRoute() {
         description="Every stage, its sealed evidence and the value it releases — one book of record for a protocol that cannot see its own payloads."
         actions={
           <>
-            <div className="hidden items-center gap-2 rounded-lg border border-[var(--line)] bg-[#0a0c10] px-3 py-1.5 lg:flex">
+            <div className="hidden items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] px-3 py-1.5 lg:flex">
               <ShieldCheck className="size-3.5 text-[var(--violet)]" aria-hidden />
               <span className="text-[11px] text-muted-foreground">
                 acting as <span className="text-foreground">{ROLE_LABEL[role].toLowerCase()}</span>
               </span>
             </div>
             <Button asChild size="sm" variant="secondary">
-              <Link to="/agreements/new">
+              <Link to="/app/agreements/new">
                 <FilePlus2 className="size-3.5" aria-hidden />
                 New agreement
               </Link>
@@ -112,6 +112,7 @@ export default function DashboardRoute() {
         ) : (
           <>
             <KpiCard
+              emphasis
               label="Escrow held"
               value={usdc(held, { symbol: false })}
               sub={`${activeCount} active agreement${activeCount === 1 ? "" : "s"} · USDC on Arc`}
@@ -204,7 +205,7 @@ export default function DashboardRoute() {
               }
               action={
                 <Button asChild size="sm">
-                  <Link to="/agreements/new">
+                  <Link to="/app/agreements/new">
                     <FilePlus2 className="size-3.5" aria-hidden />
                     Draft an agreement
                   </Link>
@@ -280,14 +281,14 @@ export default function DashboardRoute() {
               {clock.isLoading ? (
                 <Skeleton className="h-16 w-full" />
               ) : atRisk.length === 0 ? (
-                <p className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px] text-muted-foreground">
+                <p className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3 text-[11px] text-muted-foreground">
                   Every sealed blob has more than seven epochs of retention.
                 </p>
               ) : (
                 atRisk.slice(0, 4).map(({ stage, evidence }) => {
                   const { expiresAt } = epochExpiry(evidence.expiryEpoch, currentEpoch);
                   return (
-                    <div key={evidence.blobId} className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-2.5">
+                    <div key={evidence.blobId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <Link
                           to={`/agreements/${stage.agreementId}/stages/${stage.id}`}

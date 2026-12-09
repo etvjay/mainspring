@@ -1,13 +1,14 @@
 import { Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { wagmiConfig } from "@/lib/chain/arc";
 import { BRAND } from "@/lib/brand";
 import { PersonaProvider } from "@/hooks/persona";
 import { TooltipProvider } from "@/components/ui/misc";
 import { AppShell } from "@/components/app-shell";
+import LandingRoute from "@/routes/landing";
 import { EventBridge } from "@/components/event-bridge";
 import DashboardRoute from "@/routes/dashboard";
 import AgreementRoute from "@/routes/agreement";
@@ -33,12 +34,15 @@ function RouteFallback() {
  * ships without VITE_BASE (assets then break, but routing should not), fall back
  * to the directory the document was loaded from.
  */
+const APP_ROOTS = new Set(["app", "agreements", "chain", "reviewers"]);
+
 function routerBasename() {
   const configured = import.meta.env.BASE_URL;
   if (configured && configured !== "/") return configured.replace(/\/$/, "");
-  const path = window.location.pathname;
-  const directory = path.slice(0, path.lastIndexOf("/") + 1).replace(/\/$/, "");
-  return directory === "" ? "/" : directory;
+  const [first = ""] = window.location.pathname.split("/").filter(Boolean);
+  // A subpath deployment (project site) with no VITE_BASE: the first segment is
+  // the mount point, unless it is one of the app's own routes.
+  return first && !APP_ROOTS.has(first) ? `/${first}` : "/";
 }
 
 const queryClient = new QueryClient({
@@ -61,23 +65,29 @@ export default function App() {
               <EventBridge />
               <Suspense fallback={<RouteFallback />}>
                 <Routes>
-                  <Route element={<AppShell />}>
-                  <Route index element={<DashboardRoute />} />
-                  <Route path="agreements/new" element={<NewAgreementRoute />} />
-                  <Route path="agreements/:agreementId" element={<AgreementRoute />} />
-                  <Route path="agreements/:agreementId/stages/:stageId" element={<StageRoute />} />
-                  <Route
-                    path="agreements/:agreementId/stages/:stageId/evidence"
-                    element={<EvidenceUploadRoute />}
-                  />
-                  <Route
-                    path="agreements/:agreementId/stages/:stageId/verify"
-                    element={<VerifyRoute />}
-                  />
-                  <Route path="chain" element={<ChainStateRoute />} />
-                  <Route path="reviewers" element={<ReviewersRoute />} />
+                  <Route path="/" element={<LandingRoute />} />
+                  <Route path="/app" element={<AppShell />}>
+                    <Route index element={<DashboardRoute />} />
+                    <Route path="agreements/new" element={<NewAgreementRoute />} />
+                    <Route path="agreements/:agreementId" element={<AgreementRoute />} />
+                    <Route path="agreements/:agreementId/stages/:stageId" element={<StageRoute />} />
+                    <Route
+                      path="agreements/:agreementId/stages/:stageId/evidence"
+                      element={<EvidenceUploadRoute />}
+                    />
+                    <Route
+                      path="agreements/:agreementId/stages/:stageId/verify"
+                      element={<VerifyRoute />}
+                    />
+                    <Route path="chain" element={<ChainStateRoute />} />
+                    <Route path="reviewers" element={<ReviewersRoute />} />
                     <Route path="*" element={<NotFoundRoute />} />
                   </Route>
+                  {/* Legacy paths from the console-only build keep working. */}
+                  <Route path="/agreements/*" element={<Navigate to="/app/agreements" replace />} />
+                  <Route path="/chain" element={<Navigate to="/app/chain" replace />} />
+                  <Route path="/reviewers" element={<Navigate to="/app/reviewers" replace />} />
+                  <Route path="*" element={<Navigate to="/app" replace />} />
                 </Routes>
               </Suspense>
             </BrowserRouter>

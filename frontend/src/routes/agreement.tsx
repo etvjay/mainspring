@@ -417,7 +417,7 @@ export default function AgreementRoute() {
               stages on Arc; the escrow is held by the registry and released per attestation.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
+          <div className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3 text-[11px]">
             <div className="flex justify-between"><span className="text-muted-foreground">Agreement</span><span className="font-mono text-foreground">{agreement.code}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Amount</span><span className="num text-foreground">{usdc(agreement.totalUsdc)}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Network</span><span className="text-foreground">{ARC.name} · {ARC.id}</span></div>

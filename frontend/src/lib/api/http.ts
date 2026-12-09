@@ -176,6 +176,7 @@ function mapAgreement(raw: Json): Agreement {
     milestoneCount: stages.length || amountList.length,
     milestonesPaid: stages.filter((state) => state === "PAID").length,
     policyHash: (raw.policyHash as Hex) ?? undefined,
+    endsAt: raw.agreementEnd ? Number(raw.agreementEnd) : undefined,
     policy: {
       packageId: String((raw.seal as Json)?.packageId ?? ""),
       registryObjectId: String((raw.seal as Json)?.policyObjectId ?? raw.policyHash ?? ""),

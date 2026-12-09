@@ -41,12 +41,12 @@ export default function ReviewersRoute() {
         actions={
           <>
             <Button asChild variant="outline">
-              <Link to="/chain">
+              <Link to="/app/chain">
                 Live registry state <ArrowRight className="size-3.5" aria-hidden />
               </Link>
             </Button>
             <Button asChild>
-              <Link to="/agreements/new">
+              <Link to="/app/agreements/new">
                 Draft an agreement <ArrowRight className="size-3.5" aria-hidden />
               </Link>
             </Button>
@@ -58,7 +58,7 @@ export default function ReviewersRoute() {
         {PRIMITIVES.map((item) => (
           <Card key={item.title}>
             <CardHeader className="flex-row items-center gap-3 space-y-0">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-[var(--line)] bg-white/[0.03]">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-[var(--line)] bg-[rgba(8,18,14,0.04)]">
                 <item.icon className="size-4 text-[var(--gold)]" aria-hidden />
               </span>
               <CardTitle>{item.title}</CardTitle>
@@ -96,7 +96,7 @@ export default function ReviewersRoute() {
                 <dd className="mt-1 font-mono text-foreground">{meta.data ? `${meta.data.disputeTail}s` : "—"}</dd>
               </div>
             </dl>
-            <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
               <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Registry</p>
               <a
                 href={`${ARC.explorerUrl}/address/${REGISTRY_ADDRESS}`}
@@ -138,7 +138,7 @@ export default function ReviewersRoute() {
                 released escrow to the contractor.
               </li>
             </ol>
-            <p className="rounded-lg border border-[var(--line)] bg-white/[0.02] p-3 text-[11.5px] leading-relaxed text-muted-foreground">
+            <p className="rounded-lg border border-[var(--line)] bg-[rgba(8,18,14,0.03)] p-3 text-[11.5px] leading-relaxed text-muted-foreground">
               The verifier key is the only key that can move a stage from SUBMITTED to PAID. A party signing that
               attestation reverts on chain — that separation is the point of the protocol, not an implementation detail.
             </p>

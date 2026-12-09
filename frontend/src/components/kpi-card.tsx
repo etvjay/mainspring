@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 export function KpiCard({
   label,
   value,
+  emphasis = false,
   sub,
   icon: Icon,
   tone = "default",
@@ -12,6 +13,8 @@ export function KpiCard({
 }: {
   label: string;
   value: React.ReactNode;
+  /** The one number the screen is about; everything else supports it. */
+  emphasis?: boolean;
   sub?: React.ReactNode;
   icon: LucideIcon;
   tone?: "default" | "gold" | "teal" | "danger" | "violet";
@@ -28,11 +31,18 @@ export function KpiCard({
   return (
     <div className={cn("group relative overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-5 hairline", className)}>
       <div className="flex items-start justify-between">
-        <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--muted-2)]">{label}</span>
+        <span className="text-[12px] font-medium text-muted-foreground">{label}</span>
         <Icon className={cn("size-3.5", iconTone)} aria-hidden />
       </div>
       <div className="mt-3 flex items-baseline gap-1.5">
-        <span className="num text-[22px] font-medium leading-none tracking-[-0.02em] text-foreground">{value}</span>
+        <span
+          className={cn(
+            "num font-medium leading-none text-foreground",
+            emphasis ? "text-[44px] tracking-[-0.03em]" : "text-[24px] tracking-[-0.02em]",
+          )}
+        >
+          {value}
+        </span>
       </div>
       {sub ? <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{sub}</p> : null}
       {footer ? <div className="mt-4">{footer}</div> : null}

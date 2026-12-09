@@ -46,7 +46,7 @@ export function StageTimeline({
         const submitted = stage.state === "SUBMITTED";
         return (
           <li key={stage.id} className="relative pb-3 last:pb-0">
-            <div className="flex gap-4 rounded-xl border border-transparent p-3 transition-colors hover:border-[var(--line)] hover:bg-white/[0.02]">
+            <div className="flex gap-4 rounded-xl border border-transparent p-3 transition-colors hover:border-[var(--line)] hover:bg-[rgba(8,18,14,0.03)]">
               <div
                 className={cn(
                   "relative z-10 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium",
@@ -56,7 +56,7 @@ export function StageTimeline({
                       ? "border-[rgba(183,156,255,0.4)] bg-[rgba(183,156,255,0.12)] text-[var(--violet)]"
                       : stage.state === "OPEN"
                         ? "border-[rgba(240,180,76,0.4)] bg-[rgba(240,180,76,0.12)] text-[var(--gold)]"
-                        : "border-[var(--line-strong)] bg-[#0a0c10] text-[var(--muted-2)]",
+                        : "border-[var(--line-strong)] bg-[var(--panel-inset)] text-[var(--muted-2)]",
                 )}
               >
                 {paid ? <Check className="size-3.5" aria-hidden /> : submitted ? <Clock className="size-3.5" aria-hidden /> : stage.state === "LOCKED" ? <Lock className="size-3" aria-hidden /> : String(index + 1).padStart(2, "0")}

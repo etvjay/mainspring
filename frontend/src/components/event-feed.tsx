@@ -16,7 +16,7 @@ const toneText: Record<string, string> = {
   violet: "text-[var(--violet)] border-[rgba(183,156,255,0.3)] bg-[rgba(183,156,255,0.1)]",
   danger: "text-[#ff9494] border-[rgba(255,112,112,0.3)] bg-[rgba(255,112,112,0.1)]",
   info: "text-[#9dbdff] border-[rgba(124,166,255,0.3)] bg-[rgba(124,166,255,0.1)]",
-  muted: "text-muted-foreground border-[var(--line)] bg-white/[0.03]",
+  muted: "text-muted-foreground border-[var(--line)] bg-[rgba(8,18,14,0.04)]",
 };
 
 export function StreamStatusChip({ status }: { status: StreamStatus }) {
@@ -122,7 +122,7 @@ export function EventFeed({
                     {event.data.evidenceCommitment || event.data.verdict || event.type === "PAYMENT_EXECUTED" ? (
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         {event.data.evidenceCommitment ? (
-                          <span className="rounded border border-[var(--line)] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                          <span className="rounded border border-[var(--line)] bg-[rgba(8,18,14,0.04)] px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
                             commitment {event.data.evidenceCommitment.slice(0, 10)}…
                           </span>
                         ) : null}

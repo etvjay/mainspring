@@ -127,6 +127,41 @@ function simulatedHash(): Hex {
   return `0x${Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Measured floors on the hardened registry; only used when estimation fails. */
+export const GAS_FLOORS: Record<string, bigint> = {
+  registerAgreement: 350_000n,
+  openStage: 120_000n,
+  submitEvidence: 180_000n,
+  attest: 180_000n,
+  withdraw: 120_000n,
+  approve: 80_000n,
+};
+
+export const GAS_PADDING_PERCENT = 25n;
+
+async function estimateGasWithPadding(input: {
+  to: Address;
+  abi: readonly unknown[];
+  functionName: string;
+  args: readonly unknown[];
+  account: Address;
+  value?: bigint;
+}): Promise<bigint> {
+  const floor = GAS_FLOORS[input.functionName] ?? 200_000n;
+  try {
+    const estimate = await publicClient.estimateGas({
+      account: input.account,
+      to: input.to,
+      data: encodeFunctionData({ abi: input.abi as Abi, functionName: input.functionName as never, args: input.args as never }),
+      value: input.value ?? 0n,
+    });
+    const padded = (estimate * (100n + GAS_PADDING_PERCENT)) / 100n;
+    return padded > floor ? padded : floor;
+  } catch {
+    return floor;
+  }
+}
+
 async function sendCall(input: {
   to: Address;
   abi: readonly unknown[];
@@ -134,6 +169,7 @@ async function sendCall(input: {
   args: readonly unknown[];
   account: Address;
   value?: bigint;
+  gas?: bigint;
 }): Promise<{ hash: Hex; simulated: boolean; signer: TxSigner }> {
   const signer: TxSigner = { address: input.account, source: "wallet" };
   if (!registryConfigured || simulateTransactions) {
@@ -150,25 +186,22 @@ async function sendCall(input: {
     functionName: input.functionName as never,
     args: input.args as never,
   });
-  // Arc's eth_fillTransaction simulates without the caller (`from` is dropped), so the registry sees
-  // `address(0)` and reverts NotPayee() before anything is signed. Sending an explicit `gas` is what
-  // skips the fill: estimate ourselves, against the real sender, then send with margin.
-  const estimate = await publicClient.estimateGas({
-    account: input.account,
-    to: input.to,
-    data,
-    value: input.value ?? 0n,
-  });
-  const gas = estimate + estimate / 5n + 20_000n;
   const hash = await wallet.sendTransaction({
     account: local ?? input.account,
     chain: arcTestnet,
     to: input.to,
     data,
     value: input.value ?? 0n,
-    gas,
+    // Arc's eth_fillTransaction loses the caller (the registry sees address(0)
+    // and reverts NotPayee), so the fill must be skipped — but a flat cap
+    // under-estimates registerAgreement and runs out of gas. Estimate here and
+    // pad; the floor only covers an estimate that itself reverts.
+    gas: input.gas ?? (await estimateGasWithPadding(input)),
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") {
+    throw new Error(`Arc rejected this transaction (status: ${receipt.status}). Nothing changed on chain.`);
+  }
   return { hash, simulated: false, signer };
 }
 
@@ -265,6 +298,41 @@ export async function attestTx(input: {
     args: [{ eventId, agreementId, milestoneId, action, evidenceHash, actionSequence, deadline }, input.signature],
     account: input.account,
   });
+}
+
+/** Policy hash and version as the registry stored them — the values a signature must cover. */
+export async function readPolicy(agreementId: Hex): Promise<{ policyHash: Hex; policyVersion: number }> {
+  const agreement = await publicClient.readContract({
+    address: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "agreements",
+    args: [agreementId],
+  });
+  const tuple = agreement as unknown as { policyHash: Hex; policyVersion: number } & readonly unknown[];
+  return {
+    policyHash: (tuple.policyHash ?? (tuple as unknown as Hex[])[3]) as Hex,
+    policyVersion: Number(tuple.policyVersion ?? (tuple as unknown as number[])[4]),
+  };
+}
+
+/** Dry-run an attestation so a bad signature never reaches the chain. */
+export async function canAttest(
+  attestation: RegistryAttestation,
+  signature: Hex,
+  account: Address,
+): Promise<boolean> {
+  try {
+    await publicClient.simulateContract({
+      address: REGISTRY_ADDRESS,
+      abi: REGISTRY_ABI,
+      functionName: "attest",
+      args: [attestation, signature],
+      account,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Signs an attestation with the party's own local key; null when this build holds no such key. */

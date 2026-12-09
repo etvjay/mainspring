@@ -20,10 +20,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { idBytes, submitEvidenceTx } from "@/lib/chain/registry";
+import { submitEvidenceTx } from "@/lib/chain/registry";
 import type { Evidence } from "@/lib/api/types";
 import { WALRUS, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
+import { useRegistryMeta } from "@/hooks/use-onchain";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { epochExpiry, formatBytes, formatDate } from "@/lib/format";
@@ -53,6 +54,7 @@ export default function EvidenceUploadRoute() {
   const queryClient = useQueryClient();
   const detail = useAgreement(agreementId);
   const clock = useWalrusClock();
+  const meta = useRegistryMeta();
   const [file, setFile] = useState<File | null>(null);
   const [epochs, setEpochs] = useState(14);
   const [dragging, setDragging] = useState(false);
@@ -65,6 +67,7 @@ export default function EvidenceUploadRoute() {
   const agreement = detail.data?.agreement;
   const stage = detail.data?.milestones.find((item) => item.id === stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
+  const disputeTail = meta.data?.disputeTail ?? 0;
   const expiry = epochExpiry(currentEpoch + epochs, currentEpoch);
   const canUpload = role === "CONTRACTOR" && stage?.state === "OPEN";
 
@@ -90,9 +93,13 @@ export default function EvidenceUploadRoute() {
         onProgress: (fraction) => setProgress(fraction),
       });
       if (api.mode === "http" && agreement) {
-        const expiresAt = result.evidenceExpiresAt ?? expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch);
+        // The registry rejects evidence that expires before the agreement ends
+        // plus the dispute tail, so the console never submits the raw blob
+        // deadline: it lifts it to the on-chain minimum.
+        const floor = (agreement.endsAt ?? 0) + disputeTail + 86_400;
+        const expiresAt = Math.max(result.evidenceExpiresAt ?? 0, expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch), floor);
         await submitEvidenceTx({
-          agreementId: idBytes(agreement.id),
+          agreementId: agreement.id as `0x${string}`,
           stageId: stage.index,
           evidenceHash: result.evidence.evidenceCommitment,
           evidenceExpiresAt: expiresAt,
@@ -206,10 +213,10 @@ export default function EvidenceUploadRoute() {
                   "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
                   dragging
                     ? "border-[rgba(240,180,76,0.6)] bg-[rgba(240,180,76,0.06)]"
-                    : "border-[var(--line-strong)] bg-[#0a0c10] hover:border-white/25 hover:bg-white/[0.02]",
+                    : "border-[var(--line-strong)] bg-[var(--panel-inset)] hover:border-white/25 hover:bg-[rgba(8,18,14,0.03)]",
                 )}
               >
-                <div className="flex size-10 items-center justify-center rounded-full border border-[var(--line)] bg-white/[0.03]">
+                <div className="flex size-10 items-center justify-center rounded-full border border-[var(--line)] bg-[rgba(8,18,14,0.04)]">
                   <CloudUpload className="size-4 text-muted-foreground" aria-hidden />
                 </div>
                 <p className="mt-3 text-[12.5px] text-foreground">
@@ -226,8 +233,8 @@ export default function EvidenceUploadRoute() {
               </div>
 
               {file ? (
-                <div className="mt-3 flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
-                  <div className="flex size-8 items-center justify-center rounded-md border border-[var(--line)] bg-white/[0.03]">
+                <div className="mt-3 flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
+                  <div className="flex size-8 items-center justify-center rounded-md border border-[var(--line)] bg-[rgba(8,18,14,0.04)]">
                     <FileText className="size-3.5 text-muted-foreground" aria-hidden />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -304,7 +311,7 @@ export default function EvidenceUploadRoute() {
                 aria-label="Retention length in epochs"
                 className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-[var(--gold)]"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[#0a0c10] px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] px-3 py-2.5">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Evidence survives until</p>
                   <p className="mt-0.5 text-[12.5px] text-foreground">{formatDate(expiry.expiresAt.toISOString())}</p>
@@ -448,7 +455,7 @@ export default function EvidenceUploadRoute() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {attachedEvidence.map((item) => (
-                  <div key={item.blobId} className="rounded-md border border-[var(--line)] bg-[#0a0c10] p-2.5">
+                  <div key={item.blobId} className="rounded-md border border-[var(--line)] bg-[var(--panel-inset)] p-2.5">
                     <p className="truncate text-[11px] text-foreground">{item.fileName}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-[var(--muted-2)]">epoch {item.expiryEpoch} · {formatBytes(item.sizeBytes)}</p>
                   </div>

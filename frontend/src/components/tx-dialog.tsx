@@ -23,7 +23,7 @@ export function TxDialog({
         </DialogHeader>
 
         {tx.stage === "pending" ? (
-          <div className="flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3.5">
+          <div className="flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3.5">
             <Loader2 className="size-4 animate-spin text-[var(--gold)]" aria-hidden />
             <div>
               <p className="text-[12.5px] text-foreground">Waiting for confirmation</p>
@@ -42,7 +42,7 @@ export function TxDialog({
               </span>
               <p className="text-[12.5px] text-foreground">Settled and indexed</p>
             </div>
-            <div className="rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3">
+            <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
               <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Signed by</span>
               {tx.signer ? (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-foreground">
