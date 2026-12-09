@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Brand } from "@/components/brand";
 import { WalletButton } from "@/components/wallet-button";
 import { ChainBanner } from "@/components/chain-banner";
+import { api } from "@/lib/api";
 import { PersonaSwitcher } from "@/components/persona-switcher";
 import { AgreementStateBadge } from "@/components/state-badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -53,6 +54,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-[var(--muted-2)]">
           Demo lens. Your wallet stays the signing identity.
         </p>
+        {api.mode === "mock" ? (
+          <p
+            className="mt-2 rounded-md border border-[rgba(224,169,74,0.4)] bg-[rgba(224,169,74,0.08)] px-2 py-1.5 text-[10px] leading-relaxed text-[#e0a94a]"
+            role="status"
+          >
+            Sample data: no protocol connection in this build. Every amount below is invented.
+          </p>
+        ) : null}
       </div>
 
       <nav className="mt-5 space-y-0.5 px-3" aria-label="Primary">

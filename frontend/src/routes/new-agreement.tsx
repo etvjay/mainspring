@@ -39,9 +39,15 @@ export default function NewAgreementRoute() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [contractorName, setContractorName] = useState("");
-  const [contractorAddress, setContractorAddress] = useState("");
+  // In live mode the protocol service assigns the demo actor set, so the form
+  // starts with those addresses rather than asking for ones it would ignore.
+  const [contractorAddress, setContractorAddress] = useState(
+    api.mode === "http" ? ((import.meta.env.VITE_DEMO_CONTRACTOR_ADDRESS as string) ?? "") : "",
+  );
   const [verifierName, setVerifierName] = useState("");
-  const [verifierAddress, setVerifierAddress] = useState("");
+  const [verifierAddress, setVerifierAddress] = useState(
+    api.mode === "http" ? ((import.meta.env.VITE_DEMO_VERIFIER_ADDRESS as string) ?? "") : "",
+  );
   const [epochs, setEpochs] = useState(WALRUS.minEpochs + 9);
   const [stages, setStages] = useState<DraftStage[]>([
     { key: crypto.randomUUID(), title: "", description: "", amount: "" },
@@ -105,9 +111,9 @@ export default function NewAgreementRoute() {
     setTitle(EXAMPLE.title);
     setDescription(EXAMPLE.description);
     setContractorName(EXAMPLE.contractor.name);
-    setContractorAddress(EXAMPLE.contractor.address);
+    if (api.mode === "mock") setContractorAddress(EXAMPLE.contractor.address);
     setVerifierName(EXAMPLE.verifier.name);
-    setVerifierAddress(EXAMPLE.verifier.address);
+    if (api.mode === "mock") setVerifierAddress(EXAMPLE.verifier.address);
     setStages(EXAMPLE.milestones.map((stage) => ({ ...stage, key: crypto.randomUUID() })));
     toast.success("Example scope loaded");
   }

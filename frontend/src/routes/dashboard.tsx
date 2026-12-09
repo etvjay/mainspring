@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Agreement, Milestone } from "@/lib/api/types";
+import { awaitingValue, escrowHeld, settledValue } from "@/lib/portfolio";
 import { useAgreements, useEventFeed, useWalrusClock, queryKeys } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
@@ -57,12 +58,10 @@ export default function DashboardRoute() {
   }, [agreementsQuery.data, details]);
 
   const allMilestones = rows.flatMap((row) => row.milestones);
-  const escrowHeld = rows
-    .map(({ agreement }) => Number(agreement.fundedUsdc) - Number(agreement.paidUsdc))
-    .reduce((sum, value) => sum + value, 0);
+  const held = escrowHeld(rows.map(({ agreement }) => agreement));
   const awaiting = allMilestones.filter((milestone) => milestone.state === "SUBMITTED");
-  const awaitingValue = awaiting.reduce((sum, milestone) => sum + Number(milestone.amountUsdc), 0);
-  const settled = rows.reduce((sum, { agreement }) => sum + Number(agreement.paidUsdc), 0);
+  const awaitingTotal = awaitingValue(allMilestones);
+  const settled = settledValue(rows.map(({ agreement }) => agreement));
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const atRisk = evidenceAtRisk(allMilestones, currentEpoch);
   const activeCount = rows.filter(({ agreement }) => agreement.state === "ACTIVE").length;
@@ -114,7 +113,7 @@ export default function DashboardRoute() {
           <>
             <KpiCard
               label="Escrow held"
-              value={usdc(escrowHeld, { symbol: false })}
+              value={usdc(held, { symbol: false })}
               sub={`${activeCount} active agreement${activeCount === 1 ? "" : "s"} · USDC on Arc`}
               icon={CircleDollarSign}
               tone="gold"
@@ -128,7 +127,7 @@ export default function DashboardRoute() {
             <KpiCard
               label="Stages in review"
               value={awaiting.length ? String(awaiting.length).padStart(2, "0") : "00"}
-              sub={awaiting.length ? `${usdc(awaitingValue)} held behind review` : "No stage is sitting with a verifier"}
+              sub={awaiting.length ? `${usdc(awaitingTotal)} held behind review` : "No stage is sitting with a verifier"}
               icon={Hourglass}
               tone="violet"
               footer={

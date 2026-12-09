@@ -10,8 +10,16 @@ export const REGISTRY_ADDRESS = registryFromEnv(import.meta.env) || DEPLOYED_REG
 export const EIP712_DOMAIN = eip712Domain(REGISTRY_ADDRESS);
 export const registryConfigured = Boolean(REGISTRY_ADDRESS);
 
+/**
+ * Live protocol by default. Sample data is opt-in only: a build that forgets
+ * the flag must never render invented amounts next to real registry state.
+ */
+export function resolveApiMode(value: string | undefined): "mock" | "http" {
+  return value === "mock" ? "mock" : "http";
+}
+
 export const API = {
-  mode: (import.meta.env.VITE_API_MODE ?? "mock") as "mock" | "http",
+  mode: resolveApiMode(import.meta.env.VITE_API_MODE),
   baseUrl: (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787").replace(
     /\/$/,
     "",

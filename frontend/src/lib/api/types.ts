@@ -80,6 +80,8 @@ export interface Agreement {
   paidUsdc: string;
   createdAt: string;
   updatedAt: string;
+  /** Registry policy hash the agreement was registered with. */
+  policyHash?: Hex;
   milestoneCount: number;
   milestonesPaid: number;
   policy: { packageId: string; registryObjectId: string; version: string };
@@ -134,6 +136,9 @@ export interface EvidenceUploadResult {
   evidence: Evidence;
   agreementId: string;
   milestoneId: string;
+  /** Sealed ciphertext committed by the API but not yet submitted on chain. */
+  evidenceHash?: Hex;
+  evidenceExpiresAt?: number;
 }
 
 export interface DecisionInput {

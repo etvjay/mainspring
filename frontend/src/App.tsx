@@ -28,6 +28,19 @@ function RouteFallback() {
   );
 }
 
+/**
+ * Where the app is mounted. The build knows its base; when a subpath deployment
+ * ships without VITE_BASE (assets then break, but routing should not), fall back
+ * to the directory the document was loaded from.
+ */
+function routerBasename() {
+  const configured = import.meta.env.BASE_URL;
+  if (configured && configured !== "/") return configured.replace(/\/$/, "");
+  const path = window.location.pathname;
+  const directory = path.slice(0, path.lastIndexOf("/") + 1).replace(/\/$/, "");
+  return directory === "" ? "/" : directory;
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 3_000 },
@@ -44,7 +57,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <PersonaProvider>
           <TooltipProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={routerBasename()}>
               <EventBridge />
               <Suspense fallback={<RouteFallback />}>
                 <Routes>

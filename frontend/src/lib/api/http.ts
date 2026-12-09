@@ -30,7 +30,7 @@ type Json = Record<string, unknown>;
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
-  const role: ApiRole = /\/(verify|decision|simulate)$/.test(path) ? "verifier" : "party";
+  const role: ApiRole = /(verify|decision|evaluate|simulate)$/.test(path) ? "verifier" : "party";
   const token = method === "GET" ? null : await mutationToken(role);
   if (method !== "GET" && !token) {
     throw new ApiError(
@@ -155,6 +155,7 @@ function mapAgreement(raw: Json): Agreement {
     updatedAt: String(raw.createdAt ?? new Date().toISOString()),
     milestoneCount: stages.length || amountList.length,
     milestonesPaid: stages.filter((stage) => stage.state === "PAID").length,
+    policyHash: (raw.policyHash as Hex) ?? undefined,
     policy: {
       packageId: String((raw.seal as Json)?.packageId ?? ""),
       registryObjectId: String((raw.seal as Json)?.policyObjectId ?? raw.policyHash ?? ""),
@@ -270,7 +271,16 @@ class HttpApiClient implements ApiClient {
       policyId: "",
       status: "AVAILABLE",
     };
-    return { evidence, agreementId, milestoneId };
+    const stage = (raw.milestone as Json) ?? {};
+    return {
+      evidence,
+      agreementId,
+      milestoneId,
+      evidenceHash: (stage.evidenceHash as Hex) ?? evidence.evidenceCommitment,
+      evidenceExpiresAt: stage.evidenceExpiresAt
+        ? Math.floor(Number(stage.evidenceExpiresAt) / 1000)
+        : undefined,
+    };
   }
 
   async submitMilestone(milestoneId: string): Promise<Milestone> {
@@ -284,7 +294,7 @@ class HttpApiClient implements ApiClient {
 
   async simulateMilestone(milestoneId: string): Promise<{ approved: boolean; blocked?: string }> {
     const [agreementId, index] = milestoneId.split(":");
-    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/simulate`, {
+    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/evaluate`, {
       method: "POST",
       body: "{}",
     });

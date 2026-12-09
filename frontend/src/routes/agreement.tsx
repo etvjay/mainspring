@@ -16,9 +16,8 @@ import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { approveUsdc, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
+import { approveUsdc, hasLocalKey, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
 import { useOnChainAgreement, withChainAgreement, withChainState } from "@/hooks/use-onchain";
-import { api as apiClient } from "@/lib/api";
 import { useConnection } from "wagmi";
 import { nextAction, progressOf } from "@/lib/domain";
 import { formatDate, relativeTime, shortAddress, usdc } from "@/lib/format";
@@ -107,13 +106,13 @@ export default function AgreementRoute() {
 
   async function fund() {
     if (!agreement) return;
-    if (registryConfigured && !walletAddress) {
+    const account = agreement.client.address;
+    if (registryConfigured && !walletAddress && !hasLocalKey(account)) {
       toast.error("Connect a wallet on Arc Testnet", {
         description: "Registration moves USDC into the registry and must be signed by the client.",
       });
       return;
     }
-    const account = (walletAddress ?? agreement.client.address) as `0x${string}`;
     const total = usdc6(agreement.totalUsdc);
     const result = await tx.run({
       title: "Register and fund escrow",
@@ -123,11 +122,12 @@ export default function AgreementRoute() {
           const allowance = await readAllowance(account);
           if (allowance < total) await approveUsdc(total, account);
         }
-        const policyHash = (agreement.policy.registryObjectId.length === 66
-          ? agreement.policy.registryObjectId
-          : idBytes(agreement.policy.registryObjectId)) as `0x${string}`;
+        const policyHash = (agreement.policyHash ??
+          (agreement.policy.registryObjectId.length === 66
+            ? agreement.policy.registryObjectId
+            : idBytes(agreement.policy.registryObjectId))) as `0x${string}`;
         const sent = await registerAgreement({
-          agreementId: idBytes(agreement.id),
+          agreementId: agreement.id as `0x${string}`,
           payee: agreement.contractor.address,
           verifier: agreement.verifier.address,
           policyHash,
@@ -172,7 +172,6 @@ export default function AgreementRoute() {
   }
 
   const canFund =
-    apiClient.mode === "mock" &&
     role === "CLIENT" &&
     agreement.state !== "COMPLETED" &&
     Number(agreement.fundedUsdc) === 0;

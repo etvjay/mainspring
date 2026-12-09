@@ -154,12 +154,17 @@ export default function ReviewersRoute() {
           <div className="space-y-1.5">
             <p className="text-[12.5px] text-foreground">Console</p>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-              This app: React + TypeScript + Vite on the wagmi/viem Arc stack. Non-custodial — the browser signs with the
-              party's own key, and the public build is read-only by design.
+              React + TypeScript + Vite on the wagmi/viem Arc stack. Non-custodial — the browser signs with the party's own
+              key. This public build is read-only; the console itself is served from GitHub Pages.
             </p>
           </div>
           <div className="space-y-1.5">
-            <p className="text-[12.5px] text-foreground">Protocol repository</p>
+            <p className="text-[12.5px] text-foreground">Evidence durability</p>
+            <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+              Every submission commits to a Walrus blob id and its expiry epoch on chain, so the receipt outlives the
+              ciphertext: a lapsed blob is a visible, attributable gap rather than a silent one.
+            </p>
+            <p className="pt-2 text-[12.5px] text-foreground">Protocol repository</p>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
               Contracts, the attestation service and the integration tests are published separately by the protocol crew;
               the registry address above is the deployed, source-verified build this console talks to.
