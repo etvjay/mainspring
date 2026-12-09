@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "useDefineForClassFields": true,
+    "types": ["vite/client"],
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@clause/shared": ["../packages/shared/src/index.ts"],
+      "@clause/shared/abis": ["../packages/shared/src/abis/index.ts"]
+    }
+  },
+  "include": ["src", "../packages/shared/src"]
+}
