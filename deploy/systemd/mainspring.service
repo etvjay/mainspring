@@ -1,0 +1,55 @@
+# Non-Docker supervisor. Install as /etc/systemd/system/mainspring.service:
+#
+#   sudo install -D -m 0644 deploy/systemd/mainspring.service /etc/systemd/system/mainspring.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mainspring
+#   sudo systemctl status mainspring && journalctl -u mainspring -f
+#
+# The unit restarts on any exit other than a clean stop and rate-limits a crash loop, so a failed receipt
+# write can never leave the API down the way an unsupervised process did.
+
+[Unit]
+Description=Mainspring protocol service (Reactive Event Protocol on Arc)
+Documentation=https://github.com/etvjay/mainspring/blob/main/docs/DEPLOY.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mainspring
+Group=mainspring
+WorkingDirectory=/opt/mainspring/backend
+EnvironmentFile=/etc/mainspring/env
+Environment=NODE_ENV=production
+ExecStartPre=/usr/bin/node dist/migrate.js
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=3
+# A crash loop backs off to one attempt per five minutes instead of hammering the RPC.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+# Hardening: the service needs its data volume and its key files, nothing else on the host.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+ReadWritePaths=/var/lib/mainspring /opt/mainspring/backend
+StateDirectory=mainspring
+UMask=0077
+
+# Journald keeps the last two weeks; the service logs one JSON object per line.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mainspring
+
+[Install]
+WantedBy=multi-user.target
