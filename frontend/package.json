@@ -1,5 +1,5 @@
 {
-  "name": "@reactive/console",
+  "name": "@mainspring/console",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -34,7 +34,7 @@
     "tailwind-merge": "^3.7.3",
     "viem": "^2.58.10",
     "wagmi": "^3.7.12",
-    "@reactive/shared": "workspace:*"
+    "@mainspring/shared": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

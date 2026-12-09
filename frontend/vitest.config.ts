@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
-      "@reactive/shared": path.resolve(import.meta.dirname, "../packages/shared/src/index.ts"),
+      "@mainspring/shared": path.resolve(import.meta.dirname, "../packages/shared/src/index.ts"),
     },
   },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
