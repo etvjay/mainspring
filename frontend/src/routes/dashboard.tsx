@@ -95,7 +95,7 @@ export default function DashboardRoute() {
               </span>
             </div>
             <Button asChild size="sm" variant="secondary">
-              <Link to="/agreements/new">
+              <Link to="/app/agreements/new">
                 <FilePlus2 className="size-3.5" aria-hidden />
                 New agreement
               </Link>
@@ -112,6 +112,7 @@ export default function DashboardRoute() {
         ) : (
           <>
             <KpiCard
+              emphasis
               label="Escrow held"
               value={usdc(held, { symbol: false })}
               sub={`${activeCount} active agreement${activeCount === 1 ? "" : "s"} · USDC on Arc`}
@@ -204,7 +205,7 @@ export default function DashboardRoute() {
               }
               action={
                 <Button asChild size="sm">
-                  <Link to="/agreements/new">
+                  <Link to="/app/agreements/new">
                     <FilePlus2 className="size-3.5" aria-hidden />
                     Draft an agreement
                   </Link>

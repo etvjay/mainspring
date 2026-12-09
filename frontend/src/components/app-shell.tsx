@@ -17,14 +17,14 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/misc";
 
 const NAV = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/agreements/new", label: "New agreement", icon: FilePlus2, end: false },
-  { to: "/chain", label: "Chain state", icon: Link2, end: false },
-  { to: "/reviewers", label: "For reviewers", icon: BookOpen, end: false },
+  { to: "/app", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/app/agreements/new", label: "New agreement", icon: FilePlus2, end: false },
+  { to: "/app/chain", label: "Chain state", icon: Link2, end: false },
+  { to: "/app/reviewers", label: "For reviewers", icon: BookOpen, end: false },
 ];
 
 function sectionTitle(pathname: string) {
-  if (pathname === "/") return "Agreements";
+  if (pathname === "/app" || pathname === "/app/") return "Agreements";
   if (pathname === "/chain") return "Chain state";
   if (pathname === "/agreements/new") return "New agreement";
   if (pathname.includes("/evidence")) return "Evidence upload";
@@ -40,7 +40,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-5 pt-5">
-        <Link to="/" onClick={onNavigate} className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">
+        <Link to="/app" onClick={onNavigate} className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">
           <Brand />
         </Link>
       </div>

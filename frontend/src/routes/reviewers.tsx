@@ -41,12 +41,12 @@ export default function ReviewersRoute() {
         actions={
           <>
             <Button asChild variant="outline">
-              <Link to="/chain">
+              <Link to="/app/chain">
                 Live registry state <ArrowRight className="size-3.5" aria-hidden />
               </Link>
             </Button>
             <Button asChild>
-              <Link to="/agreements/new">
+              <Link to="/app/agreements/new">
                 Draft an agreement <ArrowRight className="size-3.5" aria-hidden />
               </Link>
             </Button>

@@ -124,6 +124,7 @@ async function sendCall(input: {
   args: readonly unknown[];
   account: Address;
   value?: bigint;
+  gas?: bigint;
 }): Promise<{ hash: Hex; simulated: boolean; signer: TxSigner }> {
   const signer: TxSigner = { address: input.account, source: "wallet" };
   if (!registryConfigured || simulateTransactions) {
@@ -145,6 +146,9 @@ async function sendCall(input: {
       args: input.args as never,
     }),
     value: input.value ?? 0n,
+    // Arc's eth_fillTransaction simulation loses the caller, so the registry
+    // sees address(0) and reverts NotPayee. Supply gas and let the node skip it.
+    gas: input.gas ?? 250_000n,
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return { hash, simulated: false, signer };
