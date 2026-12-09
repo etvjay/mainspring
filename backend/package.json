@@ -1,0 +1,33 @@
+{
+  "name": "@milestone/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "node --experimental-transform-types --no-warnings src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run test/integration",
+    "seed": "node --experimental-transform-types --no-warnings scripts/seed.ts",
+    "demo": "node --experimental-transform-types --no-warnings scripts/demo.ts",
+    "deploy:arc": "node --experimental-transform-types --no-warnings scripts/deploy-arc.ts",
+    "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts"
+  },
+  "dependencies": {
+    "@milestone/shared": "workspace:*",
+    "@mysten/seal": "^2.0.5",
+    "@mysten/sui": "^3.1.2",
+    "@mysten/walrus": "^2.0.5",
+    "pg": "^8.13.1",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}

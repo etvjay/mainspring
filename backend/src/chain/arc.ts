@@ -1,0 +1,208 @@
+import { ARC_CHAIN, ATTESTATION_TYPES, MILESTONE_REGISTRY_ABI, eip712Domain } from "@milestone/shared";
+/**
+ * Arc client.
+ *
+ * Two guards live here by construction:
+ *  1. every write estimates gas and applies a safety multiplier, throwing GasEstimationError
+ *     instead of sending an under-gassed transaction (Arc under-reports this registry ~4x);
+ *  2. attestations always read `actionSequence` from the chain instead of assuming it.
+ */
+import { http, createPublicClient, createWalletClient } from "viem";
+import type { Abi, Account, PublicClient, WalletClient } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { config } from "../config.ts";
+
+export class GasEstimationError extends Error {}
+
+export interface ContractCall {
+  address: `0x${string}`;
+  abi: Abi;
+  functionName: string;
+  args: readonly unknown[];
+}
+
+export interface TxResult {
+  hash: `0x${string}`;
+  gasUsed: number;
+}
+
+const chain = {
+  id: ARC_CHAIN.id,
+  name: ARC_CHAIN.name,
+  nativeCurrency: ARC_CHAIN.nativeCurrency,
+  rpcUrls: { default: { http: [config.arc.rpc] } },
+};
+
+export class ArcClient {
+  readonly pub: PublicClient;
+  readonly address: `0x${string}`;
+
+  constructor(registry: `0x${string}`) {
+    this.address = registry;
+    this.pub = createPublicClient({ chain, transport: http(config.arc.rpc) }) as PublicClient;
+  }
+
+  private wallet(key: `0x${string}`): { client: WalletClient; account: Account } {
+    const account = privateKeyToAccount(key);
+    return { client: createWalletClient({ account, chain, transport: http(config.arc.rpc) }) as WalletClient, account };
+  }
+
+  /** Gas guard: never send an under-gassed tx; fail loudly instead. */
+  async send(key: `0x${string}`, call: ContractCall): Promise<TxResult> {
+    const { client, account } = this.wallet(key);
+    let estimate: bigint;
+    try {
+      estimate = await this.pub.estimateContractGas({ ...call, account });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new GasEstimationError(`gas estimation reverted for ${call.functionName}: ${message}`);
+    }
+    if (estimate <= 0n) throw new GasEstimationError(`empty gas estimate for ${call.functionName}`);
+    const withMargin = estimate * 4n + 200_000n;
+    const gas = withMargin > 300_000n ? withMargin : 300_000n;
+    const hash = await client.writeContract({
+      ...call,
+      account,
+      chain,
+      gas,
+      maxFeePerGas: config.arc.maxFeePerGas,
+      maxPriorityFeePerGas: 0n,
+    });
+    const receipt = await this.pub.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error(`${call.functionName} reverted onchain (${hash})`);
+    return { hash, gasUsed: Number(receipt.gasUsed) };
+  }
+
+  registerAgreement(
+    key: `0x${string}`,
+    args: {
+      agreementId: `0x${string}`;
+      contractor: `0x${string}`;
+      verifier: `0x${string}`;
+      policyHash: `0x${string}`;
+      policyVersion: number;
+      milestoneCount: number;
+      amountPerMilestone: bigint;
+      agreementEnd: bigint;
+      termEpochs: number;
+    },
+  ): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "registerAgreement",
+      args: [
+        args.agreementId,
+        args.contractor,
+        args.verifier,
+        args.policyHash,
+        args.policyVersion,
+        args.milestoneCount,
+        args.amountPerMilestone,
+        args.agreementEnd,
+        args.termEpochs,
+      ],
+    });
+  }
+
+  openMilestone(key: `0x${string}`, agreementId: `0x${string}`, milestoneId: number): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "openMilestone",
+      args: [agreementId, milestoneId],
+    });
+  }
+
+  submitMilestone(
+    key: `0x${string}`,
+    agreementId: `0x${string}`,
+    milestoneId: number,
+    evidenceHash: `0x${string}`,
+    evidenceExpiresAt: bigint,
+  ): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "submitMilestone",
+      args: [agreementId, milestoneId, evidenceHash, evidenceExpiresAt],
+    });
+  }
+
+  async nextSequence(agreementId: `0x${string}`): Promise<bigint> {
+    return (await this.pub.readContract({
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "nextSequence",
+      args: [agreementId],
+    })) as bigint;
+  }
+
+  async policyOf(agreementId: `0x${string}`): Promise<{ hash: `0x${string}`; version: number }> {
+    const agreement = (await this.pub.readContract({
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "agreements",
+      args: [agreementId],
+    })) as readonly unknown[];
+    return { hash: agreement[3] as `0x${string}`, version: Number(agreement[4]) };
+  }
+
+  /** Sequence is read from chain, never assumed. */
+  async attest(
+    key: `0x${string}`,
+    args: {
+      eventId: `0x${string}`;
+      agreementId: `0x${string}`;
+      milestoneId: number;
+      action: number;
+      evidenceHash: `0x${string}`;
+      deadline: bigint;
+    },
+  ): Promise<TxResult & { actionSequence: bigint }> {
+    const actionSequence = await this.nextSequence(args.agreementId);
+    const policy = await this.policyOf(args.agreementId);
+    const account = privateKeyToAccount(key);
+    const signature = await account.signTypedData({
+      domain: eip712Domain(this.address),
+      types: ATTESTATION_TYPES,
+      primaryType: "EventAttestation",
+      message: {
+        eventId: args.eventId,
+        agreementId: args.agreementId,
+        milestoneId: args.milestoneId,
+        action: args.action,
+        evidenceHash: args.evidenceHash,
+        policyHash: policy.hash,
+        policyVersion: policy.version,
+        actionSequence,
+        deadline: args.deadline,
+      },
+    });
+    const tx = await this.send(key, {
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "attest",
+      args: [
+        args.eventId,
+        args.agreementId,
+        args.milestoneId,
+        args.action,
+        args.evidenceHash,
+        actionSequence,
+        args.deadline,
+        signature,
+      ],
+    });
+    return { ...tx, actionSequence };
+  }
+
+  withdraw(key: `0x${string}`): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      functionName: "withdraw",
+      args: [],
+    });
+  }
+}
