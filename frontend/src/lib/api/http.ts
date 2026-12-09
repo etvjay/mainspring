@@ -3,8 +3,9 @@
  * rule and indexes receipts; it signs nothing. This adapter maps its payloads onto the console's
  * domain types and keeps receipts, stage ids and 6-decimal amounts intact.
  */
+import { RETENTION } from "@mainspring/shared";
 import { formatUnits } from "viem";
-import { API } from "@/config";
+import { API, WALRUS } from "@/config";
 import { shortAddress } from "@/lib/format";
 import type {
   Agreement,
@@ -223,7 +224,12 @@ class HttpApiClient implements ApiClient {
           contractor: draft.contractor.address,
           verifier: draft.verifier.address,
           releaseOnApproval: true,
-          termEpochs: draft.evidenceEpochs,
+          // The service writes evidence for termEpochs, and evidence must outlive agreementEnd plus
+          // the dispute tail; the contract caps the term, so saturate at the cap.
+          termEpochs: Math.min(
+            WALRUS.maxEpochs,
+            draft.evidenceEpochs + Math.ceil(RETENTION.disputeTailSeconds / RETENTION.epochSeconds),
+          ),
           agreementEndDays: draft.evidenceEpochs,
         }),
       },
