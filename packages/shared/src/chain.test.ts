@@ -14,7 +14,7 @@ describe("Arc chain config", () => {
   it("builds the registry EIP-712 domain", () => {
     const domain = eip712Domain("0x0000000000000000000000000000000000000001");
     expect(domain).toEqual({
-      name: "ReactiveEventRegistry",
+      name: "ReactiveEventProtocol",
       version: "1",
       chainId: 5042002,
       verifyingContract: "0x0000000000000000000000000000000000000001",

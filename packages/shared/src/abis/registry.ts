@@ -3,7 +3,7 @@
  * contracts/scripts/export-abi.mjs writes the canonical JSON into this folder and
  * this module re-exports it. Nothing outside packages/shared imports an ABI.
  *
- * EIP-712 domain: { name: "ReactiveEventRegistry", version: "1", chainId: 5042002 }.
+ * EIP-712 domain: { name: "ReactiveEventProtocol", version: "1", chainId: 5042002 }.
  * The registry treats every agreement as a list of stages. The schema field is
  * still `milestoneId` (the first application is milestone agreements), so ABI
  * names keep that word; the console calls it a stage.
