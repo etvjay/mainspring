@@ -38,7 +38,8 @@ import {
   signAttestationLocally,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
-import { epochExpiry, formatBytes, usdc } from "@/lib/format";
+import { formatBytes, usdc } from "@/lib/format";
+import { retentionView } from "@/lib/retention";
 import { PageHeader } from "@/components/page-header";
 import { StageStateBadge } from "@/components/state-badge";
 import { ExpiryCountdown } from "@/components/countdown";
@@ -363,7 +364,7 @@ export default function VerifyRoute() {
                 <EmptyState title="No evidence" description="Nothing was attached to this submission." />
               ) : (
                 stage.evidence.map((item) => {
-                  const { expiresAt, remainingEpochs } = epochExpiry(item.expiryEpoch, currentEpoch);
+                  const retention = retentionView(item, currentEpoch, now);
                   return (
                     <div key={item.blobId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -374,8 +375,8 @@ export default function VerifyRoute() {
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] text-[var(--muted-2)]">epoch {item.expiryEpoch} · {remainingEpochs} left</span>
-                          <ExpiryCountdown expiresAt={expiresAt} now={now} />
+                          <span className="font-mono text-[10px] text-[var(--muted-2)]">storage epoch {item.expiryEpoch}</span>
+                          {retention.expiresAt ? <ExpiryCountdown expiresAt={retention.expiresAt} now={now} /> : null}
                         </div>
                       </div>
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2.5">

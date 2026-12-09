@@ -1,0 +1,33 @@
+diff --git a/frontend/src/lib/chain/registry.ts b/frontend/src/lib/chain/registry.ts
+index e5c0b02..a4c1007 100644
+--- a/frontend/src/lib/chain/registry.ts
++++ b/frontend/src/lib/chain/registry.ts
+@@ -5,6 +5,7 @@
+ import {
+   type Abi,
+   createPublicClient,
++  custom,
+   encodeFunctionData,
+   http,
+   keccak256,
+@@ -126,10 +127,18 @@ export async function signTypedDataWithLocalKey(account: Address, typedData: unk
+ }
+ 
+ async function walletClient(account?: Address) {
+-  return (await getConnectorClient(wagmiConfig, {
++  const connector = await getConnectorClient(wagmiConfig, {
+     chainId: ARC.id,
+     ...(account ? { account } : {}),
+-  })) as unknown as WalletClient;
++  });
++  // getConnectorClient returns a viem *base* client: it reads, but it carries no wallet actions,
++  // so every injected-wallet write died on `wallet.sendTransaction is not a function`. Hand the
++  // connector's own transport to a real wallet client instead.
++  return createWalletClient({
++    account,
++    chain: arcTestnet,
++    transport: custom({ request: (args) => connector.request(args as never) }),
++  }) as unknown as WalletClient;
+ }
+ 
+ function simulatedHash(): Hex {

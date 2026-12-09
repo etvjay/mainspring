@@ -1,7 +1,8 @@
 import { ExternalLink, FileText, ShieldCheck } from "lucide-react";
 import type { Evidence } from "@/lib/api/types";
 import { walrusBlob } from "@/config";
-import { epochExpiry, formatBytes } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
+import { retentionNote, retentionView } from "@/lib/retention";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ExpiryCountdown } from "@/components/countdown";
@@ -19,8 +20,12 @@ export function EvidenceRow({
   now: number;
   className?: string;
 }) {
-  const { expiresAt, remainingEpochs } = epochExpiry(evidence.expiryEpoch, currentEpoch);
-  const status: Evidence["status"] = remainingEpochs <= 0 ? "EXPIRED" : remainingEpochs <= 7 ? "EXPIRING" : "AVAILABLE";
+  // The registry's evidenceExpiresAt drives the countdown. The Walrus storage epoch is a different
+  // counter (Walrus epochs, not the Sui epoch behind /api/walrus/clock) and is shown as detail only.
+  const retention = retentionView(evidence, currentEpoch, now);
+  const remainingDays = retention.expiresAt ? (retention.expiresAt.getTime() - now) / 86_400_000 : null;
+  const status: Evidence["status"] =
+    remainingDays === null ? "AVAILABLE" : remainingDays <= 0 ? "EXPIRED" : remainingDays <= 7 ? "EXPIRING" : "AVAILABLE";
   return (
     <div className={cn("rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3.5", className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -59,11 +64,24 @@ export function EvidenceRow({
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-mono text-[10.5px] text-[var(--muted-2)]">
-            epoch {evidence.expiryEpoch} · {remainingEpochs} left
+            Walrus storage epoch {evidence.expiryEpoch}
           </span>
-          <ExpiryCountdown expiresAt={expiresAt} now={now} />
+          {retention.expiresAt ? (
+            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--muted-2)]">
+              <Tooltip label="Unix seconds the registry stores as evidenceExpiresAt. It is validated on chain against the agreement end plus the dispute tail, so it is the retention floor this console counts down to.">
+                <span>Expires {formatDate(retention.expiresAt.toISOString())}</span>
+              </Tooltip>
+              <span aria-hidden>·</span>
+              <ExpiryCountdown expiresAt={retention.expiresAt} now={now} />
+            </span>
+          ) : (
+            <span className="text-[10.5px] text-[var(--muted-2)]">Registry expiry not recorded yet</span>
+          )}
         </div>
       </div>
+      <p className="mt-2 border-t border-[var(--line)] pt-2 text-[10px] leading-relaxed text-[var(--muted-2)]">
+        {retentionNote(retention)}
+      </p>
     </div>
   );
 }

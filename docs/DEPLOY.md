@@ -91,6 +91,21 @@ stream, so one build serves any host and moving the API needs no rebuild.
 `handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
 console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.
 
+### If the host already runs a reverse proxy
+
+Most VPS images ship Caddy or nginx (or a panel) on :80/:443. Then the bundled Caddy has nowhere to bind and
+the API is unreachable from outside. Use the override instead of editing the base file:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.host.yml \
+  --env-file deploy/.env up -d --build
+```
+
+It publishes the API on `127.0.0.1:8787` (override with `API_HOST_PORT`) and parks the bundled Caddy behind
+the `bundled-proxy` profile. Point the host proxy at `http://127.0.0.1:8787`, forwarding the same path, and
+copy the `/api/events` settings out of `deploy/Caddyfile` — buffering off, no read timeout — or the console's
+live feed drops every thirty seconds.
+
 ## Path 2 — Fly.io (~$2–6/month for the machine + volume)
 
 ```bash
@@ -152,6 +167,50 @@ sudo systemctl daemon-reload && sudo systemctl enable --now mainspring
 journalctl -u mainspring -f
 ```
 
+## Operating it after the first boot
+
+Four things that will happen and what to do, in the order you will meet them.
+
+**Fund the Sui writer before the first evidence upload.** The service boots and answers `/health` with an
+empty wallet, then evidence uploads fail. Costs measured on this deployment: an evidence blob written for
+`termEpochs` (53) needs **~194 M WAL units plus ~0.002 SUI of gas**; a receipt blob (5 epochs, ~250 bytes)
+needs **18.3 M WAL + ~0.0002 SUI**. One evidence upload is about ten receipts — budget WAL by uploads, not by
+flows, and keep a day's worth ahead. Top up with `requestSuiFromFaucetV3` for SUI, then swap inside the
+running container:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec api node ops/fund-writer.mjs 0.2
+# {"writer":"0x325f…4c6c","before":{…}} {"digest":"FkmyM23V…","status":{"success":true}}
+# {"writer":"0x325f…4c6c","after":{"sui":"1251061199","wal":"1066359856"}}
+```
+
+The script exists because the obvious call does not work first time: `wal_exchange::exchange_all_for_wal`
+returns a `Coin<WAL>` that must be transferred back to the sender or the PTB fails resolution with
+`UnusedValueWithoutDrop`, and the shared `Exchange` object is non-generic — passing a type argument gives
+`VMVerificationOrDeserializationError`.
+
+**Take the WAL coin type from a coin object, not from memory.** The balance query and the PTB both need the
+exact type string, and it differs per network:
+`0x8270feb7375eee355e64fdb69c50abb6b5f9393a722883c1cf45f8e26048810a::wal::WAL` on testnet. Get it from any
+coin the writer owns rather than retyping it:
+
+```bash
+url -s "$SUI_RPC" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"suix_getAllCoins","params":["<writer-address>",null,5]}'
+```
+
+**After an aborted `balance::split`, restart the process.** A `MoveAbort … balance::split (abort code 2)`
+means the client tried to split more WAL than a single coin held — usually a stale coin reference from a
+previous failed write. The write path keeps the process up (guarded, see below), but the client's coin view
+can stay stale, so `docker compose restart api` (or `systemctl restart mainspring`) clears it. If it recurs,
+top up and restart rather than retrying by hand.
+
+**A failed receipt writeback is retried for you.** The subscriber keeps a queue of receipts with no
+`writeback` and re-attempts them on start and every 60 s, idempotent on the Arc eventId and bounded per pass.
+`GET /api/receipts` reports `written` against `count`, and `/health` carries `pendingWritebacks`,
+`writebackRetries` and `guards`, so a queue that cannot drain is a number you can see instead of a silent
+gap. Nothing needs restarting for it.
+
 ## The one thing most likely to break on first deploy
 
 **The Sui key file is unreadable inside the container.** Every host mounts it differently and the process
@@ -167,6 +226,53 @@ Fix: `sudo chown 1000:1000 FILE && sudo chmod 400 FILE`. On Render and Fly, writ
 platform shell as the runtime user. Second most likely: TLS proxying that buffers, which kills the SSE feed
 the console keeps open — `deploy/Caddyfile` sets `flush_interval -1` and no read timeout on `/api/events`
 for exactly that reason; copy those two lines into any other proxy.
+
+## Evidence expiry is unix seconds, and the readers tolerate the old milliseconds
+
+`ReactiveEventRegistry.submitEvidence` takes `uint64 evidenceExpiresAt` and rejects a value with
+`evidenceExpiresAt <= block.timestamp || evidenceExpiresAt < agreementEnd + DISPUTE_TAIL`
+(`EvidenceExpiryTooShort`). It is a **unix-seconds** timestamp, not a date string and not milliseconds.
+
+Until 2026-12-09 this service wrote `Date.now() + epochs * 86_400 * 1000` — milliseconds. A millisecond
+value is ~1000x the block clock, so it satisfied both checks and made the retention floor unenforceable:
+the record outlived every retention rule the contract means to impose. The service now writes seconds
+(`backend/src/evidence/retention.ts`, guarded by `assertUnixSeconds`) and
+`backend/test/evidence-expiry.test.ts` fails if the unit drifts back.
+
+Existing rows in the store and the agreements already on chain still hold millisecond values. Chain
+history is not rewritten. Readers normalise instead, through `toUnixSeconds` in `@mainspring/shared`:
+
+| Value | Probability |
+| --- | --- |
+| `>= 1e11` (year 5138 in seconds; 1973 in milliseconds) | milliseconds, divided by 1000 |
+| `< 1e11` | seconds, used as-is |
+
+So: the console counts down to `stages().evidenceExpiresAt` in seconds and only shows the normalised
+value; the API maps milestone rows through the same helper. If you ever see a `evidenceExpiresAt` above
+`1e11` on a *new* submission, the write path regressed — check the log line from `assertUnixSeconds`.
+
+## A long-lived writer process and Walrus coin discovery
+
+Observed on 2026-12-09 against the long-running demo API: `POST /api/evidence/upload` failed with
+`Transaction resolution failed: MoveAbort in 7th command, abort code: 2, in
+0x2::balance::split (instruction 10)` while the writer address held **1.01 WAL across three coin
+objects** plus 1.36 SUI — 50x what a receipt costs. The same code, in a freshly started process with a
+different Sui key, wrote the identical blob against the same agreement and returned
+`evidenceExpiresAt` 1800641678. The write path was not at fault; the process's view of the writer's
+coins was.
+
+The Walrus client discovers WAL coins per upload, and object versions change every time a coin is
+split, merged or spent. A process that has been up for hours can be looking at coin ids that no longer
+exist in that form. The operational rule that follows:
+
+- **Restart the API after funding the writer** (a WAL transfer, `walrus get-wal`, or a SUI top-up) and
+  after any failed upload that aborted inside `balance::split`.
+- Confirm the writer's coins from chain before blaming the process:
+  `sui client balance <writer> --coin-type <wal>::WAL --with-coins --json`, and take the coin type from
+  the coin object (`0x8270…48810a::wal::WAL` on testnet) rather than from a snippet — a mistyped
+  suffix reports zero for a funded address.
+- A restart is a fix, not a workaround: the store is the source of truth, the subscriber resumes from
+  its cursors, and nothing about an upload is cached across requests.
 
 ## What it costs
 

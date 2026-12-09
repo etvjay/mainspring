@@ -161,6 +161,17 @@ export class ArcClient {
     return { state: Number(stage[0]), evidenceHash: String(stage[2]) };
   }
 
+  /** Per-stage escrowed amount, the piece of policy a chain-derived record cannot get from the event. */
+  async stageAmount(agreementId: `0x${string}`, stageId: number): Promise<bigint> {
+    const stage = (await this.pub.readContract({
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "stages",
+      args: [agreementId, stageId],
+    })) as readonly unknown[];
+    return BigInt(String(stage[1] ?? 0));
+  }
+
   async nextSequence(agreementId: `0x${string}`): Promise<bigint> {
     return (await this.pub.readContract({
       address: this.address,

@@ -23,6 +23,7 @@ export interface MilestoneRecord {
   blobObjectId: string | null;
   registeredEpoch: number | null;
   endEpoch: number | null;
+  /** Unix seconds the registry stores. Rows indexed before 2026-12-09 hold milliseconds; read with `toUnixSeconds`. */
   evidenceExpiresAt: number | null;
   ciphertextBytes?: number;
   plaintextBytes?: number;
@@ -152,6 +153,7 @@ export interface RegistryStage {
   state: StageStateCode;
   amount: bigint;
   evidenceHash: Hex;
+  /** `uint64` unix seconds as the contract stores it. Pre-fix submissions hold milliseconds on chain. */
   evidenceExpiresAt: number;
   submittedAt: number;
 }

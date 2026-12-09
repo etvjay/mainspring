@@ -3,7 +3,7 @@
  * rule and indexes receipts; it signs nothing. This adapter maps its payloads onto the console's
  * domain types and keeps receipts, stage ids and 6-decimal amounts intact.
  */
-import { RETENTION } from "@mainspring/shared";
+import { RETENTION, toUnixSeconds } from "@mainspring/shared";
 import { formatUnits } from "viem";
 import { API, WALRUS } from "@/config";
 import { shortAddress } from "@/lib/format";
@@ -109,11 +109,15 @@ function party(role: "CLIENT" | "CONTRACTOR" | "VERIFIER", address: string, name
 }
 
 function mapMilestone(raw: Json, agreementId: string, index: number): Milestone {
+  // Rows indexed before 2026-12-09 carry milliseconds in the same field the registry reads as
+  // seconds; toUnixSeconds keeps both readable without rewriting chain history.
+  const retentionExpiresAt = toUnixSeconds(raw.evidenceExpiresAt as number | string | undefined);
   const evidence: Evidence[] = raw.blobId
     ? [
         {
           blobId: String(raw.blobId),
           expiryEpoch: Number(raw.endEpoch ?? 0),
+          ...(retentionExpiresAt ? { retentionExpiresAt } : {}),
           uploadedAt: new Date().toISOString(),
           sizeBytes: Number(raw.ciphertextBytes ?? raw.plaintextBytes ?? 0),
           contentType: "application/octet-stream",
@@ -133,7 +137,7 @@ function mapMilestone(raw: Json, agreementId: string, index: number): Milestone 
     description: String(raw.description ?? raw.note ?? "Stage defined by the agreement policy."),
     amountUsdc: amount(String(raw.amount ?? raw.amountUsdc ?? raw.amount6 ?? "0")),
     state: stateOf(String(raw.state ?? "LOCKED")),
-    dueAt: raw.evidenceExpiresAt ? new Date(Number(raw.evidenceExpiresAt) * 1000).toISOString() : undefined,
+    dueAt: retentionExpiresAt ? new Date(retentionExpiresAt * 1000).toISOString() : undefined,
     evidence,
     submittedAt: raw.submittedAt ? new Date(Number(raw.submittedAt) * 1000).toISOString() : undefined,
     rejectionReason: raw.rejected ? "The verifier rejected this submission." : undefined,
@@ -196,8 +200,11 @@ function mapDetail(raw: Json): AgreementDetail {
     const mapped = mapMilestone(stage, agreement.id, index);
     const amounts = (raw.amounts as string[] | undefined) ?? [];
     mapped.amountUsdc = amount(String(stage.amount ?? amounts[index] ?? "0"));
-    if (stage.evidenceExpiresAt) {
-      mapped.dueAt = new Date(Number(stage.evidenceExpiresAt) * 1000).toISOString();
+    const retentionExpiresAt = toUnixSeconds(stage.evidenceExpiresAt as number | string | undefined);
+    if (retentionExpiresAt) {
+      mapped.dueAt = new Date(retentionExpiresAt * 1000).toISOString();
+      const latest = mapped.evidence[mapped.evidence.length - 1];
+      if (latest) latest.retentionExpiresAt = retentionExpiresAt;
     }
     return mapped;
   });
@@ -298,9 +305,11 @@ class HttpApiClient implements ApiClient {
     );
     input.onProgress?.(1);
     const blobId = String(((raw.blobIds as string[] | undefined) ?? [])[0] ?? "");
+    const retentionExpiresAt = toUnixSeconds(raw.evidenceExpiresAt as number | string | undefined);
     const evidence: Evidence = {
       blobId,
       expiryEpoch: Number((raw.walrus as Json)?.endEpoch ?? 0),
+      ...(retentionExpiresAt ? { retentionExpiresAt } : {}),
       uploadedAt: new Date().toISOString(),
       sizeBytes: Number(raw.ciphertextBytes ?? input.file.size),
       contentType: input.file.type || "application/octet-stream",
@@ -316,7 +325,7 @@ class HttpApiClient implements ApiClient {
       agreementId,
       milestoneId,
       evidenceHash: (stage.evidenceHash as Hex) ?? evidence.evidenceCommitment,
-      evidenceExpiresAt: Number(raw.evidenceExpiresAt ?? 0),
+      evidenceExpiresAt: retentionExpiresAt,
       expectedSigner: String(raw.expectedSigner ?? "") as Hex,
     };
   }

@@ -23,11 +23,12 @@ import { api } from "@/lib/api";
 import { submitEvidenceTx } from "@/lib/chain/registry";
 import type { Evidence } from "@/lib/api/types";
 import { WALRUS, walrusBlob } from "@/config";
+import { toUnixSeconds } from "@mainspring/shared";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
-import { useRegistryMeta } from "@/hooks/use-onchain";
+import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
-import { epochExpiry, formatBytes, formatDate } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { EvidenceRow } from "@/components/evidence";
 import { RoleChip } from "@/components/role-chip";
@@ -40,11 +41,6 @@ import { CardSkeleton, ErrorState } from "@/components/states";
 import { cn } from "@/lib/utils";
 import { findStage } from "@/lib/stage-id";
 
-/** Unix seconds for a blob's last readable epoch; kept out of render so nothing impure runs there. */
-function expiryFromEpoch(expiryEpoch: number, currentEpoch: number) {
-  const remaining = Math.max(1, expiryEpoch - currentEpoch);
-  return Math.floor(Date.now() / 1000) + remaining * WALRUS.epochSeconds;
-}
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
@@ -66,10 +62,17 @@ export default function EvidenceUploadRoute() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const agreement = detail.data?.agreement;
-  const stage = findStage(detail.data?.milestones ?? [], agreementId, stageId);
+  // The registry is the authority for whether a stage is open; the index lags a poll or two and
+  // gating the upload on a stale LOCKED state blocks a stage the chain already opened.
+  const chain = useOnChainAgreement(agreementId, detail.data?.milestones?.length ?? 0);
+  const milestones = withChainState(detail.data?.milestones ?? [], chain.data?.stages);
+  const stage = findStage(milestones, agreementId, stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
   const disputeTail = meta.data?.disputeTail ?? 0;
-  const expiry = epochExpiry(currentEpoch + epochs, currentEpoch);
+  // What the registry will record: the retention being bought, lifted to the contract's floor
+  // (agreement end + dispute tail). This is the one expiry the page counts down to afterwards.
+  const retentionFloor = (agreement?.endsAt ?? 0) + disputeTail + 86_400;
+  const plannedExpiry = new Date(Math.max(Math.floor(now / 1000) + epochs * WALRUS.epochSeconds, retentionFloor) * 1000);
   const canUpload = role === "CONTRACTOR" && stage?.state === "OPEN";
 
   function pick(next: File | null) {
@@ -94,11 +97,12 @@ export default function EvidenceUploadRoute() {
         onProgress: (fraction) => setProgress(fraction),
       });
       if (api.mode === "http" && agreement) {
-        // The registry rejects evidence that expires before the agreement ends
-        // plus the dispute tail, so the console never submits the raw blob
-        // deadline: it lifts it to the on-chain minimum.
+        // The registry takes uint64 unix SECONDS and rejects anything before the agreement end
+        // plus the dispute tail, so the console lifts the service's retention to the on-chain
+        // minimum. result.evidenceExpiresAt is normalised because rows written before the unit
+        // fix hold milliseconds, which is ~1000x the block clock and silently passes the check.
         const floor = (agreement.endsAt ?? 0) + disputeTail + 86_400;
-        const expiresAt = Math.max(result.evidenceExpiresAt ?? 0, expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch), floor);
+        const expiresAt = Math.max(toUnixSeconds(result.evidenceExpiresAt), floor);
         await submitEvidenceTx({
           agreementId: agreement.id as `0x${string}`,
           stageId: stage.index,
@@ -308,12 +312,15 @@ export default function EvidenceUploadRoute() {
               />
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] px-3 py-2.5">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Evidence survives until</p>
-                  <p className="mt-0.5 text-[12.5px] text-foreground">{formatDate(expiry.expiresAt.toISOString())}</p>
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Registry expiry (evidenceExpiresAt)</p>
+                  <p className="mt-0.5 text-[12.5px] text-foreground">{formatDate(plannedExpiry.toISOString())}</p>
+                  <p className="mt-0.5 text-[10px] text-[var(--muted-2)]">
+                    Never earlier than the agreement end plus the {Math.round(disputeTail / 86_400)}-day dispute tail.
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-mono text-[11px] text-foreground">epoch {currentEpoch + epochs}</p>
-                  <p className="text-[10px] text-[var(--muted-2)]">now epoch {currentEpoch} · {WALRUS.epochLabel} epochs</p>
+                  <p className="font-mono text-[11px] text-foreground">{epochs} × {WALRUS.epochLabel}</p>
+                  <p className="text-[10px] text-[var(--muted-2)]">Walrus storage bought in {WALRUS.epochLabel} epochs</p>
                 </div>
               </div>
               {tooShort ? (
