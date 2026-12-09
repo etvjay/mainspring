@@ -31,9 +31,10 @@ RUN pnpm --filter @mainspring/shared build \
 # Self-contained production closure: backend plus @mainspring/shared, no compilers, no test tooling.
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm --filter @mainspring/backend deploy --prod --legacy /out \
+ && mkdir -p /out/ops && cp /out/scripts/fund-writer.mjs /out/ops/fund-writer.mjs \
  && rm -rf /out/src /out/test /out/scripts /out/tsconfig.json /out/vitest.config.ts \
  && find /out/dist -name "*.map" -delete \
- && test -f /out/dist/index.js && test -d /out/migrations && ! ls /out/dist/**/*.map /out/dist/*.map 2>/dev/null
+ && test -f /out/dist/index.js && test -d /out/migrations && test -f /out/ops/fund-writer.mjs && ! ls /out/dist/**/*.map /out/dist/*.map 2>/dev/null
 
 FROM node:${NODE_VERSION}-alpine AS runtime
 ENV NODE_ENV=production \

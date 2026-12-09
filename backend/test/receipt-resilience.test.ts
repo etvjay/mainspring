@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Receipt } from "@mainspring/shared";
 import { describe, expect, it } from "vitest";
 import { writeReceiptWithRetry } from "../src/events/receipt-writeback.js";
+import { Subscriber } from "../src/events/subscriber.js";
 import {
   installProcessGuards,
   onUncaughtException,
@@ -114,5 +115,54 @@ describe("process guards", () => {
     expect(processGuards.lastError).toContain("publisher 429");
     onUnhandledRejection("string reason");
     expect(processGuards.lastError).toContain("string reason");
+  });
+});
+
+describe("passive writeback retry", () => {
+  const subscriberWith = (store: Store, walrus: WalrusStore | null) =>
+    new Subscriber({ arc: {} as never, walrus, store, pollMs: 60_000, writebackRetryMs: 60_000 });
+
+  it("writes back a receipt a previous attempt left behind", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "retry-")));
+    store.appendReceipt(receipt("0x6e0f42ed"));
+    const { walrus, calls } = failingWriter(0);
+    const subscriber = subscriberWith(store, walrus);
+
+    expect(subscriber.health().pendingWritebacks).toBe(1);
+    const result = await subscriber.retryPendingWritebacks();
+
+    expect(result).toEqual({ attempted: 1, written: 1 });
+    expect(calls()).toBe(1);
+    expect(store.writeback("0x6e0f42ed")?.blobId).toBe("blob-1");
+    expect(subscriber.health().pendingWritebacks).toBe(0);
+  });
+
+  it("leaves a receipt that already has a writeback alone", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "retry-")));
+    store.appendReceipt(receipt("0x9738442c"));
+    store.setWriteback("0x9738442c", { blobId: "blob-0", blobObjectId: "obj-0", endEpoch: 12 });
+    const { walrus, calls } = failingWriter(0);
+    const subscriber = subscriberWith(store, walrus);
+
+    const result = await subscriber.retryPendingWritebacks();
+
+    expect(result).toEqual({ attempted: 0, written: 0 });
+    expect(calls()).toBe(0);
+  });
+
+  it("survives a writer that keeps failing and reports the queue instead", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "retry-")));
+    store.appendReceipt(receipt("0xaaaa0001"));
+    store.appendReceipt(receipt("0xaaaa0002"));
+    const { walrus, calls } = failingWriter(Number.POSITIVE_INFINITY);
+    const subscriber = subscriberWith(store, walrus);
+
+    const result = await subscriber.retryPendingWritebacks(1);
+
+    expect(result.attempted).toBe(1);
+    expect(result.written).toBe(0);
+    expect(calls()).toBe(2);
+    expect(subscriber.health().pendingWritebacks).toBe(2);
+    expect(subscriber.health().lastError).toContain("Insufficient balance of WAL");
   });
 });

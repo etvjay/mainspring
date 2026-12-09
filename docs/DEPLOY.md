@@ -152,6 +152,50 @@ sudo systemctl daemon-reload && sudo systemctl enable --now mainspring
 journalctl -u mainspring -f
 ```
 
+## Operating it after the first boot
+
+Four things that will happen and what to do, in the order you will meet them.
+
+**Fund the Sui writer before the first evidence upload.** The service boots and answers `/health` with an
+empty wallet, then evidence uploads fail. Costs measured on this deployment: an evidence blob written for
+`termEpochs` (53) needs **~194 M WAL units plus ~0.002 SUI of gas**; a receipt blob (5 epochs, ~250 bytes)
+needs **18.3 M WAL + ~0.0002 SUI**. One evidence upload is about ten receipts — budget WAL by uploads, not by
+flows, and keep a day's worth ahead. Top up with `requestSuiFromFaucetV3` for SUI, then swap inside the
+running container:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec api node ops/fund-writer.mjs 0.2
+# {"writer":"0x325f…4c6c","before":{…}} {"digest":"FkmyM23V…","status":{"success":true}}
+# {"writer":"0x325f…4c6c","after":{"sui":"1251061199","wal":"1066359856"}}
+```
+
+The script exists because the obvious call does not work first time: `wal_exchange::exchange_all_for_wal`
+returns a `Coin<WAL>` that must be transferred back to the sender or the PTB fails resolution with
+`UnusedValueWithoutDrop`, and the shared `Exchange` object is non-generic — passing a type argument gives
+`VMVerificationOrDeserializationError`.
+
+**Take the WAL coin type from a coin object, not from memory.** The balance query and the PTB both need the
+exact type string, and it differs per network:
+`0x8270feb7375eee355e64fdb69c50abb6b5f9393a722883c1cf45f8e26048810a::wal::WAL` on testnet. Get it from any
+coin the writer owns rather than retyping it:
+
+```bash
+url -s "$SUI_RPC" -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"suix_getAllCoins","params":["<writer-address>",null,5]}'
+```
+
+**After an aborted `balance::split`, restart the process.** A `MoveAbort … balance::split (abort code 2)`
+means the client tried to split more WAL than a single coin held — usually a stale coin reference from a
+previous failed write. The write path keeps the process up (guarded, see below), but the client's coin view
+can stay stale, so `docker compose restart api` (or `systemctl restart mainspring`) clears it. If it recurs,
+top up and restart rather than retrying by hand.
+
+**A failed receipt writeback is retried for you.** The subscriber keeps a queue of receipts with no
+`writeback` and re-attempts them on start and every 60 s, idempotent on the Arc eventId and bounded per pass.
+`GET /api/receipts` reports `written` against `count`, and `/health` carries `pendingWritebacks`,
+`writebackRetries` and `guards`, so a queue that cannot drain is a number you can see instead of a silent
+gap. Nothing needs restarting for it.
+
 ## The one thing most likely to break on first deploy
 
 **The Sui key file is unreadable inside the container.** Every host mounts it differently and the process

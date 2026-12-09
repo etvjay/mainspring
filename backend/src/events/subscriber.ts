@@ -27,6 +27,9 @@ export interface SubscriberHealth {
   errors: number;
   lastError: string | null;
   receipts: number;
+  /** Receipts indexed but never written to Walrus — the queue the passive retry works through. */
+  pendingWritebacks: number;
+  writebackRetries: number;
   lastSuiCheckpoint: string | null;
   lastArcBlock: number | null;
   cursors: unknown;
@@ -42,6 +45,7 @@ export class Subscriber {
     errors: 0,
     lastError: null as string | null,
     receipts: 0,
+    writebackRetries: 0,
     lastSuiCheckpoint: null as string | null,
     lastArcBlock: null as number | null,
   };
@@ -52,6 +56,7 @@ export class Subscriber {
       walrus: WalrusStore | null;
       store: Store;
       pollMs?: number;
+      writebackRetryMs?: number;
     },
   ) {
     this.sui = new SuiGrpcClient({ network: "testnet", baseUrl: config.sui.rpc });
@@ -71,6 +76,7 @@ export class Subscriber {
     this.running = true;
     void this.loopSui();
     void this.loopArc();
+    void this.loopWritebacks();
   }
 
   stop(): void {
@@ -78,7 +84,52 @@ export class Subscriber {
   }
 
   health(): SubscriberHealth {
-    return { running: this.running, ...this.stats, cursors: this.deps.store.cursors() };
+    return {
+      running: this.running,
+      ...this.stats,
+      pendingWritebacks: this.pendingWritebacks().length,
+      cursors: this.deps.store.cursors(),
+    };
+  }
+
+  /** Receipts that were indexed but whose blob never landed. */
+  private pendingWritebacks(): Receipt[] {
+    return this.deps.store.receipts().filter((receipt) => !this.deps.store.hasWriteback(receipt.eventId));
+  }
+
+  /**
+   * Write back receipts a previous attempt left behind — an unfunded writer, a publisher window, a
+   * restarted process. Idempotent on the Arc eventId, bounded per pass, and it never throws, so a queue
+   * that cannot drain stays a reported number instead of a crash. Runs once at start and then on the
+   * configured interval.
+   */
+  async retryPendingWritebacks(limit = 5): Promise<{ attempted: number; written: number }> {
+    const pending = this.pendingWritebacks().slice(0, limit);
+    let written = 0;
+    for (const receipt of pending) {
+      this.stats.writebackRetries++;
+      const result = await writeReceiptWithRetry(this.deps, receipt, { attempts: 2 });
+      if (result.ok) written++;
+      else {
+        this.stats.errors++;
+        this.stats.lastError = `writeback retry: ${result.error}`;
+      }
+    }
+    return { attempted: pending.length, written };
+  }
+
+  private async loopWritebacks(): Promise<void> {
+    const interval = this.deps.writebackRetryMs ?? 60_000;
+    await this.retryPendingWritebacks();
+    while (this.running) {
+      await sleep(interval);
+      if (!this.running) return;
+      try {
+        await this.retryPendingWritebacks();
+      } catch {
+        /* the queue is reported through health; the loop survives */
+      }
+    }
   }
 
   private async withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
