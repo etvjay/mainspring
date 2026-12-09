@@ -14,6 +14,15 @@ import type { Subscriber } from "../events/subscriber.ts";
 import { bus } from "../store/index.ts";
 import { ROUTES } from "./docs.ts";
 
+export type Role = "party" | "verifier";
+
+/** One token per authority. `admin` grants both and is for local development only. */
+export interface ApiTokens {
+  party?: string | null;
+  verifier?: string | null;
+  admin?: string | null;
+}
+
 export interface ApiHandlers {
   registry: `0x${string}`;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
@@ -68,25 +77,41 @@ export function createApi(
   handlers: ApiHandlers,
   subscriber: Subscriber | null,
   port: number,
-  options: { apiToken?: string | null } = {},
+  options: { apiTokens?: ApiTokens } = {},
 ) {
-  const apiToken = options.apiToken ?? null;
+  const apiTokens = options.apiTokens ?? {};
+  /** Which authority a request carries: derived from which configured token it presented. */
+  const rolesFor = (presented: string | string[] | undefined): Set<Role> => {
+    const token = Array.isArray(presented) ? presented[0] : presented;
+    const roles = new Set<Role>();
+    if (!token) return roles;
+    if (apiTokens.admin && token === apiTokens.admin) return new Set<Role>(["party", "verifier"]);
+    if (apiTokens.party && token === apiTokens.party) roles.add("party");
+    if (apiTokens.verifier && token === apiTokens.verifier) roles.add("verifier");
+    return roles;
+  };
+  const configured = Boolean(apiTokens.admin || apiTokens.party || apiTokens.verifier);
+
   const routes: Array<{
     method: "GET" | "POST";
     path: string;
+    /** Authority the route needs. Reads are unguarded. */
+    role?: Role;
     handler: (params: Record<string, string>, body: Record<string, unknown>) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
-    { method: "POST", path: "/api/agreements", handler: (_p, body) => handlers.createAgreement(body) },
+    { method: "POST", path: "/api/agreements", role: "party", handler: (_p, body) => handlers.createAgreement(body) },
     { method: "GET", path: "/api/agreements/:id", handler: (p) => handlers.getAgreement(p.id as string) },
     {
       method: "POST",
       path: "/api/agreements/:id/milestones/:m/open",
+      role: "party",
       handler: (p) => handlers.openMilestone({ id: p.id as string, m: p.m as string }),
     },
     {
       method: "POST",
       path: "/api/agreements/:id/milestones/:m/evidence",
+      role: "party",
       handler: (p, body) => handlers.submitEvidence({ id: p.id as string, m: p.m as string }, body),
     },
     {
@@ -97,6 +122,7 @@ export function createApi(
     {
       method: "POST",
       path: "/api/agreements/:id/milestones/:m/verify",
+      role: "verifier",
       handler: (p) => handlers.verifyMilestone({ id: p.id as string, m: p.m as string }),
     },
     {
@@ -107,10 +133,16 @@ export function createApi(
     {
       method: "POST",
       path: "/api/milestones/:id/decision",
+      role: "verifier",
       handler: (p, body) => handlers.decideMilestone({ id: p.id as string }, body),
     },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
-    { method: "POST", path: "/api/agreements/:id/withdraw", handler: (p) => handlers.withdraw({ id: p.id as string }) },
+    {
+      method: "POST",
+      path: "/api/agreements/:id/withdraw",
+      role: "party",
+      handler: (p) => handlers.withdraw({ id: p.id as string }),
+    },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },
     { method: "GET", path: "/api/receipts/:eventId", handler: (p) => handlers.getReceipt(p.eventId as string) },
   ];
@@ -139,11 +171,15 @@ export function createApi(
           res.end();
           return;
         }
-        // Every mutating route signs with a server-held key (client, payee or verifier). Reads stay
-        // open; writes require the demo token so a public URL cannot be used to attest or spend.
-        if (req.method !== "GET" && apiToken && req.headers["x-api-token"] !== apiToken) {
-          send(res, 401, { error: "missing or invalid x-api-token" });
-          return;
+        // Every mutating route signs with a server-held key. Reads stay open. A party token can
+        // register, evidence and withdraw but never attest; only the verifier token can attest.
+        if (req.method !== "GET" && configured) {
+          const granted = rolesFor(req.headers["x-api-token"]);
+          if (granted.size === 0) {
+            send(res, 401, { error: "missing or invalid x-api-token" });
+            return;
+          }
+          req.headers["x-granted-roles"] = [...granted].join(",");
         }
         if (req.method === "GET" && url.pathname === "/health") {
           send(res, 200, {
@@ -202,7 +238,11 @@ export function createApi(
             // Public addresses of the disposable testnet actors, so the console can label roles.
             demo: handlers.demoActors(),
             // Mutations sign with server-held keys, so they need the demo token; reads are open.
-            auth: { mutations: apiToken ? "x-api-token header required" : "open (no API_TOKEN set)" },
+            auth: {
+              mutations: configured
+                ? "x-api-token required; party token for register/evidence/withdraw, verifier token for verify/decision"
+                : "open (no API_TOKEN* set)",
+            },
             routes: ROUTES,
           });
           return;
@@ -240,6 +280,16 @@ export function createApi(
           if (route.method !== req.method) continue;
           const params = match(route.path, url.pathname);
           if (!params) continue;
+          if (route.role && configured) {
+            const granted = rolesFor(req.headers["x-api-token"]);
+            if (!granted.has(route.role)) {
+              send(res, 403, {
+                error: `this route needs the ${route.role} token`,
+                role: route.role,
+              });
+              return;
+            }
+          }
           const body = req.method === "POST" ? await readJson(req) : {};
           send(res, 200, await route.handler(params, body));
           return;

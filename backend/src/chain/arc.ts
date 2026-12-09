@@ -122,6 +122,34 @@ export class ArcClient {
     });
   }
 
+  /** Payer's USDC balance, used by the spend guard before any escrow is approved. */
+  async usdcBalance(holder: `0x${string}`): Promise<bigint> {
+    return (await this.pub.readContract({
+      address: config.arc.usdc,
+      abi: [
+        {
+          name: "balanceOf",
+          type: "function",
+          stateMutability: "view",
+          inputs: [{ name: "account", type: "address" }],
+          outputs: [{ type: "uint256" }],
+        },
+      ] as unknown as Abi,
+      functionName: "balanceOf",
+      args: [holder],
+    })) as bigint;
+  }
+
+  /** What the payee can currently pull, used by the withdrawal spend guard. */
+  async pendingWithdrawals(payee: `0x${string}`): Promise<bigint> {
+    return (await this.pub.readContract({
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "pendingWithdrawals",
+      args: [payee],
+    })) as bigint;
+  }
+
   async nextSequence(agreementId: `0x${string}`): Promise<bigint> {
     return (await this.pub.readContract({
       address: this.address,

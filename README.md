@@ -116,15 +116,25 @@ cannot drift from what is deployed without failing a test.
 
 The `:m` in a milestone path is the stage identifier; the field name is frozen by spec v0.2.
 
-## Auth
+## Auth, roles and spend guards
 
-The API signs with server-held keys, so every **mutation** (`POST`) needs an `x-api-token` header
-matching `API_TOKEN` when that variable is set; reads stay open. For anything behind a public URL,
-always set one:
+The API signs with server-held keys, so every **mutation** (`POST`) needs an `x-api-token` header.
+Two tokens split the authority so a caller that can register escrow cannot also attest:
+
+| Token env | May call |
+| --- | --- |
+| `API_TOKEN_PARTY` | `POST /api/agreements`, `/:id/sign`, `/open`, `/evidence`, `/withdraw` |
+| `API_TOKEN_VERIFIER` | `POST /api/agreements/:id/milestones/:m/verify`, `POST /api/milestones/:id/decision` |
+| `API_TOKEN` | development only: grants both roles |
+
+`GET` requests are open. A wrong role gets `403 {"error":"this route needs the verifier token"}`, a
+missing token gets `401`. Two spend guards run before any transaction is built: escrow must be at most
+5 USDC per agreement and no more than the payer's on-chain balance, and one withdrawal is capped at
+10 USDC. For anything behind a public URL:
 
 ```bash
-API_TOKEN=$(openssl rand -hex 16) PORT=4000 pnpm dev
-curl -X POST localhost:4000/api/agreements -H "x-api-token: $API_TOKEN" ...
+API_TOKEN_PARTY=$(openssl rand -hex 16) API_TOKEN_VERIFIER=$(openssl rand -hex 16) PORT=4000 pnpm dev
+curl -X POST localhost:4000/api/agreements -H "x-api-token: $API_TOKEN_PARTY" ...
 ```
 
 Every request is logged as one JSON line (method, path, status, caller, mutation), so "who triggered

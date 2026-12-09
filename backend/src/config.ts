@@ -21,11 +21,16 @@ export function fromRoot(path: string): string {
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   /**
-   * When set, every mutating request must carry it as `x-api-token`. Without it the API signs with
-   * the client, payee and verifier keys on behalf of any caller — which is fine on localhost and
-   * unacceptable behind a public URL.
+   * One token per authority. Mutations must present one as `x-api-token`; a party token can
+   * register, evidence and withdraw but never attest, and only the verifier token can attest.
+   * `API_TOKEN` is a development convenience that grants both. With none set the API signs on
+   * behalf of any caller — acceptable on localhost, never behind a public URL.
    */
-  apiToken: process.env.API_TOKEN ?? null,
+  apiTokens: {
+    party: process.env.API_TOKEN_PARTY ?? null,
+    verifier: process.env.API_TOKEN_VERIFIER ?? null,
+    admin: process.env.API_TOKEN ?? null,
+  },
   dataDir: process.env.DATA_DIR ? fromRoot(process.env.DATA_DIR) : join(root, "data"),
   databaseUrl: process.env.DATABASE_URL ?? null,
   arc: {

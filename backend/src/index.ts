@@ -18,6 +18,7 @@ import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
+import { assertEscrowAllowed, assertWithdrawAllowed } from "./guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
 import { verifyMilestone } from "./verifier/engine.ts";
@@ -175,7 +176,11 @@ const api = {
     const policyObjectId = await createSealPolicy(commitment, [contractorAddress, verifierAddress]);
     const policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
 
-    await approveUsdc(amounts.reduce((sum, a) => sum + a, 0n));
+    const total = amounts.reduce((sum, a) => sum + a, 0n);
+    // Spend guard: refuse before approving or registering, so a bad caller never reaches USDC.
+    assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(clientAddress) });
+
+    await approveUsdc(total);
     const tx = await arc.registerAgreement(keys.client, {
       agreementId,
       payee: contractorAddress,
@@ -473,13 +478,16 @@ const api = {
 
   async withdraw({ id }: { id: string }) {
     const agreement = store.getAgreement(id);
+    assertWithdrawAllowed({ pending: await arc.pendingWithdrawals(contractorAddress) });
     const tx = await arc.withdraw(keys.contractor);
     return { agreementId: agreement.agreementId, tx: tx.hash, gasUsed: tx.gasUsed };
   },
 };
 
 subscriber.start();
-const { server } = createApi(api, subscriber, config.port, { apiToken: config.apiToken });
+const { server } = createApi(api, subscriber, config.port, {
+  apiTokens: { party: config.apiTokens.party, verifier: config.apiTokens.verifier, admin: config.apiTokens.admin },
+});
 server.listen(config.port, () => {
   console.log(
     JSON.stringify({ listening: config.port, registry, walrusWriter: walrus.address, chainId: ARC_CHAIN.id }),
