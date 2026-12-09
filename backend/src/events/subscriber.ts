@@ -1,5 +1,3 @@
-import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
-import type { Receipt } from "@mainspring/shared";
 /**
  * Subscriber/relayer.
  *
@@ -8,8 +6,11 @@ import type { Receipt } from "@mainspring/shared";
  * - Receipt writeback is idempotent on the Arc eventId: one Walrus append per receipt, ever.
  * - Every poll is wrapped in bounded exponential-backoff retry so a dropped connection resumes.
  */
+import { randomInt } from "node:crypto";
+import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
+import type { Receipt } from "@mainspring/shared";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { http, createPublicClient, decodeEventLog } from "viem";
+import { http, createPublicClient, decodeEventLog, formatUnits } from "viem";
 import type { Abi, PublicClient } from "viem";
 import type { ArcClient } from "../chain/arc.ts";
 import { config } from "../config.ts";
@@ -30,6 +31,8 @@ export interface SubscriberHealth {
   /** Receipts indexed but never written to Walrus — the queue the passive retry works through. */
   pendingWritebacks: number;
   writebackRetries: number;
+  /** Windows the endpoint asked us to slow down for; a non-zero value is normal during a replay. */
+  arcThrottled: number;
   lastSuiCheckpoint: string | null;
   lastArcBlock: number | null;
   cursors: unknown;
@@ -49,6 +52,7 @@ export class Subscriber {
     lastError: null as string | null,
     receipts: 0,
     writebackRetries: 0,
+    arcThrottled: 0,
     lastSuiCheckpoint: null as string | null,
     lastArcBlock: null as number | null,
   };
@@ -62,6 +66,9 @@ export class Subscriber {
       writebackRetryMs?: number;
       /** Overridable so a test can drive the backfill against a fake RPC. */
       arcPub?: PublicClient;
+      /** Base backoff for a rate-limited window (ms) and the pause between windows. */
+      arcBackoffMs?: number;
+      arcPaceMs?: number;
     },
   ) {
     this.sui = new SuiGrpcClient({ network: "testnet", baseUrl: config.sui.rpc });
@@ -207,16 +214,19 @@ export class Subscriber {
     // Bounded per pass: a long gap resumes next poll instead of holding the loop for thousands of calls.
     while (from <= head && chunks < maxChunks) {
       const to = from + BigInt(this.arcChunk) - 1n > head ? head : from + BigInt(this.arcChunk) - 1n;
-      let logs: Awaited<ReturnType<PublicClient["getLogs"]>>;
-      try {
-        logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to });
-      } catch (error) {
-        // Shrink and stop: the next pass retries the same block, and the failure is visible in health.
+      const fetched = await this.fetchWindow(from, to);
+      if (!fetched.ok) {
+        // A too-wide range is a tuning signal, not a failure: shrink and take the same block again.
+        if (fetched.rangeRefused && this.arcChunk > 100) {
+          this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 4));
+          continue;
+        }
         this.stats.errors++;
-        this.stats.lastError = `arc ${from}-${to}: ${error instanceof Error ? error.message : String(error)}`;
-        this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 4));
+        this.stats.lastError = `arc ${from}-${to}: ${fetched.error}`;
+        if (!fetched.rangeRefused) this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 2));
         break;
       }
+      const logs = fetched.logs;
 
       applied += await this.applyLogs(logs);
       chunks++;
@@ -228,8 +238,92 @@ export class Subscriber {
       });
       this.stats.lastArcBlock = Number(to);
       from = to + 1n;
+      // Gentle between windows: a replay should never look like a burst to a shared endpoint.
+      await sleep(this.deps.arcPaceMs ?? 150);
     }
     return { applied, chunks, caughtUp: from > head };
+  }
+
+  /**
+   * One window, with the endpoint's own limits respected: a rate limit is retried with jittered exponential
+   * backoff (the window is not the problem, the budget is), while a too-wide range shrinks the window. A public
+   * RPC returns `-32005 rate limit exceeded` on a busy replay of a few hundred thousand blocks, and treating
+   * that as a hard failure is what stopped the backfill ever reaching the tip.
+   */
+  private async fetchWindow(
+    from: bigint,
+    to: bigint,
+  ): Promise<
+    | { ok: true; logs: Awaited<ReturnType<PublicClient["getLogs"]>> }
+    | { ok: false; error: string; rangeRefused: boolean }
+  > {
+    const attempts = 5;
+    let delay = this.deps.arcBackoffMs ?? 500;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to });
+        return { ok: true, logs };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const throttled = /rate limit|too many requests|429|-32005/i.test(message);
+        const rangeRefused = /range too large|-32012/i.test(message);
+        if (throttled && attempt < attempts) {
+          this.stats.arcThrottled++;
+          // Full jitter: spread a burst across clients so one replay does not starve the endpoint.
+          await sleep(delay / 2 + randomInt(Math.max(1, Math.floor(delay / 2))));
+          delay = Math.min(delay * 2, 8_000);
+          continue;
+        }
+        return { ok: false, error: message, rangeRefused };
+      }
+    }
+  }
+
+  /**
+   * The chain is the authority, so an agreement the index has never seen (a fresh database, or a replay from
+   * the deployment block) is created from its registration event rather than skipped. Amounts are the one
+   * field the event omits — they are read from the stage structs. A record made this way has no Seal policy
+   * object: this service never drafted it, so it cannot decrypt its evidence, and it says so.
+   */
+  private async createFromChain(
+    agreementId: string,
+    args: Record<string, unknown>,
+    txHash: `0x${string}`,
+    gasUsed: number,
+  ): Promise<void> {
+    const stageCount = Number(args.stageCount ?? 0) || 1;
+    const id = agreementId as `0x${string}`;
+    const amounts = await Promise.all(
+      Array.from({ length: stageCount }, (_unused, index) => this.deps.arc.stageAmount(id, index).catch(() => 0n)),
+    );
+    this.deps.store.putAgreement({
+      agreementId: id,
+      title: "Indexed from the registry",
+      client: String(args.payer),
+      contractor: String(args.payee),
+      verifier: String(args.verifier),
+      amounts: amounts.map((amount) => formatUnits(amount, 6)),
+      termEpochs: Number(args.termEpochs ?? 0),
+      agreementEnd: Number(args.agreementEnd ?? 0),
+      policyHash: args.policyHash as `0x${string}`,
+      policyVersion: Number(args.policyVersion ?? 1),
+      releaseOnApproval: (Number(args.flags ?? 0) & 1) === 1,
+      rule: { all: [] },
+      seal: { packageId: config.sui.packageId, policyObjectId: "", commitment: `0x${"0".repeat(64)}` },
+      status: "FUNDED",
+      createdAt: new Date().toISOString(),
+      tx: { register: txHash, gasUsed },
+      milestones: Array.from({ length: stageCount }, (_unused, index) => ({
+        id: index,
+        state: "LOCKED" as const,
+        evidenceHash: null,
+        blobId: null,
+        blobObjectId: null,
+        registeredEpoch: null,
+        endEpoch: null,
+        evidenceExpiresAt: null,
+      })),
+    });
   }
 
   private async applyLogs(logs: Awaited<ReturnType<PublicClient["getLogs"]>>): Promise<number> {
@@ -315,7 +409,8 @@ export class Subscriber {
         agreement.releaseOnApproval = (Number(args.flags) & 1) === 1;
         agreement.tx = { register: txHash, gasUsed };
       });
-      if (applied) bus.emit("agreement", { agreementId, event: "AgreementRegistered", txHash });
+      if (!applied) await this.createFromChain(agreementId, args, txHash, gasUsed);
+      bus.emit("agreement", { agreementId, event: "AgreementRegistered", txHash });
       return;
     }
 

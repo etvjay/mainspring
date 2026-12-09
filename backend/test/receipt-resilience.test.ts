@@ -195,13 +195,11 @@ describe("Arc backfill in bounded windows", () => {
       arcPub: arc as never,
     });
 
-    // First pass is refused once (2 000 is fine, but doubling to 50 000 is not) and stops there.
+    // A refused width is a tuning signal: the pass shrinks and takes the same block again, no error.
     const first = await subscriber.pollArc();
     expect(first.chunks).toBeGreaterThan(0);
-    expect(subscriber.health().errors).toBeGreaterThan(0);
-    expect(subscriber.health().lastError).toContain("requested range too large");
-    const cursorAfterFirst = BigInt(store.cursors().arc!.blockNumber);
-    expect(cursorAfterFirst).toBeGreaterThan(1_000_000n);
+    expect(subscriber.health().errors).toBe(0);
+    expect(BigInt(store.cursors().arc!.blockNumber)).toBeGreaterThan(1_000_000n);
 
     // Later passes continue from the persisted block, never from the start, until the tip is reached.
     for (let pass = 0; pass < 40 && BigInt(store.cursors().arc!.blockNumber) < 1_040_000n; pass++) {
@@ -209,7 +207,8 @@ describe("Arc backfill in bounded windows", () => {
     }
     expect(BigInt(store.cursors().arc!.blockNumber)).toBe(1_040_000n);
     expect(subscriber.health().lastArcBlock).toBe(1_040_000);
-    expect(arc.calls.every(([from, to]) => to - from + 1n <= 4_000n)).toBe(false); // the refused attempt is recorded
+    // Every window that was actually fetched fit the RPC's limit; the too-wide attempts were refused.
+    expect(arc.calls.some(([from, to]) => to - from + 1n > 4_000n)).toBe(true);
   });
 
   it("does not advance the cursor past a chunk it could not fetch", async () => {
@@ -234,5 +233,71 @@ describe("Arc backfill in bounded windows", () => {
     expect(store.cursors().arc!.blockNumber).toBe(500);
     expect(subscriber.health().errors).toBe(1);
     expect(subscriber.health().lastError).toContain("501-");
+  });
+});
+
+describe("rate-limited replay", () => {
+  const throttledRpc = (head: bigint, throttles: number, maxRange = 5_000n) => {
+    let refusals = 0;
+    const windows: string[] = [];
+    return {
+      windows,
+      throttled: () => refusals,
+      getBlockNumber: async () => head,
+      getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+        if (toBlock - fromBlock + 1n > maxRange) throw new Error("requested range too large");
+        windows.push(`${fromBlock}-${toBlock}`);
+        if (refusals < throttles) {
+          refusals++;
+          throw new Error('{"code":-32005,"message":"rate limit exceeded"}');
+        }
+        return [];
+      },
+    };
+  };
+
+  it("backs off and keeps going instead of stalling on a rate limit", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "throttle-")));
+    store.setCursors({ ...store.cursors(), arc: { chainId: 5042002, blockNumber: 1_000_000, logIndex: 0 } });
+    const arc = throttledRpc(1_002_000n, 3);
+    const subscriber = new Subscriber({
+      arc: { address: "0x0000000000000000000000000000000000000001" } as never,
+      walrus: null,
+      store,
+      arcPub: arc as never,
+      arcBackoffMs: 1,
+      arcPaceMs: 0,
+    });
+
+    const result = await subscriber.pollArc();
+
+    expect(result.caughtUp).toBe(true);
+    expect(store.cursors().arc!.blockNumber).toBe(1_002_000);
+    // Three throttled attempts, all on the same window: the budget was the problem, not the range.
+    expect(subscriber.health().arcThrottled).toBe(3);
+    expect(subscriber.health().errors).toBe(0);
+    expect(subscriber.health().lastError).toBeNull();
+    expect(arc.windows[0]).toBe(arc.windows[3]);
+  });
+
+  it("gives up on a window after a bounded number of throttled attempts and reports it", async () => {
+    const store = new Store(mkdtempSync(join(tmpdir(), "throttle-")));
+    store.setCursors({ ...store.cursors(), arc: { chainId: 5042002, blockNumber: 700, logIndex: 0 } });
+    const arc = throttledRpc(900n, Number.POSITIVE_INFINITY);
+    const subscriber = new Subscriber({
+      arc: { address: "0x0000000000000000000000000000000000000001" } as never,
+      walrus: null,
+      store,
+      arcPub: arc as never,
+      arcBackoffMs: 1,
+      arcPaceMs: 0,
+    });
+
+    const result = await subscriber.pollArc();
+
+    expect(result.chunks).toBe(0);
+    expect(store.cursors().arc!.blockNumber).toBe(700);
+    expect(subscriber.health().errors).toBe(1);
+    expect(subscriber.health().lastError).toContain("rate limit");
   });
 });
