@@ -14,3 +14,5 @@ dist/
 renders/
 .vite/
 coverage/
+
+e2e/

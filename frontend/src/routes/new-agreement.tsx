@@ -120,7 +120,7 @@ export default function NewAgreementRoute() {
     <>
       <PageHeader
         breadcrumb={[{ label: "Agreements", to: "/" }, { label: "New" }]}
-        eyebrow="Client workbench"
+        eyebrow="Client workbench · milestone agreements"
         title="Draft an agreement"
         description="Define the stages and what each releases. The contractor countersigns, escrow is funded in USDC, and every release waits on a verifier attestation."
         actions={

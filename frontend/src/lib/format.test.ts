@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, formatBytes, shortAddress, usdc } from "./format";
+import { countdown, formatBytes, relativeTime, shortAddress, toMillis, usdc } from "./format";
 
 describe("format", () => {
   it("renders USDC with two decimals and an optional symbol", () => {
@@ -26,5 +26,12 @@ describe("format", () => {
   it("counts down across days and hours", () => {
     expect(countdown(2 * 86_400_000 + 3 * 3_600_000).text).toBe("2d 03h 00m");
     expect(countdown(-1).text).toBe("expired");
+  });
+
+  it("reads unix-second timestamps without throwing", () => {
+    const now = 1_796_000_000_000;
+    expect(toMillis("1797662515")).toBe(1_797_662_515_000);
+    expect(relativeTime("1797662515", now)).toMatch(/ago|in /);
+    expect(relativeTime("not-a-date", now)).toBe("recently");
   });
 });

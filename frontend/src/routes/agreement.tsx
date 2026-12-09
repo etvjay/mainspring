@@ -18,6 +18,7 @@ import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
 import { approveUsdc, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
 import { useOnChainAgreement, withChainAgreement, withChainState } from "@/hooks/use-onchain";
+import { api as apiClient } from "@/lib/api";
 import { useConnection } from "wagmi";
 import { nextAction, progressOf } from "@/lib/domain";
 import { formatDate, relativeTime, shortAddress, usdc } from "@/lib/format";
@@ -170,7 +171,11 @@ export default function AgreementRoute() {
     );
   }
 
-  const canFund = role === "CLIENT" && agreement.state !== "COMPLETED" && Number(agreement.fundedUsdc) === 0;
+  const canFund =
+    apiClient.mode === "mock" &&
+    role === "CLIENT" &&
+    agreement.state !== "COMPLETED" &&
+    Number(agreement.fundedUsdc) === 0;
   const onChain = Boolean(chain.data?.agreement);
 
   return (

@@ -142,6 +142,14 @@ export default function StageRoute() {
       title: "Submit stage for review",
       description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
       execute: async () => {
+        if (api.mode === "http") {
+          await api.submitMilestone(stage.id, {});
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
+          ]);
+          return { hash: ("0x" + "00".repeat(32)) as `0x${string}`, simulated: true };
+        }
         const sent = await submitEvidenceTx({
           agreementId: idBytes(agreement.id),
           stageId: stage.index,
@@ -172,6 +180,14 @@ export default function StageRoute() {
       title: "Open stage",
       description: `${stage.title} becomes available to the contractor`,
       execute: async () => {
+        if (api.mode === "http") {
+          await api.submitMilestone(stage.id, {});
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
+          ]);
+          return { hash: ("0x" + "00".repeat(32)) as `0x${string}`, simulated: true };
+        }
         const sent = await openStage({ agreementId: idBytes(agreement.id), stageId: stage.index, account });
         await queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] });
         return sent;
@@ -259,12 +275,12 @@ export default function StageRoute() {
                 </Link>
               </Button>
             ) : null}
-            {role === "CLIENT" && stage.state === "LOCKED" && stage.index > 0 ? (
+            {role === "CONTRACTOR" && stage.state === "LOCKED" ? (
               <Button size="sm" variant="secondary" onClick={() => void open()}>
                 Open stage
               </Button>
             ) : null}
-            {role === "CONTRACTOR" && pending.data && pending.data > 0n ? (
+            {api.mode === "mock" && role === "CONTRACTOR" && pending.data && pending.data > 0n ? (
               <Button size="sm" variant="secondary" onClick={() => void withdraw()}>
                 <Wallet className="size-3.5" aria-hidden />
                 Withdraw {usdc(Number(pending.data) / 1e6)}

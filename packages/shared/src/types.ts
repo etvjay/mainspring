@@ -4,15 +4,15 @@ export type PartyRole = "CLIENT" | "CONTRACTOR" | "VERIFIER";
 export type Verdict = "APPROVE" | "REJECT";
 export type Hex = `0x${string}`;
 
-/** uint8 enum in ReactiveEventRegistry. */
-export const STAGE_STATE = { LOCKED: 0, OPEN: 1, SUBMITTED: 2, PAID: 3 } as const;
+/** uint8 enum in ReactiveEventRegistry. Registration creates LOCKED stages. */
+export const STAGE_STATE = { LOCKED: 1, OPEN: 2, SUBMITTED: 3, PAID: 4 } as const;
 export type StageStateCode = (typeof STAGE_STATE)[keyof typeof STAGE_STATE];
 
-export const STAGE_STATE_LABEL: Record<StageStateCode, MilestoneState> = {
-  0: "LOCKED",
-  1: "OPEN",
-  2: "SUBMITTED",
-  3: "PAID",
+export const STAGE_STATE_LABEL: Record<string, MilestoneState> = {
+  1: "LOCKED",
+  2: "OPEN",
+  3: "SUBMITTED",
+  4: "PAID",
 };
 
 export const ACTION = { APPROVE: 1, REJECT: 2 } as const;
@@ -30,15 +30,33 @@ export interface RegistryPolicy {
   amounts: bigint[];
 }
 
-export interface RegistryAttestation {
+export interface EventAttestation {
   eventId: Hex;
   agreementId: Hex;
   milestoneId: number;
   action: ActionCode;
   evidenceHash: Hex;
+  policyHash: Hex;
+  policyVersion: number;
   actionSequence: bigint;
   deadline: bigint;
 }
+
+export interface AgreementTerms {
+  title: string;
+  agreementId: Hex;
+  payer: Hex;
+  payee: Hex;
+  verifier: Hex;
+  policyHash: Hex;
+  policyVersion: number;
+  stageCount: number;
+  amountsHash: Hex;
+  agreementEnd: bigint;
+}
+
+/** @deprecated use EventAttestation */
+export type RegistryAttestation = EventAttestation;
 
 export interface RegistryAgreement {
   payer: Hex;

@@ -109,6 +109,8 @@ export default function VerifyRoute() {
         stageId: stage.index,
         action: verdict === "APPROVE" ? 1 : 2,
         evidenceHash: latest.evidenceCommitment,
+        policyHash: chain.data?.agreement?.policyHash ?? "0x0000000000000000000000000000000000000000000000000000000000000000",
+        policyVersion: chain.data?.agreement?.policyVersion ?? 1,
         actionSequence: sequence,
         deadline: attestationDeadline(),
       });
@@ -136,7 +138,26 @@ export default function VerifyRoute() {
   }
 
   async function settle() {
-    if (!agreement || !stage || !signed) return;
+    if (!agreement || !stage) return;
+    if (api.mode === "http") {
+      const result = await tx.run({
+        title: "Run verifier and attest",
+        description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
+        execute: async () => {
+          const milestone = await api.decideMilestone(stage.id, { verdict, reason });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+            queryClient.invalidateQueries({ queryKey: ["agreements"] }),
+            queryClient.invalidateQueries({ queryKey: ["events"] }),
+            queryClient.invalidateQueries({ queryKey: ["receipts"] }),
+          ]);
+          return { hash: (milestone.paymentTxHash ?? ("0x" + "00".repeat(32))) as `0x${string}`, simulated: false };
+        },
+      });
+      if (result) toast.success("Verifier attested on Arc");
+      return;
+    }
+    if (!signed) return;
     const account = (status === "connected" && address) || agreement.verifier.address;
     if (registryConfigured && status !== "connected") {
       toast.error("Connect the verifier wallet", {
@@ -482,7 +503,12 @@ deadline: +1 hour`}
                 </div>
               ) : null}
 
-              {alreadyDecided ? (
+              {!signed && !alreadyDecided && api.mode === "http" ? (
+                <Button className="w-full" onClick={() => void settle()} disabled={tx.tx.stage === "pending"}>
+                  {tx.tx.stage === "pending" ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BadgeCheck className="size-3.5" aria-hidden />}
+                  Run verifier &amp; attest
+                </Button>
+              ) : alreadyDecided ? (
                 <Button className="w-full" variant="secondary" asChild>
                   <Link to={`/agreements/${agreement.id}/stages/${stage.id}`}>
                     <BadgeCheck className="size-3.5" aria-hidden />

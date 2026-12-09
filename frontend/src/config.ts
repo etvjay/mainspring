@@ -12,7 +12,10 @@ export const registryConfigured = Boolean(REGISTRY_ADDRESS);
 
 export const API = {
   mode: (import.meta.env.VITE_API_MODE ?? "mock") as "mock" | "http",
-  baseUrl: (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787").replace(/\/$/, ""),
+  baseUrl: (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787").replace(
+    /\/$/,
+    "",
+  ),
 } as const;
 
 export const APP = {

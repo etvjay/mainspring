@@ -37,13 +37,15 @@ describe("Arc chain config", () => {
         milestoneId: 0,
         action: 1,
         evidenceHash: `0x${"3".repeat(64)}`,
+        policyHash: `0x${"4".repeat(64)}`,
+        policyVersion: 1,
         actionSequence: 4n,
         deadline: 1_800_000_000n,
       },
       "0x0000000000000000000000000000000000000001",
     );
-    expect(typed.primaryType).toBe("Attestation");
-    expect(typed.types.Attestation).toHaveLength(7);
+    expect(typed.primaryType).toBe("EventAttestation");
+    expect(typed.types.EventAttestation).toHaveLength(9);
     expect(typed.message.action).toBe(1);
     expect(typed.message.milestoneId).toBe(0);
   });

@@ -329,6 +329,8 @@ export function buildAttestationTypedData(input: {
   stageId: number;
   action: 1 | 2;
   evidenceHash: Hex;
+  policyHash: Hex;
+  policyVersion: number;
   actionSequence: bigint;
   deadline: bigint;
 }) {
@@ -343,6 +345,8 @@ export function buildAttestationTypedData(input: {
       milestoneId: input.stageId,
       action: input.action,
       evidenceHash: input.evidenceHash,
+      policyHash: input.policyHash,
+      policyVersion: input.policyVersion,
       actionSequence: input.actionSequence,
       deadline: input.deadline,
     },

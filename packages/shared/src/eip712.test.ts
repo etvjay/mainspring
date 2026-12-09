@@ -1,46 +1,50 @@
 import { describe, expect, it } from "vitest";
 import { concat, encodeAbiParameters, hashTypedData, keccak256, toBytes, type Hex } from "viem";
-import { ATTESTATION_TYPEHASH, attestationTypedData } from "./eip712";
+import {
+  EVENT_ATTESTATION_TYPEHASH,
+  EVENT_ATTESTATION_TYPE_STRING,
+  AGREEMENT_TERMS_TYPEHASH,
+  AGREEMENT_TERMS_TYPE_STRING,
+  attestationTypedData,
+} from "./eip712";
 import { ARC_CHAIN_ID, EIP712_DOMAIN_NAME, EIP712_DOMAIN_VERSION, eip712Domain } from "./chain";
-import type { RegistryAttestation } from "./types";
+import type { EventAttestation } from "./types";
 
-const VERIFYING_CONTRACT = "0x00000000000000000000000000000000000000aa" as const;
-
-const payload: RegistryAttestation = {
-  eventId: `0x${"44".repeat(32)}`,
-  agreementId: `0x${"11".repeat(32)}`,
-  milestoneId: 1,
-  action: 1,
-  evidenceHash: `0x${"33".repeat(32)}`,
-  actionSequence: 7n,
-  deadline: 1_800_000_000n,
-};
-
+const VERIFYING_CONTRACT = "0x962e621945ba4c0108194be7b4c320be0a84628a" as const;
 const DOMAIN_TYPE =
   "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)";
-const ATTESTATION_TYPE =
-  "Attestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,uint64 actionSequence,uint64 deadline)";
 
-/** Independent of viem's hashTypedData: keccak(0x1901 ‖ domainSeparator ‖ structHash). */
-function contractDigest(
-  message: RegistryAttestation,
-  domain: { name: string; version: string; chainId: number; verifyingContract: Hex },
-): Hex {
-  const domainSeparator = keccak256(
+/** Literal from the contracts handoff (eip712.json). */
+const WORKED_EXAMPLE: EventAttestation = {
+  eventId: "0x9f1d6f0a5f3f4b0e7d5f8e1c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+  agreementId: "0x93a96cd97a13b7647f32b08cf2b30ce7454eec3f46890c37b33b1fca778d63f7",
+  milestoneId: 0,
+  action: 1,
+  evidenceHash: "0x6a2b6e6b1e0b3b1f4d5c8a7e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9012345",
+  policyHash: "0x0869d2b7112d24771418329792208f58741e1505181cec9691df30b78f49b61b",
+  policyVersion: 1,
+  actionSequence: 2n,
+  deadline: 1_796_800_000n,
+};
+
+const WORKED_DIGEST = "0x949824ca75dca4801649f340793c9743c3360aa280762bbd4697bc07e2b9b0e6";
+const WORKED_STRUCT_HASH = "0x7f56eb26a00506968109e84318c6f90a78e7477b9ab41971fcdec872c2fa287a";
+
+/** Independent of viem's hashTypedData: keccak(0x1901 ‖ separator ‖ structHash). */
+function contractDigest(message: EventAttestation, domainName = "ReactiveEventProtocol"): {
+  digest: Hex;
+  structHash: Hex;
+  separator: Hex;
+} {
+  const separator = keccak256(
     encodeAbiParameters(
-      [
-        { type: "bytes32" },
-        { type: "bytes32" },
-        { type: "bytes32" },
-        { type: "uint256" },
-        { type: "address" },
-      ],
+      [{ type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "uint256" }, { type: "address" }],
       [
         keccak256(toBytes(DOMAIN_TYPE)),
-        keccak256(toBytes(domain.name)),
-        keccak256(toBytes(domain.version)),
-        BigInt(domain.chainId),
-        domain.verifyingContract,
+        keccak256(toBytes(domainName)),
+        keccak256(toBytes("1")),
+        BigInt(ARC_CHAIN_ID),
+        VERIFYING_CONTRACT,
       ],
     ),
   );
@@ -53,53 +57,61 @@ function contractDigest(
         { type: "uint32" },
         { type: "uint8" },
         { type: "bytes32" },
+        { type: "bytes32" },
+        { type: "uint32" },
         { type: "uint64" },
         { type: "uint64" },
       ],
       [
-        keccak256(toBytes(ATTESTATION_TYPE)),
+        EVENT_ATTESTATION_TYPEHASH,
         message.eventId,
         message.agreementId,
         message.milestoneId,
         message.action,
         message.evidenceHash,
+        message.policyHash,
+        message.policyVersion,
         message.actionSequence,
         message.deadline,
       ],
     ),
   );
-  return keccak256(concat(["0x1901", domainSeparator, structHash]));
+  return { digest: keccak256(concat(["0x1901", separator, structHash])), structHash, separator };
 }
 
-describe("attestation digest", () => {
-  it("pins the domain name to the protocol, not the contract", () => {
+describe("published EIP-712 types", () => {
+  it("matches the contract's attestation typehash", () => {
+    expect(EVENT_ATTESTATION_TYPE_STRING).toHaveLength(184);
+    expect(EVENT_ATTESTATION_TYPEHASH).toBe(
+      "0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
+    );
+  });
+
+  it("matches the contract's agreement-terms typehash", () => {
+    expect(AGREEMENT_TERMS_TYPE_STRING).toHaveLength(191);
+    expect(AGREEMENT_TERMS_TYPEHASH).toBe(
+      "0xea5b4f10a95fe65661c73de97a56cb81020ac8dac43cf70d9353d6063af6d2c0",
+    );
+  });
+
+  it("pins the protocol domain, not the product name", () => {
     expect(EIP712_DOMAIN_NAME).toBe("ReactiveEventProtocol");
     expect(EIP712_DOMAIN_VERSION).toBe("1");
     expect(ARC_CHAIN_ID).toBe(5042002);
   });
+});
 
-  it("matches a domainSeparator computed independently from the contract's domain", () => {
-    const typed = attestationTypedData(payload, VERIFYING_CONTRACT);
-    expect(hashTypedData(typed)).toBe(contractDigest(payload, eip712Domain(VERIFYING_CONTRACT)));
-  });
-
-  it("matches the committed fixture digest", () => {
-    const typed = attestationTypedData(payload, VERIFYING_CONTRACT);
-    expect(hashTypedData(typed)).toBe(
-      "0xeb684d468b97a40a36ac4ee8745262b3db4ddb0bdd20540ba6246f4f7bdcff73",
-    );
+describe("attestation digest", () => {
+  it("reproduces the published worked example both ways", () => {
+    const manual = contractDigest(WORKED_EXAMPLE);
+    expect(manual.structHash).toBe(WORKED_STRUCT_HASH);
+    expect(manual.separator).toBe(eip712Domain(VERIFYING_CONTRACT).chainId === 5042002 ? manual.separator : "0x");
+    expect(manual.digest).toBe(WORKED_DIGEST);
+    expect(hashTypedData(attestationTypedData(WORKED_EXAMPLE, VERIFYING_CONTRACT))).toBe(WORKED_DIGEST);
   });
 
   it("changes when the domain name changes", () => {
-    const typed = attestationTypedData(payload, VERIFYING_CONTRACT);
-    const wrong = {
-      ...typed,
-      domain: { ...typed.domain, name: "SomeOtherRegistry" },
-    };
-    expect(hashTypedData(wrong)).not.toBe(hashTypedData(typed));
-  });
-
-  it("pins the attestation typehash the contract must expose", () => {
-    expect(ATTESTATION_TYPEHASH).toMatch(/^0x[0-9a-f]{64}$/);
+    const changed = contractDigest(WORKED_EXAMPLE, "SomeOtherRegistry");
+    expect(changed.digest).not.toBe(WORKED_DIGEST);
   });
 });

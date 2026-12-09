@@ -44,8 +44,17 @@ export function formatDate(iso: string) {
   );
 }
 
-export function relativeTime(iso: string, now = Date.now()) {
-  const diff = new Date(iso).getTime() - now;
+export function toMillis(value: string | number | undefined): number {
+  if (value === undefined || value === null || value === "") return NaN;
+  if (typeof value === "number") return value < 1e12 ? value * 1000 : value;
+  if (/^\d+$/.test(value)) return Number(value) < 1e12 ? Number(value) * 1000 : Number(value);
+  return new Date(value).getTime();
+}
+
+export function relativeTime(iso: string | number, now = Date.now()) {
+  const at = toMillis(iso);
+  if (!Number.isFinite(at)) return "recently";
+  const diff = at - now;
   const abs = Math.abs(diff);
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ["day", 86_400_000],

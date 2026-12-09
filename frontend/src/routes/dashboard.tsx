@@ -84,7 +84,7 @@ export default function DashboardRoute() {
   return (
     <>
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="First application · milestone agreements"
         title="Agreement book"
         description="Every stage, its sealed evidence and the value it releases — one book of record for a protocol that cannot see its own payloads."
         actions={
