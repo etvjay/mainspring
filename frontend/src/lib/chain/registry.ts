@@ -243,11 +243,14 @@ export async function attestTx(input: {
   signature: Hex;
   account: Address;
 }) {
+  // The calldata carries seven fields; policyHash/policyVersion are signed into the EIP-712
+  // digest and read from the stored agreement on chain, so they are not part of the struct.
+  const { eventId, agreementId, milestoneId, action, evidenceHash, actionSequence, deadline } = input.attestation;
   return sendCall({
     to: REGISTRY_ADDRESS,
     abi: REGISTRY_ABI,
     functionName: "attest",
-    args: [input.attestation, input.signature],
+    args: [{ eventId, agreementId, milestoneId, action, evidenceHash, actionSequence, deadline }, input.signature],
     account: input.account,
   });
 }
