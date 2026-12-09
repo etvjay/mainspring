@@ -193,18 +193,19 @@ export class Subscriber {
    * while the cursor advanced anyway, silently losing every event in the gap. Each window is applied and its
    * cursor persisted before the next one starts, so a crash mid-backfill resumes rather than restarts.
    */
-  async pollArc(): Promise<{ applied: number; chunks: number }> {
+  async pollArc(maxChunks = 50): Promise<{ applied: number; chunks: number; caughtUp: boolean }> {
     const head = await this.arcPub.getBlockNumber();
     const cursor = this.deps.store.cursors().arc;
     const start = BigInt(cursor?.blockNumber ?? Number(head) - 5) + 1n;
-    if (start > head) return { applied: 0, chunks: 0 };
+    if (start > head) return { applied: 0, chunks: 0, caughtUp: true };
 
     this.stats.arcPolls++;
     let from = start;
     let applied = 0;
     let chunks = 0;
 
-    while (from <= head) {
+    // Bounded per pass: a long gap resumes next poll instead of holding the loop for thousands of calls.
+    while (from <= head && chunks < maxChunks) {
       const to = from + BigInt(this.arcChunk) - 1n > head ? head : from + BigInt(this.arcChunk) - 1n;
       let logs: Awaited<ReturnType<PublicClient["getLogs"]>>;
       try {
@@ -228,7 +229,7 @@ export class Subscriber {
       this.stats.lastArcBlock = Number(to);
       from = to + 1n;
     }
-    return { applied, chunks };
+    return { applied, chunks, caughtUp: from > head };
   }
 
   private async applyLogs(logs: Awaited<ReturnType<PublicClient["getLogs"]>>): Promise<number> {
