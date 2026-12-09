@@ -34,7 +34,7 @@ export interface ApiHandlers {
 
 const CORS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-headers": "content-type",
+  "access-control-allow-headers": "content-type,x-api-token",
   "access-control-allow-methods": "GET,POST,OPTIONS",
 };
 
@@ -64,7 +64,13 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
-export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, port: number) {
+export function createApi(
+  handlers: ApiHandlers,
+  subscriber: Subscriber | null,
+  port: number,
+  options: { apiToken?: string | null } = {},
+) {
+  const apiToken = options.apiToken ?? null;
   const routes: Array<{
     method: "GET" | "POST";
     path: string;
@@ -112,10 +118,31 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
   const server = createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+      const startedAt = Date.now();
+      res.on("finish", () => {
+        // One line per request: without this, "who signed that attestation?" is unanswerable.
+        console.log(
+          JSON.stringify({
+            at: new Date().toISOString(),
+            method: req.method,
+            path: url.pathname,
+            status: res.statusCode,
+            ms: Date.now() - startedAt,
+            mutation: req.method !== "GET",
+            caller: req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? null,
+          }),
+        );
+      });
       try {
         if (req.method === "OPTIONS") {
           res.writeHead(204, CORS);
           res.end();
+          return;
+        }
+        // Every mutating route signs with a server-held key (client, payee or verifier). Reads stay
+        // open; writes require the demo token so a public URL cannot be used to attest or spend.
+        if (req.method !== "GET" && apiToken && req.headers["x-api-token"] !== apiToken) {
+          send(res, 401, { error: "missing or invalid x-api-token" });
           return;
         }
         if (req.method === "GET" && url.pathname === "/health") {
@@ -174,6 +201,8 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
             },
             // Public addresses of the disposable testnet actors, so the console can label roles.
             demo: handlers.demoActors(),
+            // Mutations sign with server-held keys, so they need the demo token; reads are open.
+            auth: { mutations: apiToken ? "x-api-token header required" : "open (no API_TOKEN set)" },
             routes: ROUTES,
           });
           return;

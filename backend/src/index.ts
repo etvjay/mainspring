@@ -479,7 +479,7 @@ const api = {
 };
 
 subscriber.start();
-const { server } = createApi(api, subscriber, config.port);
+const { server } = createApi(api, subscriber, config.port, { apiToken: config.apiToken });
 server.listen(config.port, () => {
   console.log(
     JSON.stringify({ listening: config.port, registry, walrusWriter: walrus.address, chainId: ARC_CHAIN.id }),

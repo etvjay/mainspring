@@ -116,6 +116,20 @@ cannot drift from what is deployed without failing a test.
 
 The `:m` in a milestone path is the stage identifier; the field name is frozen by spec v0.2.
 
+## Auth
+
+The API signs with server-held keys, so every **mutation** (`POST`) needs an `x-api-token` header
+matching `API_TOKEN` when that variable is set; reads stay open. For anything behind a public URL,
+always set one:
+
+```bash
+API_TOKEN=$(openssl rand -hex 16) PORT=4000 pnpm dev
+curl -X POST localhost:4000/api/agreements -H "x-api-token: $API_TOKEN" ...
+```
+
+Every request is logged as one JSON line (method, path, status, caller, mutation), so "who triggered
+that attestation" is answerable after the fact.
+
 ## Operational notes
 
 - **Seal**: one policy package serves every agreement; each agreement gets its own policy object

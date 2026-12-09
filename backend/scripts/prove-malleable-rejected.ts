@@ -107,7 +107,7 @@ try {
   revertReason = "call succeeded — unexpected";
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  revertReason = message.split("\n")[0];
+  revertReason = message.split("\n")[0] ?? message;
 }
 
 console.log(
