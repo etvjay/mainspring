@@ -6,7 +6,8 @@ import { dirname, resolve } from "node:path";
 
 const handoff = process.env.CREW_HANDOFF ?? `${process.env.HOME}/.capy/drive/captain-captain/handoffs/chain.json`;
 const facts = JSON.parse(readFileSync(handoff, "utf8"));
-const auth = facts.api.auth as { partyToken?: string; verifierToken?: string; token?: string };
+/** @type {{ partyToken?: string, verifierToken?: string, token?: string, demoToken?: string, demoScope?: { agreementId?: string } }} */
+const auth = facts.api.auth;
 const out = resolve(import.meta.dirname, "../public/runtime-config.json");
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(
@@ -16,6 +17,9 @@ writeFileSync(
       apiBase: facts.api.baseUrl,
       partyToken: auth.partyToken ?? auth.token ?? "",
       verifierToken: auth.verifierToken ?? auth.token ?? "",
+      // Public build: the demo token can only upload evidence for this one agreement.
+      ...(auth.demoToken ? { demoToken: auth.demoToken } : {}),
+      ...(auth.demoScope?.agreementId ? { demoAgreementId: auth.demoScope.agreementId } : {}),
     },
     null,
     2,

@@ -27,7 +27,7 @@ import type {
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { saveDraftArtifacts } from "@/lib/api/drafts";
-import { apiBaseUrl, partyToken, verifierToken } from "@/lib/runtime-config";
+import { apiBaseUrl, demoAgreementId, demoToken, partyToken, verifierToken } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 type Authority = "read" | "party" | "verifier";
@@ -37,7 +37,27 @@ const ZERO_HASH = `0x${"0".repeat(64)}` as Hex;
 async function request<T>(path: string, init?: RequestInit, role: Authority = "read"): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
-  const token = method === "GET" ? null : role === "verifier" ? await verifierToken() : await partyToken();
+  // A public build carries only the demo token, and only the evidence routes may spend it, only for
+  // the one sandbox agreement it is scoped to.
+  const isEvidenceRoute = path === "/api/evidence/upload" || path.endsWith("/commit");
+  const scopedDemo = isEvidenceRoute ? await demoAgreementId() : null;
+  const namedAgreement = (() => {
+    if (path.includes("/api/milestones/")) {
+      return decodeURIComponent(path.split("/api/milestones/")[1] ?? "").split(":")[0] ?? "";
+    }
+    try {
+      return String((JSON.parse(String(init?.body ?? "{}")) as Json).agreementId ?? "");
+    } catch {
+      return "";
+    }
+  })();
+  const useDemo = Boolean(scopedDemo && namedAgreement.toLowerCase() === scopedDemo.toLowerCase());
+  const token =
+    method === "GET"
+      ? null
+      : role === "verifier"
+        ? await verifierToken()
+        : ((await partyToken()) ?? (useDemo ? await demoToken() : null));
   const base = await apiBaseUrl(API.baseUrl);
   try {
     response = await fetch(`${base}${path}`, {

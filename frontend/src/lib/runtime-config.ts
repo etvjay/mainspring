@@ -10,6 +10,10 @@ interface RuntimeConfig {
   partyToken?: string;
   /** Verifier authority: evaluate sealed evidence. */
   verifierToken?: string;
+  /** Public, disposable token: evidence upload and commit for one sandbox agreement only. */
+  demoToken?: string;
+  /** The one agreement the demo token may touch. */
+  demoAgreementId?: string;
   /** Overrides the build-time API base when the service moves. */
   apiBase?: string;
 }
@@ -41,6 +45,17 @@ export async function partyToken(): Promise<string | null> {
 export async function verifierToken(): Promise<string | null> {
   const config = await runtimeConfig();
   return config.verifierToken?.trim() || config.apiToken?.trim() || null;
+}
+
+/** Public demo token: no authority beyond evidence upload for its sandbox agreement. */
+export async function demoToken(): Promise<string | null> {
+  const config = await runtimeConfig();
+  return config.demoToken?.trim() || null;
+}
+
+export async function demoAgreementId(): Promise<string | null> {
+  const config = await runtimeConfig();
+  return config.demoAgreementId?.trim() || null;
 }
 
 export async function apiBaseUrl(fallback: string): Promise<string> {
