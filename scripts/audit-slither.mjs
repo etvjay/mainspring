@@ -9,6 +9,7 @@ const slither = [process.env.SLITHER, "slither", `${process.env.HOME}/.local/bin
   (candidate) => candidate && existsSync(candidate),
 );
 if (!slither) throw new Error("slither not found: pipx install slither-analyzer, or set SLITHER");
+
 // slither drives forge, so the child needs the foundry bin directory on PATH.
 const PATH = [`${process.env.HOME}/.foundry/bin`, `${process.env.HOME}/.local/bin`, process.env.PATH].join(":");
 try {
@@ -18,39 +19,32 @@ try {
   if (!existsSync(report)) throw error;
 }
 
-const { results } = JSON.parse(readFileSync(report, "utf8"));
 const baselinePath = fileURLToPath(new URL("../security/slither-baseline.json", import.meta.url));
 const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
 const accepted = new Set(baseline.accepted.map((entry) => `${entry.check}:${entry.impact}`));
 
-const findings = (results.detectors ?? []).map((d) => ({
-  check: d.check,
-  impact: d.impact,
-  confidence: d.confidence,
-  description: d.description.split("\n")[0],
+const findings = (JSON.parse(readFileSync(report, "utf8")).results.detectors ?? []).map((detector) => ({
+  check: detector.check,
+  impact: detector.impact,
+  confidence: detector.confidence,
+  description: detector.description.split("\n")[0],
 }));
 
 const blocking = findings.filter(
-  (f) => (f.impact === "High" || f.impact === "Medium") && !accepted.has(`${f.check}:${f.impact}`),
+  (finding) =>
+    (finding.impact === "High" || finding.impact === "Medium") && !accepted.has(`${finding.check}:${finding.impact}`),
 );
+
+const totals = {};
+for (const finding of findings) totals[finding.impact] = (totals[finding.impact] ?? 0) + 1;
 
 console.log(
   JSON.stringify(
     {
-      totals: Object.entries(
-        findings.reduce<Record<string, number>>((acc, f) => {
-          acc[f.impact] = (acc[f.impact] ?? 0) + 1;
-          return acc;
-        }, {}),
-      )
-        .sort()
-        .reduce<Record<string, number>>((acc, [impact, count]) => {
-          acc[impact] = count;
-          return acc;
-        }, {}),
+      totals,
       blocking,
       accepted: baseline.accepted.map((entry) => `${entry.check} (${entry.impact}) — ${entry.reason}`),
-      reported: findings.filter((f) => f.impact !== "High" && f.impact !== "Medium"),
+      reported: findings.filter((finding) => finding.impact !== "High" && finding.impact !== "Medium"),
     },
     null,
     2,
