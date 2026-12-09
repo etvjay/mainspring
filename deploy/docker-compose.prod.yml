@@ -1,0 +1,110 @@
+# Mainspring protocol service, production stack: API + Postgres 16 + Caddy with automatic TLS.
+#
+#   cp deploy/.env.example deploy/.env      # fill it in; deploy/.env is gitignored
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+#
+# Everything restarts unless stopped, logs are capped, and every service has a healthcheck, so a crashed
+# API comes back without a person watching it.
+
+name: mainspring
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mainspring}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-mainspring}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mainspring} -d ${POSTGRES_DB:-mainspring}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: mainspring-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-mainspring}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-mainspring}
+      DATA_DIR: /data
+      # Role tokens. Generate each with `openssl rand -hex 16`; never reuse one across roles.
+      API_TOKEN_PARTY: ${API_TOKEN_PARTY:?set API_TOKEN_PARTY in deploy/.env}
+      API_TOKEN_VERIFIER: ${API_TOKEN_VERIFIER:?set API_TOKEN_VERIFIER in deploy/.env}
+      API_TOKEN_DEMO: ${API_TOKEN_DEMO:-}
+      DEMO_AGREEMENT_ID: ${DEMO_AGREEMENT_ID:-}
+      DEMO_RATE_LIMIT: ${DEMO_RATE_LIMIT:-12}
+      API_TOKEN_PUBLIC: ${API_TOKEN_PUBLIC:-}
+      PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-6}
+      # Chain and storage. REGISTRY_ADDRESS overrides the address compiled into the source tree.
+      REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}
+      ARC_RPC: ${ARC_RPC:-https://rpc.testnet.arc.io}
+      SUI_RPC: ${SUI_RPC:-https://fullnode.testnet.sui.io:443}
+      WALRUS_AGGREGATOR: ${WALRUS_AGGREGATOR:-https://aggregator.walrus-testnet.walrus.space}
+      WALRUS_RELAY: ${WALRUS_RELAY:-https://upload-relay.testnet.walrus.space}
+      SEAL_PACKAGE_ID: ${SEAL_PACKAGE_ID:-}
+      # Labelling defaults for the console's draft form; no keys, addresses only.
+      PAYER_ADDRESS: ${PAYER_ADDRESS:-}
+      PAYEE_ADDRESS: ${PAYEE_ADDRESS:-}
+      VERIFIER_ADDRESS: ${VERIFIER_ADDRESS:-}
+      # Keys are files, never env values: see docs/DEPLOY.md § Key handling.
+      SUI_KEY_FILE: /run/secrets/sui.key
+    volumes:
+      - api-data:/data
+      - ./secrets/sui.key:/run/secrets/sui.key:ro
+      - ./secrets/keys.json:/run/secrets/keys.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4000/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env, e.g. api.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  db-data:
+  api-data:
+  caddy-data:
+  caddy-config:

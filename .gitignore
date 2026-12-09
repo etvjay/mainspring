@@ -17,3 +17,7 @@ data/*.log
 # deploy-time secrets: never bundled, never committed
 frontend/public/runtime-config.json
 api.log
+
+# Deployment kit: real values live on the host, never in git.
+deploy/.env
+deploy/secrets/
