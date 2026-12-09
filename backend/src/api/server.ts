@@ -12,6 +12,9 @@ export interface ApiHandlers {
   submitEvidence(params: { id: string; m: string }, body: Record<string, unknown>): Promise<unknown>;
   simulateVerification(params: { id: string; m: string }): Promise<unknown>;
   verifyMilestone(params: { id: string; m: string }): Promise<unknown>;
+  signAgreement(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
+  decideMilestone(params: { id: string }, body: Record<string, unknown>): Promise<unknown>;
+  walrusClock(): Promise<unknown>;
   withdraw(params: { id: string }): Promise<unknown>;
   listAgreements(): unknown;
   getAgreement(id: string): unknown;
@@ -80,6 +83,17 @@ export function createApi(handlers: ApiHandlers, subscriber: Subscriber | null, 
       path: "/api/agreements/:id/milestones/:m/verify",
       handler: (p) => handlers.verifyMilestone({ id: p.id as string, m: p.m as string }),
     },
+    {
+      method: "POST",
+      path: "/api/agreements/:id/sign",
+      handler: (p, body) => handlers.signAgreement({ id: p.id as string }, body),
+    },
+    {
+      method: "POST",
+      path: "/api/milestones/:id/decision",
+      handler: (p, body) => handlers.decideMilestone({ id: p.id as string }, body),
+    },
+    { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
     { method: "POST", path: "/api/agreements/:id/withdraw", handler: (p) => handlers.withdraw({ id: p.id as string }) },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },
     { method: "GET", path: "/api/receipts/:eventId", handler: (p) => handlers.getReceipt(p.eventId as string) },

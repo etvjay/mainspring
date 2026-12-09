@@ -1,4 +1,4 @@
-import { ARC_CHAIN, MILESTONE_REGISTRY_ABI, WALRUS_EVENTS } from "@milestone/shared";
+import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@milestone/shared";
 import type { Receipt } from "@milestone/shared";
 /**
  * Subscriber/relayer.
@@ -142,7 +142,7 @@ export class Subscriber {
             let decoded: { eventName: string; args?: unknown };
             try {
               decoded = decodeEventLog({
-                abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+                abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
                 data: log.data,
                 topics: log.topics,
               });

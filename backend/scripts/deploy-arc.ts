@@ -1,4 +1,4 @@
-// Deploys MilestoneRegistry to Arc and writes data/deployment.json.
+// Deploys ReactiveEventRegistry to Arc and writes data/deployment.json.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ARC_CHAIN, eip712Domain } from "@milestone/shared";
 import { http, type Abi, createPublicClient, createWalletClient, encodeDeployData, formatEther } from "viem";
@@ -16,7 +16,8 @@ const chain = {
 const pub = createPublicClient({ chain, transport: http(config.arc.rpc) });
 const wallet = createWalletClient({ account, chain, transport: http(config.arc.rpc) });
 
-const artifact = JSON.parse(readFileSync("contracts/out/MilestoneRegistry.sol/MilestoneRegistry.json", "utf8")) as {
+const artifactPath = fromRoot("contracts/out/ReactiveEventRegistry.sol/ReactiveEventRegistry.json");
+const artifact = JSON.parse(readFileSync(artifactPath, "utf8")) as {
   abi: readonly unknown[];
   bytecode: { object: `0x${string}` };
 };

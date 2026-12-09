@@ -13,7 +13,7 @@ import { config } from "../config.ts";
 
 /** An agreement is COMPLETE once every milestone reached a terminal state; escrow can still be withdrawn. */
 export function agreementStatus(milestones: AgreementRecord["milestones"]): AgreementRecord["status"] {
-  const settled = milestones.every((m) => m.state === "PAID" || m.state === "REJECTED");
+  const settled = milestones.every((m) => m.state === "SETTLED" || m.state === "REJECTED");
   return settled ? "COMPLETE" : "FUNDED";
 }
 

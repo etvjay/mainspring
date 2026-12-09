@@ -17,8 +17,8 @@ const log = (step: string, extra: unknown) => console.log(JSON.stringify({ step,
 
 const { json: agreement } = (await call("POST", "/api/agreements", {
   title: "Demo: website redesign",
-  milestoneCount: 2,
-  amountPerMilestone: "1",
+  amounts: ["1", "1"],
+  releaseOnApproval: true,
   termEpochs: 53,
   agreementEndDays: 10,
   rule: {

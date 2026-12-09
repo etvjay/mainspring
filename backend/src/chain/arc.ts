@@ -1,4 +1,4 @@
-import { ARC_CHAIN, ATTESTATION_TYPES, MILESTONE_REGISTRY_ABI, eip712Domain } from "@milestone/shared";
+import { ARC_CHAIN, ATTESTATION_TYPES, REACTIVE_EVENT_REGISTRY_ABI, eip712Domain } from "@milestone/shared";
 /**
  * Arc client.
  *
@@ -73,66 +73,59 @@ export class ArcClient {
     return { hash, gasUsed: Number(receipt.gasUsed) };
   }
 
+  /** The policy is registration data: stage count, per-stage amounts and release semantics. */
   registerAgreement(
     key: `0x${string}`,
     args: {
       agreementId: `0x${string}`;
-      contractor: `0x${string}`;
+      payee: `0x${string}`;
       verifier: `0x${string}`;
-      policyHash: `0x${string}`;
-      policyVersion: number;
-      milestoneCount: number;
-      amountPerMilestone: bigint;
-      agreementEnd: bigint;
-      termEpochs: number;
+      policy: {
+        policyHash: `0x${string}`;
+        policyVersion: number;
+        termEpochs: number;
+        agreementEnd: bigint;
+        flags: number;
+        amounts: bigint[];
+      };
     },
   ): Promise<TxResult> {
     return this.send(key, {
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
       functionName: "registerAgreement",
-      args: [
-        args.agreementId,
-        args.contractor,
-        args.verifier,
-        args.policyHash,
-        args.policyVersion,
-        args.milestoneCount,
-        args.amountPerMilestone,
-        args.agreementEnd,
-        args.termEpochs,
-      ],
+      args: [args.agreementId, args.payee, args.verifier, args.policy],
     });
   }
 
-  openMilestone(key: `0x${string}`, agreementId: `0x${string}`, milestoneId: number): Promise<TxResult> {
+  openStage(key: `0x${string}`, agreementId: `0x${string}`, stageId: number): Promise<TxResult> {
     return this.send(key, {
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
-      functionName: "openMilestone",
-      args: [agreementId, milestoneId],
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "openStage",
+      args: [agreementId, stageId],
     });
   }
 
-  submitMilestone(
+  submitEvidence(
     key: `0x${string}`,
     agreementId: `0x${string}`,
-    milestoneId: number,
+    stageId: number,
     evidenceHash: `0x${string}`,
     evidenceExpiresAt: bigint,
   ): Promise<TxResult> {
     return this.send(key, {
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
-      functionName: "submitMilestone",
-      args: [agreementId, milestoneId, evidenceHash, evidenceExpiresAt],
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "submitEvidence",
+      args: [agreementId, stageId, evidenceHash, evidenceExpiresAt],
     });
   }
 
   async nextSequence(agreementId: `0x${string}`): Promise<bigint> {
     return (await this.pub.readContract({
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
       functionName: "nextSequence",
       args: [agreementId],
     })) as bigint;
@@ -141,7 +134,7 @@ export class ArcClient {
   async policyOf(agreementId: `0x${string}`): Promise<{ hash: `0x${string}`; version: number }> {
     const agreement = (await this.pub.readContract({
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
       functionName: "agreements",
       args: [agreementId],
     })) as readonly unknown[];
@@ -181,16 +174,18 @@ export class ArcClient {
     });
     const tx = await this.send(key, {
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
       functionName: "attest",
       args: [
-        args.eventId,
-        args.agreementId,
-        args.milestoneId,
-        args.action,
-        args.evidenceHash,
-        actionSequence,
-        args.deadline,
+        {
+          eventId: args.eventId,
+          agreementId: args.agreementId,
+          milestoneId: args.milestoneId,
+          action: args.action,
+          evidenceHash: args.evidenceHash,
+          actionSequence,
+          deadline: args.deadline,
+        },
         signature,
       ],
     });
@@ -200,7 +195,7 @@ export class ArcClient {
   withdraw(key: `0x${string}`): Promise<TxResult> {
     return this.send(key, {
       address: this.address,
-      abi: MILESTONE_REGISTRY_ABI as unknown as Abi,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
       functionName: "withdraw",
       args: [],
     });
