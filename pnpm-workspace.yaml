@@ -1,0 +1,7 @@
+packages:
+  - frontend
+  - packages/*
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.108.7'
+  - '@tanstack/react-query@5.108.7'
+  - lucide-react@1.89.0
