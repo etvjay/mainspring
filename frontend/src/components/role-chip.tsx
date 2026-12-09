@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
 
 const ICON = { CLIENT: Building2, CONTRACTOR: Wrench, VERIFIER: ShieldCheck };
 const TONE = {
-  CLIENT: "border-[rgba(124,166,255,0.22)] bg-[rgba(124,166,255,0.08)] text-[#9dbdff]",
-  CONTRACTOR: "border-[rgba(240,180,76,0.22)] bg-[rgba(240,180,76,0.08)] text-[#f0c37c]",
-  VERIFIER: "border-[rgba(183,156,255,0.22)] bg-[rgba(183,156,255,0.08)] text-[#c9b6ff]",
+  CLIENT: "border-[rgba(124,166,255,0.22)] bg-[rgba(124,166,255,0.08)] text-[#2a4f9e]",
+  CONTRACTOR: "border-[rgba(240,180,76,0.22)] bg-[rgba(240,180,76,0.08)] text-[#7a5008]",
+  VERIFIER: "border-[rgba(183,156,255,0.22)] bg-[rgba(183,156,255,0.08)] text-[#553ba0]",
 };
 
 export function RoleChip({ role, className }: { role: Role; className?: string }) {

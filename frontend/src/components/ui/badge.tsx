@@ -8,11 +8,11 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "border-[var(--line-strong)] bg-white/[0.05] text-foreground/90",
-        gold: "border-[rgba(240,180,76,0.28)] bg-[rgba(240,180,76,0.1)] text-[#f3c473]",
-        teal: "border-[rgba(69,214,160,0.25)] bg-[rgba(69,214,160,0.09)] text-[#6fe3b6]",
-        violet: "border-[rgba(183,156,255,0.25)] bg-[rgba(183,156,255,0.1)] text-[#c9b6ff]",
-        danger: "border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.1)] text-[#ff9494]",
-        info: "border-[rgba(124,166,255,0.26)] bg-[rgba(124,166,255,0.1)] text-[#9dbdff]",
+        gold: "border-[rgba(184,122,18,0.3)] bg-[rgba(184,122,18,0.1)] text-[#7a5008]",
+        teal: "border-[rgba(69,214,160,0.25)] bg-[rgba(69,214,160,0.09)] text-[#0f6b3f]",
+        violet: "border-[rgba(183,156,255,0.25)] bg-[rgba(183,156,255,0.1)] text-[#553ba0]",
+        danger: "border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.1)] text-[#a02a22]",
+        info: "border-[rgba(124,166,255,0.26)] bg-[rgba(124,166,255,0.1)] text-[#2a4f9e]",
         muted: "border-[var(--line)] bg-transparent text-muted-foreground",
         outline: "border-[var(--line-strong)] bg-transparent text-muted-foreground",
       },

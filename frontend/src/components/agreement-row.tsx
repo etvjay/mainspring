@@ -36,7 +36,7 @@ export function AgreementRow({
     <Link
       to={`/agreements/${agreement.id}`}
       className={cn(
-        "group relative block overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[rgba(255,255,255,0.16)] hairline",
+        "group relative block overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-elevated)] p-4 transition-colors hover:border-[rgba(8,18,14,0.22)] hairline",
         waitingOnYou && "border-[rgba(240,180,76,0.28)]",
       )}
     >
@@ -54,7 +54,7 @@ export function AgreementRow({
               <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--muted-2)]">{agreement.code}</span>
               <AgreementStateBadge state={agreement.state} />
               {waitingOnYou ? (
-                <span className="rounded border border-[rgba(240,180,76,0.3)] bg-[rgba(240,180,76,0.09)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#f0c37c]">
+                <span className="rounded border border-[rgba(240,180,76,0.3)] bg-[rgba(240,180,76,0.09)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#7a5008]">
                   your move
                 </span>
               ) : null}

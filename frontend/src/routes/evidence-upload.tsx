@@ -191,14 +191,8 @@ export default function EvidenceUploadRoute() {
               <p className="text-[11px] text-muted-foreground">PDF, ZIP, CSV or design exports. 25 MB per envelope.</p>
             </CardHeader>
             <CardContent>
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Drop a file here or browse"
+              <label
                 onClick={() => inputRef.current?.click()}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
-                }}
                 onDragOver={(event) => {
                   event.preventDefault();
                   setDragging(true);
@@ -210,10 +204,10 @@ export default function EvidenceUploadRoute() {
                   pick(event.dataTransfer.files[0] ?? null);
                 }}
                 className={cn(
-                  "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
+                  "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors focus-within:border-[rgba(240,180,76,0.6)]",
                   dragging
                     ? "border-[rgba(240,180,76,0.6)] bg-[rgba(240,180,76,0.06)]"
-                    : "border-[var(--line-strong)] bg-[var(--panel-inset)] hover:border-white/25 hover:bg-[rgba(8,18,14,0.03)]",
+                    : "border-[var(--line-strong)] bg-[var(--panel-inset)] hover:border-[rgba(8,18,14,0.28)] hover:bg-[rgba(8,18,14,0.03)]",
                 )}
               >
                 <div className="flex size-10 items-center justify-center rounded-full border border-[var(--line)] bg-[rgba(8,18,14,0.04)]">
@@ -230,7 +224,7 @@ export default function EvidenceUploadRoute() {
                   onChange={(event) => pick(event.target.files?.[0] ?? null)}
                   accept=".pdf,.zip,.csv,.fig,.png,.jpg,.jpeg,.md,.txt,.json"
                 />
-              </div>
+              </label>
 
               {file ? (
                 <div className="mt-3 flex items-center gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
@@ -251,7 +245,7 @@ export default function EvidenceUploadRoute() {
 
               {error ? (
                 <div className="mt-3 flex items-start gap-2 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3">
-                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#ff9494]" aria-hidden />
+                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#a02a22]" aria-hidden />
                   <p className="text-[11px] leading-relaxed text-muted-foreground">{error}</p>
                 </div>
               ) : null}
@@ -280,7 +274,7 @@ export default function EvidenceUploadRoute() {
                     className={cn(
                       "cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors",
                       epochs === preset
-                        ? "border-[rgba(240,180,76,0.4)] bg-[rgba(240,180,76,0.1)] text-[#f0c37c]"
+                        ? "border-[rgba(240,180,76,0.4)] bg-[rgba(240,180,76,0.1)] text-[#7a5008]"
                         : "border-[var(--line-strong)] text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -323,7 +317,7 @@ export default function EvidenceUploadRoute() {
               </div>
               {tooShort ? (
                 <div className="flex items-start gap-2 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3">
-                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#ff9494]" aria-hidden />
+                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#a02a22]" aria-hidden />
                   <p className="text-[11px] leading-relaxed text-muted-foreground">
                     Under ten epochs the blob can lapse before a dispute resolves. The on-chain receipt will still exist,
                     pointing at bytes nobody can fetch.
@@ -350,7 +344,7 @@ export default function EvidenceUploadRoute() {
                     </span>
                     <span className="font-mono text-foreground">{Math.round(progress * 100)}%</span>
                   </div>
-                  <Progress value={progress * 100} />
+                  <Progress value={progress * 100} label="Sealing and publishing evidence" />
                 </div>
               ) : null}
 

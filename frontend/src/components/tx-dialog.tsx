@@ -57,7 +57,7 @@ export function TxDialog({
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] ${
                       tx.signer.source === "service"
-                        ? "border-[rgba(224,169,74,0.35)] text-[#e0a94a]"
+                        ? "border-[rgba(224,169,74,0.35)] text-[#7a5008]"
                         : "border-[rgba(69,214,160,0.3)] text-[var(--teal)]"
                     }`}
                   >
@@ -72,14 +72,14 @@ export function TxDialog({
                 <p className="mt-1 text-[11.5px] text-muted-foreground">Unknown signer</p>
               )}
               {tx.signer?.source === "service" ? (
-                <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#e0a94a]">
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#7a5008]">
                   This step is relayed by the protocol service, which holds the verifier key. No party wallet signs it.
                 </p>
               ) : null}
               <span className="mt-3 block text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">Transaction</span>
               <p className="mt-1 break-all font-mono text-[11px] text-foreground">{tx.hash}</p>
               {tx.simulated ? (
-                <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#e0a94a]">
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#7a5008]">
                   Simulated: no registry address is configured in this build, so the UI followed the same state machine
                   with a locally generated hash.
                 </p>
@@ -100,7 +100,7 @@ export function TxDialog({
 
         {tx.stage === "error" ? (
           <div className="flex items-start gap-3 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3.5">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[#a02a22]" aria-hidden />
             <p className="text-[12px] leading-relaxed text-muted-foreground">{tx.error}</p>
           </div>
         ) : null}

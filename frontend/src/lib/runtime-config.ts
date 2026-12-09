@@ -14,6 +14,11 @@ interface RuntimeConfig {
   demoToken?: string;
   /** The one agreement the demo token may touch. */
   demoAgreementId?: string;
+  /**
+   * Draft-only token for the published build: create and register an agreement,
+   * nothing else. Rate limited and capped server-side, so it can ship publicly.
+   */
+  publicToken?: string;
   /** Overrides the build-time API base when the service moves. */
   apiBase?: string;
 }
@@ -33,7 +38,9 @@ async function load(): Promise<RuntimeConfig> {
 export function runtimeConfig(): Promise<RuntimeConfig> {
   pending ??= load().then((config) => {
     // a missing or unreachable row is not a configuration: retry next time
-    if (!config.partyToken && !config.verifierToken && !config.apiBase) pending = null;
+    if (!config.partyToken && !config.verifierToken && !config.publicToken && !config.demoToken && !config.apiBase) {
+      pending = null;
+    }
     return config;
   });
   return pending;
@@ -57,4 +64,22 @@ export async function demoToken(): Promise<string | null> {
 export async function demoAgreementId(): Promise<string | null> {
   const config = await runtimeConfig();
   return config.demoAgreementId?.trim() || null;
+}
+
+/**
+ * Token for the one write the published sandbox allows: drafting an agreement.
+ * Falls back to the public token when the deployment has no party token, so a
+ * judge can create and register from the live site without any other access.
+ */
+export async function draftToken(): Promise<string | null> {
+  const config = await runtimeConfig();
+  return (config.partyToken ?? config.publicToken)?.trim() || null;
+}
+
+/** True when this deployment can draft but holds no party or verifier token. */
+export async function isPublicSandbox(): Promise<boolean> {
+  const config = await runtimeConfig();
+  const party = config.partyToken?.trim();
+  const publicToken = config.publicToken?.trim();
+  return Boolean(publicToken) && !party;
 }

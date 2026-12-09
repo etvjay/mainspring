@@ -11,12 +11,12 @@ const buttonVariants = cva(
         default:
           "bg-[var(--gold)] text-[#171204] shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_8px_24px_-12px_rgba(240,180,76,0.5)] hover:bg-[#f6c35f]",
         secondary:
-          "border border-[var(--line-strong)] bg-white/[0.055] text-foreground hover:bg-white/[0.09]",
+          "border border-[var(--line-strong)] bg-[rgba(8,18,14,0.045)] text-foreground hover:bg-[rgba(8,18,14,0.10)]",
         outline:
-          "border border-[var(--line-strong)] bg-transparent text-foreground hover:border-white/25 hover:bg-white/[0.04]",
+          "border border-[var(--line-strong)] bg-transparent text-foreground hover:border-white/25 hover:bg-[rgba(8,18,14,0.05)]",
         ghost: "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
         destructive:
-          "border border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.12)] text-[#ff8f8f] hover:bg-[rgba(255,112,112,0.2)]",
+          "border border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.12)] text-[#a02a22] hover:bg-[rgba(255,112,112,0.2)]",
         link: "text-gold underline-offset-4 hover:underline",
       },
       size: {

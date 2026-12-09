@@ -13,7 +13,7 @@ export function SystemStrip({ status, eventCount }: { status: StreamStatus; even
   const clock = useWalrusClock();
 
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-[var(--line)] bg-[#0a0d12]/70 px-4 py-2.5">
+    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel-inset)] px-4 py-2.5">
       <div className="flex items-center gap-2">
         <span className="size-1.5 rounded-full bg-[var(--teal)] animate-dot" aria-hidden />
         <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--muted-2)]">Arc</span>
@@ -46,7 +46,7 @@ export function SystemStrip({ status, eventCount }: { status: StreamStatus; even
         {registryConfigured ? (
           <span className="font-mono text-[11px] text-foreground">{shortAddress(REGISTRY_ADDRESS)}</span>
         ) : (
-          <span className="rounded border border-[rgba(240,180,76,0.3)] bg-[rgba(240,180,76,0.08)] px-1.5 py-0.5 text-[10px] text-[#f0c37c]">
+          <span className="rounded border border-[rgba(240,180,76,0.3)] bg-[rgba(240,180,76,0.08)] px-1.5 py-0.5 text-[10px] text-[#7a5008]">
             writes simulated
           </span>
         )}

@@ -297,7 +297,7 @@ export default function StageRoute() {
 
       {stage.rejectionReason ? (
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3.5">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#a02a22]" aria-hidden />
           <div>
             <p className="text-[12px] font-medium text-foreground">Verifier rejected this submission</p>
             <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{stage.rejectionReason}</p>

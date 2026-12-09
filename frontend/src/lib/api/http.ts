@@ -27,7 +27,7 @@ import type {
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
 import { saveDraftArtifacts } from "@/lib/api/drafts";
-import { demoAgreementId, demoToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
+import { demoAgreementId, demoToken, draftToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 type Authority = "read" | "party" | "verifier";
@@ -38,7 +38,8 @@ async function request<T>(path: string, init?: RequestInit, authority: Authority
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
   // The route decides the role; a caller may also name it explicitly. A public build may hold only
-  // the demo token, spent solely on evidence routes for the one sandbox agreement it is scoped to.
+  // the demo token, spent solely on evidence routes for the one sandbox agreement it is scoped to,
+  // or only the draft-only public token, spent solely on drafting a new agreement.
   const role: ApiRole =
     authority === "verifier" || /(verify|decision|evaluate|simulate)$/.test(path) ? "verifier" : "party";
   const isEvidenceRoute = path === "/api/evidence/upload" || path.endsWith("/commit");
@@ -54,8 +55,11 @@ async function request<T>(path: string, init?: RequestInit, authority: Authority
     }
   })();
   const useDemo = Boolean(scopedDemo && namedAgreement.toLowerCase() === scopedDemo.toLowerCase());
+  const isDraftRoute = path === "/api/agreements/draft";
   const token =
-    method === "GET" ? null : ((await mutationToken(role)) ?? (useDemo ? await demoToken() : null));
+    method === "GET"
+      ? null
+      : ((await mutationToken(role)) ?? (useDemo ? await demoToken() : null) ?? (isDraftRoute ? await draftToken() : null));
   if (method !== "GET" && !token) {
     throw new ApiError(
       `This build has no ${role === "verifier" ? "verifier" : "party"} token, so it cannot send writes. Add ${role}Token to public/runtime-config.json.`,

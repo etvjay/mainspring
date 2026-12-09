@@ -384,7 +384,7 @@ export default function AgreementRoute() {
                     <ExternalLink className="size-2.5" aria-hidden />
                   </a>
                 ) : (
-                  <span className="text-[10px] text-[#e0a94a]">not configured</span>
+                  <span className="text-[10px] text-[#7a5008]">not configured</span>
                 )}
               </div>
               <div className="flex items-center justify-between gap-2">

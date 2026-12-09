@@ -14,8 +14,8 @@ const toneText: Record<string, string> = {
   gold: "text-[var(--gold)] border-[rgba(240,180,76,0.3)] bg-[rgba(240,180,76,0.1)]",
   teal: "text-[var(--teal)] border-[rgba(69,214,160,0.3)] bg-[rgba(69,214,160,0.1)]",
   violet: "text-[var(--violet)] border-[rgba(183,156,255,0.3)] bg-[rgba(183,156,255,0.1)]",
-  danger: "text-[#ff9494] border-[rgba(255,112,112,0.3)] bg-[rgba(255,112,112,0.1)]",
-  info: "text-[#9dbdff] border-[rgba(124,166,255,0.3)] bg-[rgba(124,166,255,0.1)]",
+  danger: "text-[#a02a22] border-[rgba(255,112,112,0.3)] bg-[rgba(255,112,112,0.1)]",
+  info: "text-[#2a4f9e] border-[rgba(124,166,255,0.3)] bg-[rgba(124,166,255,0.1)]",
   muted: "text-muted-foreground border-[var(--line)] bg-[rgba(8,18,14,0.04)]",
 };
 
@@ -131,15 +131,15 @@ export function EventFeed({
                             className={cn(
                               "rounded border px-1.5 py-0.5 text-[9.5px]",
                               event.data.verdict === "APPROVE"
-                                ? "border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] text-[#6fe3b6]"
-                                : "border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.08)] text-[#ff9494]",
+                                ? "border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] text-[#0f6b3f]"
+                                : "border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.08)] text-[#a02a22]",
                             )}
                           >
                             attestation {event.data.verdict.toLowerCase()}
                           </span>
                         ) : null}
                         {event.type === "PAYMENT_EXECUTED" ? (
-                          <span className="rounded border border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] px-1.5 py-0.5 text-[9.5px] text-[#6fe3b6]">
+                          <span className="rounded border border-[rgba(69,214,160,0.28)] bg-[rgba(69,214,160,0.08)] px-1.5 py-0.5 text-[9.5px] text-[#0f6b3f]">
                             receipt
                           </span>
                         ) : null}
@@ -155,8 +155,8 @@ export function EventFeed({
                             className={cn(
                               "rounded border px-1 py-px text-[9px] uppercase tracking-[0.1em]",
                               isParty(signers.data[event.txHash])
-                                ? "border-[rgba(69,214,160,0.3)] text-[#6fe3b6]"
-                                : "border-[rgba(224,169,74,0.35)] text-[#e0a94a]",
+                                ? "border-[rgba(69,214,160,0.3)] text-[#0f6b3f]"
+                                : "border-[rgba(224,169,74,0.35)] text-[#7a5008]",
                             )}
                           >
                             {isParty(signers.data[event.txHash]) ? "party key" : "service relay"}

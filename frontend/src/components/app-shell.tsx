@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Activity, BookOpen, FilePlus2, LayoutDashboard, Link2, Menu, ShieldCheck } from "lucide-react";
 import { useAgreements } from "@/hooks/use-api";
@@ -11,6 +11,7 @@ import { Brand } from "@/components/brand";
 import { WalletButton } from "@/components/wallet-button";
 import { ChainBanner } from "@/components/chain-banner";
 import { api } from "@/lib/api";
+import { isPublicSandbox } from "@/lib/runtime-config";
 import { PersonaSwitcher } from "@/components/persona-switcher";
 import { AgreementStateBadge } from "@/components/state-badge";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +23,29 @@ const NAV = [
   { to: "/app/chain", label: "Chain state", icon: Link2, end: false },
   { to: "/app/reviewers", label: "For reviewers", icon: BookOpen, end: false },
 ];
+
+function SandboxNotice() {
+  const [sandbox, setSandbox] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void isPublicSandbox().then((value) => {
+      if (live) setSandbox(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!sandbox) return null;
+  return (
+    <div className="border-b border-[var(--line)] bg-[var(--panel-inset)]">
+      <p className="mx-auto w-full max-w-[1440px] px-5 py-2 text-[11px] text-muted-foreground lg:px-8">
+        <span className="font-medium text-foreground">Public sandbox.</span> Drafting and registering run on Arc
+        testnet with test USDC. This build holds a draft-only token, so signing, attestation and withdrawal run
+        from the parties&apos; own wallets.
+      </p>
+    </div>
+  );
+}
 
 function sectionTitle(pathname: string) {
   if (pathname === "/app" || pathname === "/app/") return "Agreements";
@@ -56,7 +80,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </p>
         {api.mode === "mock" ? (
           <p
-            className="mt-2 rounded-md border border-[rgba(224,169,74,0.4)] bg-[rgba(224,169,74,0.08)] px-2 py-1.5 text-[10px] leading-relaxed text-[#e0a94a]"
+            className="mt-2 rounded-md border border-[rgba(224,169,74,0.4)] bg-[rgba(224,169,74,0.08)] px-2 py-1.5 text-[10px] leading-relaxed text-[#7a5008]"
             role="status"
           >
             Sample data: no protocol connection in this build. Every amount below is invented.
@@ -75,7 +99,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               cn(
                 "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-medium transition-colors",
                 isActive
-                  ? "bg-white/[0.06] text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]"
+                  ? "bg-[rgba(8,18,14,0.06)] text-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]"
                   : "text-muted-foreground hover:bg-[rgba(8,18,14,0.04)] hover:text-foreground",
               )
             }
@@ -108,7 +132,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 <Link
                   to={`/agreements/${agreement.id}`}
                   onClick={onNavigate}
-                  className="flex flex-col gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-white/[0.04]"
+                  className="flex flex-col gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-[rgba(8,18,14,0.05)]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-[12px] text-foreground/90">{agreement.title}</span>
@@ -137,7 +161,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {registryConfigured ? (
             <span className="font-mono text-[10px] text-muted-foreground">{shortAddress(REGISTRY_ADDRESS)}</span>
           ) : (
-            <span className="text-[10px] text-[#e0a94a]">not configured</span>
+            <span className="text-[10px] text-[#7a5008]">not configured</span>
           )}
         </div>
         <p className="mt-2 text-[10px] leading-relaxed text-[var(--muted-2)]">
@@ -155,12 +179,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] border-r border-[var(--line)] bg-[#090b0f] lg:block">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] border-r border-[var(--line)] bg-[var(--bg-elevated)] lg:block">
         <SidebarContent />
       </aside>
 
       <div className="lg:pl-[248px]">
-        <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[rgba(7,8,11,0.82)] backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[rgba(244,246,243,0.88)] backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-3 px-4 lg:px-8">
             <div className="flex items-center gap-2.5">
               <button
@@ -187,6 +211,7 @@ export function AppShell() {
           </div>
         </header>
 
+        <SandboxNotice />
         <ChainBanner />
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 lg:px-8 lg:py-8">
