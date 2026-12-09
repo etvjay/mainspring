@@ -7,7 +7,11 @@
  * It is the same code path the service runs (`Subscriber.pollArc`), pointed at a throwaway store, so it
  * measures the real replay — rate limits and all — without touching a live instance. The writer is stubbed
  * so a replay does not spend WAL; the scheduling under test is the RPC.
+ *
+ * It imports the registry from `@mainspring/shared`, so on a fresh clone build that first:
+ * `pnpm --filter @mainspring/shared build` (as every backend script that imports it does).
  */
+import { REGISTRY_ADDRESS } from "@mainspring/shared";
 import { ArcClient } from "../src/chain/arc.ts";
 import { Subscriber } from "../src/events/subscriber.ts";
 import { Store } from "../src/store/index.ts";
@@ -23,7 +27,7 @@ const walrus = {
     registeredEpoch: 7,
   }),
 } as never;
-const registry = (process.env.REGISTRY ?? "0xe061688ea455d9b13801f7b52b99407d9514ad62") as `0x${string}`;
+const registry = (process.env.REGISTRY ?? REGISTRY_ADDRESS) as `0x${string}`;
 const subscriber = new Subscriber({ arc: new ArcClient(registry), walrus, store });
 
 const from = BigInt(process.env.FROM ?? "76385490");
