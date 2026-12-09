@@ -17,7 +17,8 @@ import { useAgreements, useEventFeed, useWalrusClock, queryKeys } from "@/hooks/
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { evidenceAtRisk, nextAction, ROLE_LABEL } from "@/lib/domain";
-import { epochExpiry, usdc } from "@/lib/format";
+import { usdc } from "@/lib/format";
+import { retentionView } from "@/lib/retention";
 import { PageHeader } from "@/components/page-header";
 import { SystemStrip } from "@/components/system-strip";
 import { KpiCard } from "@/components/kpi-card";
@@ -301,7 +302,7 @@ export default function DashboardRoute() {
                 </p>
               ) : (
                 atRisk.slice(0, 4).map(({ stage, evidence }) => {
-                  const { expiresAt } = epochExpiry(evidence.expiryEpoch, currentEpoch);
+                  const retention = retentionView(evidence, currentEpoch, now);
                   return (
                     <div key={evidence.blobId} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -311,12 +312,16 @@ export default function DashboardRoute() {
                         >
                           {stage.title}
                         </Link>
-                        <ExpiryCountdown expiresAt={expiresAt} now={now} showIcon={false} />
+                        {retention.expiresAt ? (
+                          <ExpiryCountdown expiresAt={retention.expiresAt} now={now} showIcon={false} />
+                        ) : (
+                          <span className="font-mono text-[10px] text-[var(--muted-2)]">no registry expiry</span>
+                        )}
                       </div>
                       <div className="mt-1 flex items-center gap-1">
                         <span className="max-w-[200px] truncate font-mono text-[10px] text-[var(--muted-2)]">{evidence.blobId}</span>
                         <CopyButton value={evidence.blobId} label="Copy blobId" />
-                        <span className="ml-auto font-mono text-[10px] text-[var(--muted-2)]">epoch {evidence.expiryEpoch}</span>
+                        <span className="ml-auto font-mono text-[10px] text-[var(--muted-2)]">storage epoch {evidence.expiryEpoch}</span>
                       </div>
                     </div>
                   );

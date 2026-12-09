@@ -205,9 +205,11 @@ class MockApiClient implements ApiClient {
       input.onProgress?.(step);
     }
     const bytes = new Uint8Array(await input.file.arrayBuffer());
+    const retentionExpiresAt = Math.floor(Date.now() / 1000) + input.epochs * WALRUS.epochSeconds;
     const evidence: Evidence = {
       blobId: randomBlobId(),
       expiryEpoch: MOCK_CURRENT_EPOCH + input.epochs,
+      retentionExpiresAt,
       uploadedAt: now(),
       sizeBytes: input.file.size,
       contentType: input.file.type || "application/octet-stream",
@@ -225,7 +227,7 @@ class MockApiClient implements ApiClient {
       agreementId: agreement.id,
       milestoneId,
       evidenceHash: evidence.evidenceCommitment,
-      evidenceExpiresAt: Date.now() + input.epochs * 86_400_000,
+      evidenceExpiresAt: retentionExpiresAt,
       expectedSigner: agreement.contractor.address,
     };
     return this.latency(result);

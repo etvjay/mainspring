@@ -23,8 +23,18 @@ export type EvidenceStatus = "AVAILABLE" | "EXPIRING" | "EXPIRED";
 
 export interface Evidence {
   blobId: string;
-  /** Walrus end epoch. The bytes are gone after this epoch; the Arc receipt is not. */
+  /**
+   * Walrus end epoch — storage metadata only. Walrus epochs and the Sui epoch behind
+   * `/api/walrus/clock` are different counters, so this number can never be turned into a time
+   * remaining. The countdown follows `retentionExpiresAt`.
+   */
   expiryEpoch: number;
+  /**
+   * Unix seconds the registry records as this evidence's retention floor (`evidenceExpiresAt`).
+   * Normative for every countdown. Absent when the index has not seen the commitment yet; the page
+   * then says so rather than estimating from `expiryEpoch`.
+   */
+  retentionExpiresAt?: number;
   uploadedAt: string;
   sizeBytes: number;
   contentType: string;

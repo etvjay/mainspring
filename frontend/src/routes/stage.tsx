@@ -19,18 +19,14 @@ import { toast } from "sonner";
 import { useConnection } from "wagmi";
 import { api } from "@/lib/api";
 import type { Milestone, MilestoneState } from "@/lib/api/types";
-import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured, WALRUS } from "@/config";
+import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured } from "@/config";
 import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import {
-  evidenceExpiryFromEpoch,
-  hasLocalKey,
-  openStage,
-  submitEvidenceTx,
-  withdrawTx,
-} from "@/lib/chain/registry";
+import { hasLocalKey, openStage, submitEvidenceTx, withdrawTx } from "@/lib/chain/registry";
+import { useRegistryMeta } from "@/hooks/use-onchain";
+import { toUnixSeconds } from "@mainspring/shared";
 import { useOnChainAgreement, usePendingWithdrawals, withChainAgreement, withChainState } from "@/hooks/use-onchain";
 import { formatDate, usdc } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
@@ -106,6 +102,7 @@ export default function StageRoute() {
   const queryClient = useQueryClient();
   const detail = useAgreement(agreementId);
   const clock = useWalrusClock();
+  const meta = useRegistryMeta();
   const feed = useEventFeed(agreementId);
   const tx = useTxFlow();
   const [confirm, setConfirm] = useState(false);
@@ -142,8 +139,14 @@ export default function StageRoute() {
       });
       return;
     }
-    const remainingEpochs = Math.max(1, latest.expiryEpoch - currentEpoch);
-    const evidenceExpiresAt = evidenceExpiryFromEpoch(remainingEpochs, WALRUS.epochSeconds);
+    // The commitment's expiry is the registry's evidenceExpiresAt in unix seconds — read from the
+    // chain stage when it is there, else the value the index holds (normalised: legacy rows carry
+    // milliseconds). It is lifted to the contract's floor, never derived from a Walrus epoch, which
+    // is a different counter from the clock and would put the expiry a year or a day out.
+    const onChainExpiry = chain.data?.stages?.[stage.index]?.evidenceExpiresAt ?? 0;
+    const recordedExpiry = latest.retentionExpiresAt || toUnixSeconds(onChainExpiry);
+    const floor = (agreement.endsAt ?? 0) + (meta.data?.disputeTail ?? 0) + 86_400;
+    const evidenceExpiresAt = Math.max(recordedExpiry, floor);
     const result = await tx.run({
       title: "Submit stage for review",
       description: `${stage.title} · ${stage.evidence.length} sealed file(s)`,
@@ -508,7 +511,7 @@ export default function StageRoute() {
           <DialogHeader>
             <DialogTitle>Submit for review</DialogTitle>
             <DialogDescription>
-              The registry records the evidence commitment and its expiry epoch, then hands the stage to{" "}
+              The registry records the evidence commitment and its expiry in unix seconds, then hands the stage to{" "}
               {agreement.verifier.name}.
             </DialogDescription>
           </DialogHeader>
@@ -516,7 +519,7 @@ export default function StageRoute() {
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Stage</span><span className="text-foreground">{stage.title}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(stage.amountUsdc)}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Sealed files</span><span className="text-foreground">{stage.evidence.length}</span></div>
-            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Latest expiry</span><span className="font-mono text-foreground">epoch {stage.evidence[stage.evidence.length - 1]?.expiryEpoch}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Registry expiry</span><span className="font-mono text-foreground">{stage.evidence[stage.evidence.length - 1]?.retentionExpiresAt ? formatDate(new Date(stage.evidence[stage.evidence.length - 1]!.retentionExpiresAt! * 1000).toISOString()) : "not recorded"}</span></div>
             <div className="flex justify-between gap-2"><span className="text-muted-foreground">Commitment</span><span className="max-w-[200px] truncate font-mono text-foreground">{latestCommitment}</span></div>
           </div>
           <DialogFooter>

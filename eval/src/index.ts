@@ -77,7 +77,9 @@ async function main(): Promise<void> {
   const experience = await experienceChecks(ctx);
 
   const results: CriterionResult[] = [...protocol, ...security, ...experience, ...reproducibility];
-  const human = needsHuman(criteria.criteria, ctx, flow);
+  // A criterion the browser suite now answers must not also appear as a needs-human row.
+  const answered = new Set(results.map((r) => r.id));
+  const human = needsHuman(criteria.criteria.filter((c) => !answered.has(c.id)), ctx, flow);
   const adjudicated = applyAdjudications(
     [...results, ...human],
     loadAdjudications(root),
@@ -90,7 +92,7 @@ async function main(): Promise<void> {
   const byId = new Map(criteria.criteria.map((c) => [c.id, c]));
   const normalized = all.map((result) => {
     const criterion = byId.get(result.id);
-    return criterion ? { ...result, text: result.text || criterion.text, check: result.check || criterion.check } : result;
+    return criterion ? { ...result, text: result.text || criterion.text, check: result.check || criterion.check, auto: criterion.auto } : result;
   });
 
   const { groups, overall, counts } = score(criteria.criteria, normalized);

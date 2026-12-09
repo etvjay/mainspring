@@ -14,7 +14,6 @@ import {
   type Hex,
   type WalletClient,
 } from "viem";
-import { getConnectorClient } from "@wagmi/core";
 import { createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
@@ -30,6 +29,7 @@ import {
 } from "@mainspring/shared";
 import { ARC, REGISTRY_ADDRESS } from "@/config";
 import { arcTestnet, wagmiConfig } from "@/lib/chain/arc";
+import { injectedWalletClient, walletFailure } from "@/lib/chain/wallet";
 
 export const REGISTRY_ABI = reactiveEventRegistryAbi;
 export const registryConfigured = Boolean(REGISTRY_ADDRESS);
@@ -82,9 +82,6 @@ export function attestationDeadline(secondsFromNow = 3_600): bigint {
   return BigInt(Math.floor(Date.now() / 1000) + secondsFromNow);
 }
 
-export function evidenceExpiryFromEpoch(remainingEpochs: number, epochSeconds: number): number {
-  return Math.floor(Date.now() / 1000) + Math.max(0, remainingEpochs) * epochSeconds;
-}
 export const usdc6 = (amount: string | number) => parseUnits(String(amount), 6);
 
 export const publicClient = createPublicClient({
@@ -125,11 +122,13 @@ export async function signTypedDataWithLocalKey(account: Address, typedData: unk
   return signer.signTypedData(typedData as Parameters<typeof signer.signTypedData>[0]);
 }
 
+/**
+ * The signer for a party this build holds no key for: the injected wallet, as a real wallet
+ * client. A base client reads but cannot write, which is why this must never be built from
+ * `getConnectorClient` alone — see lib/chain/wallet.ts and its regression test.
+ */
 async function walletClient(account?: Address) {
-  return (await getConnectorClient(wagmiConfig, {
-    chainId: ARC.id,
-    ...(account ? { account } : {}),
-  })) as unknown as WalletClient;
+  return injectedWalletClient(wagmiConfig, account);
 }
 
 function simulatedHash(): Hex {
@@ -196,18 +195,24 @@ async function sendCall(input: {
     functionName: input.functionName as never,
     args: input.args as never,
   });
-  const hash = await wallet.sendTransaction({
-    account: local ?? input.account,
-    chain: arcTestnet,
-    to: input.to,
-    data,
-    value: input.value ?? 0n,
-    // Arc's eth_fillTransaction loses the caller (the registry sees address(0)
-    // and reverts NotPayee), so the fill must be skipped — but a flat cap
-    // under-estimates registerAgreement and runs out of gas. Estimate here and
-    // pad; the floor only covers an estimate that itself reverts.
-    gas: input.gas ?? (await estimateGasWithPadding(input)),
-  });
+  let hash: Hex;
+  try {
+    hash = await wallet.sendTransaction({
+      account: local ?? input.account,
+      chain: arcTestnet,
+      to: input.to,
+      data,
+      value: input.value ?? 0n,
+      // Arc's eth_fillTransaction loses the caller (the registry sees address(0)
+      // and reverts NotPayee), so the fill must be skipped — but a flat cap
+      // under-estimates registerAgreement and runs out of gas. Estimate here and
+      // pad; the floor only covers an estimate that itself reverts.
+      gas: input.gas ?? (await estimateGasWithPadding(input)),
+    });
+  } catch (error) {
+    // A wallet refusal is not a contract failure: say what the person can do next.
+    throw local ? error : walletFailure(error);
+  }
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") {
     throw new Error(`Arc rejected this transaction (status: ${receipt.status}). Nothing changed on chain.`);

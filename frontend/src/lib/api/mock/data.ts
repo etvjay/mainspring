@@ -49,6 +49,9 @@ const evidence = (args: {
 }): Evidence => ({
   blobId: blob(args.seed),
   expiryEpoch: args.expiryEpoch,
+  // Sample data still carries the registry's unit: unix seconds, one day per Walrus epoch.
+  retentionExpiresAt:
+    Math.floor(Date.now() / 1000) + Math.max(1, args.expiryEpoch - MOCK_CURRENT_EPOCH) * 86_400,
   uploadedAt: iso(args.uploadedMsAgo),
   sizeBytes: args.sizeBytes,
   contentType: args.type,
