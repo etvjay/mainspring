@@ -23,7 +23,7 @@ import type {
   WalrusClock,
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
-import { mutationToken, type ApiRole } from "@/lib/runtime-config";
+import { draftToken, mutationToken, type ApiRole } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 
@@ -31,7 +31,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
   const role: ApiRole = /(verify|decision|evaluate|simulate)$/.test(path) ? "verifier" : "party";
-  const token = method === "GET" ? null : await mutationToken(role);
+  let token = method === "GET" ? null : await mutationToken(role);
+  // The published sandbox ships a draft-only token: drafting an agreement is the
+  // one write it may make, and the server caps and rate limits it there.
+  if (method !== "GET" && !token && path === "/api/agreements") token = await draftToken();
   if (method !== "GET" && !token) {
     throw new ApiError(
       `This build has no ${role} token, so it cannot send writes. Add ${role}Token to public/runtime-config.json.`,

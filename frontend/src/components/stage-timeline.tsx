@@ -91,7 +91,7 @@ export function StageTimeline({
                     {stage.evidence.length} sealed file{stage.evidence.length === 1 ? "" : "s"}
                   </span>
                   {stage.submittedAt ? <span>Submitted {formatDate(stage.submittedAt)}</span> : null}
-                  {stage.rejectionReason ? <span className="text-[#ff9494]">Rejected: {stage.rejectionReason}</span> : null}
+                  {stage.rejectionReason ? <span className="text-[#a02a22]">Rejected: {stage.rejectionReason}</span> : null}
                   {stage.paymentTxHash ? <span className="font-mono">receipt {stage.paymentTxHash.slice(0, 8)}…</span> : null}
                   <Link
                     to={action.to}

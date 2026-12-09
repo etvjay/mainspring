@@ -26,7 +26,6 @@ import { EventFeed } from "@/components/event-feed";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/misc";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CardSkeleton, EmptyState, ErrorState, RowSkeleton } from "@/components/states";
 import { ExpiryCountdown } from "@/components/countdown";
 import { CopyButton } from "@/components/copy-button";
@@ -177,14 +176,30 @@ export default function DashboardRoute() {
               </h2>
               <span className="font-mono text-[10px] text-[var(--muted-2)]">{filtered.length}</span>
             </div>
-            <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
-              <TabsList>
-                <TabsTrigger value="all">All</TabsTrigger>
-                <TabsTrigger value="active">Active</TabsTrigger>
-                <TabsTrigger value="review">In review</TabsTrigger>
-                <TabsTrigger value="draft">Drafts</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <div role="group" aria-label="Filter agreements" className="flex items-center gap-1">
+              {(
+                [
+                  ["all", "All"],
+                  ["active", "Active"],
+                  ["review", "In review"],
+                  ["draft", "Drafts"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value as Filter)}
+                  className={
+                    filter === value
+                      ? "rounded-md bg-[var(--fg)] px-2.5 py-1 text-[11px] font-medium text-[var(--paper)]"
+                      : "rounded-md px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-[rgba(8,18,14,0.05)]"
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {loading ? (

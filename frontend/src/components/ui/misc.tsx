@@ -8,11 +8,12 @@ function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("shimmer rounded-md bg-white/[0.045]", className)} {...props} />;
 }
 
-function Progress({ value, className }: { value: number; className?: string }) {
+function Progress({ value, label, className }: { value: number; label?: string; className?: string }) {
   return (
     <ProgressPrimitive.Root
-      className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]", className)}
+      className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-[rgba(8,18,14,0.08)]", className)}
       value={value}
+      aria-label={label ?? "Progress"}
     >
       <ProgressPrimitive.Indicator
         className="h-full rounded-full bg-[var(--gold)] transition-transform duration-500"

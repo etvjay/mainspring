@@ -318,7 +318,7 @@ export default function VerifyRoute() {
 
       {typehashMismatch ? (
         <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-[rgba(255,112,112,0.28)] bg-[rgba(255,112,112,0.06)] p-3.5">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#a02a22]" aria-hidden />
           <div>
             <p className="text-[12px] font-medium text-foreground">Attestation signing is disabled</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
@@ -482,7 +482,7 @@ export default function VerifyRoute() {
                       : "border-[var(--line-strong)] hover:bg-[rgba(8,18,14,0.04)]",
                   )}
                 >
-                  <X className={cn("size-3.5", verdict === "REJECT" ? "text-[#ff9494]" : "text-[var(--muted-2)]")} aria-hidden />
+                  <X className={cn("size-3.5", verdict === "REJECT" ? "text-[#a02a22]" : "text-[var(--muted-2)]")} aria-hidden />
                   <p className="mt-1.5 text-[12px] font-medium text-foreground">Reject</p>
                   <p className="mt-0.5 text-[10px] leading-snug text-[var(--muted-2)]">Return to the contractor</p>
                 </button>
@@ -551,7 +551,7 @@ deadline: +1 hour`}
 
               {walletMismatch ? (
                 <div className="flex items-start gap-2 rounded-md border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-2.5">
-                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#ff9494]" aria-hidden />
+                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#a02a22]" aria-hidden />
                   <p className="text-[10.5px] leading-relaxed text-muted-foreground">
                     Connected wallet is not the verifier enumerated for {agreement.code}. The registry will reject the
                     attestation unless it is signed by {agreement.verifier.name}.

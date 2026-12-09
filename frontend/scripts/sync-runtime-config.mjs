@@ -15,9 +15,12 @@ writeFileSync(
       apiBase: facts.api.baseUrl,
       partyToken: facts.api.auth.partyToken,
       verifierToken: facts.api.auth.verifierToken,
+      ...(facts.api.auth.publicToken ? { publicToken: facts.api.auth.publicToken } : {}),
     },
     null,
     2,
   )}\n`,
 );
-console.log(`runtime config written to ${out} (party ${facts.api.auth.partyToken.slice(0, 6)}…, verifier ${facts.api.auth.verifierToken.slice(0, 6)}…)`);
+console.log(
+  `runtime config written to ${out} (party ${facts.api.auth.partyToken.slice(0, 6)}…, verifier ${facts.api.auth.verifierToken.slice(0, 6)}…, public ${facts.api.auth.publicToken ? `${facts.api.auth.publicToken.slice(0, 6)}…` : "none"})`,
+);

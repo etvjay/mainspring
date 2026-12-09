@@ -167,7 +167,7 @@ export default function NewAgreementRoute() {
                   aria-invalid={Boolean(fieldError("title"))}
                   aria-describedby={fieldError("title") ? "title-error" : undefined}
                 />
-                {fieldError("title") ? <p id="title-error" className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("title")}</p> : null}
+                {fieldError("title") ? <p id="title-error" className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("title")}</p> : null}
               </div>
               <div>
                 <Label htmlFor="description">Scope</Label>
@@ -180,7 +180,7 @@ export default function NewAgreementRoute() {
                   aria-invalid={Boolean(fieldError("description"))}
                   aria-describedby={fieldError("description") ? "desc-error" : undefined}
                 />
-                {fieldError("description") ? <p id="desc-error" className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("description")}</p> : null}
+                {fieldError("description") ? <p id="desc-error" className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("description")}</p> : null}
               </div>
             </CardContent>
           </Card>
@@ -204,12 +204,12 @@ export default function NewAgreementRoute() {
                 <div>
                   <Label htmlFor="contractor-name">Contractor name</Label>
                   <Input id="contractor-name" value={contractorName} onChange={(event) => setContractorName(event.target.value)} placeholder="Northwind Security" className="mt-1.5" />
-                  {fieldError("contractorName") ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("contractorName")}</p> : null}
+                  {fieldError("contractorName") ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("contractorName")}</p> : null}
                 </div>
                 <div>
                   <Label htmlFor="contractor-address">Arc address</Label>
                   <Input id="contractor-address" value={contractorAddress} onChange={(event) => setContractorAddress(event.target.value)} placeholder="0x…" className="mt-1.5 font-mono text-[11.5px]" />
-                  {fieldError("contractorAddress") ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("contractorAddress")}</p> : null}
+                  {fieldError("contractorAddress") ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("contractorAddress")}</p> : null}
                 </div>
               </div>
               <div className="space-y-3 rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
@@ -220,12 +220,12 @@ export default function NewAgreementRoute() {
                 <div>
                   <Label htmlFor="verifier-name">Verifier name</Label>
                   <Input id="verifier-name" value={verifierName} onChange={(event) => setVerifierName(event.target.value)} placeholder="Halcyon Attestations" className="mt-1.5" />
-                  {fieldError("verifierName") ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("verifierName")}</p> : null}
+                  {fieldError("verifierName") ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("verifierName")}</p> : null}
                 </div>
                 <div>
                   <Label htmlFor="verifier-address">Arc address</Label>
                   <Input id="verifier-address" value={verifierAddress} onChange={(event) => setVerifierAddress(event.target.value)} placeholder="0x…" className="mt-1.5 font-mono text-[11.5px]" />
-                  {fieldError("verifierAddress") ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError("verifierAddress")}</p> : null}
+                  {fieldError("verifierAddress") ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError("verifierAddress")}</p> : null}
                 </div>
               </div>
             </CardContent>
@@ -264,7 +264,7 @@ export default function NewAgreementRoute() {
                         placeholder="Threat model & scope lock"
                         className="mt-1.5"
                       />
-                      {fieldError(`m${index}.title`) ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError(`m${index}.title`)}</p> : null}
+                      {fieldError(`m${index}.title`) ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError(`m${index}.title`)}</p> : null}
                     </div>
                     <div>
                       <Label htmlFor={`m-amount-${stage.key}`}>Amount (USDC)</Label>
@@ -278,7 +278,7 @@ export default function NewAgreementRoute() {
                         placeholder="8000"
                         className="num mt-1.5"
                       />
-                      {fieldError(`m${index}.amount`) ? <p className="mt-1 text-[10.5px] text-[#ff9494]">{fieldError(`m${index}.amount`)}</p> : null}
+                      {fieldError(`m${index}.amount`) ? <p className="mt-1 text-[10.5px] text-[#a02a22]">{fieldError(`m${index}.amount`)}</p> : null}
                     </div>
                   </div>
                   <Input
@@ -364,7 +364,7 @@ export default function NewAgreementRoute() {
                 {pending ? "Creating draft…" : "Create draft"}
               </Button>
               {submitted && !valid ? (
-                <p className="text-[10.5px] leading-relaxed text-[#ff9494]">{Object.values(errors)[0]}</p>
+                <p className="text-[10.5px] leading-relaxed text-[#a02a22]">{Object.values(errors)[0]}</p>
               ) : (
                 <p className="text-[10px] leading-relaxed text-[var(--muted-2)]">
                   Creating a draft is offchain. Counter-signing and funding are registry transactions.

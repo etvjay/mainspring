@@ -50,7 +50,7 @@ export function WalletButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-white/[0.055] px-2.5 font-mono text-[11px] text-foreground transition-colors hover:bg-white/[0.09]"
+        className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[rgba(8,18,14,0.045)] px-2.5 font-mono text-[11px] text-foreground transition-colors hover:bg-[rgba(8,18,14,0.10)]"
       >
         <Dot tone={wrongChain ? "danger" : "teal"} />
         {shortAddress(address)}

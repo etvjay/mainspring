@@ -92,7 +92,7 @@ export default function ChainStateRoute() {
           { name: "Attestation", detail: "EIP-712 verdict by the enumerated verifier." },
           { name: "Receipt", detail: "Event id + tx hash; writeback is idempotent on both." },
         ].map((primitive) => (
-          <div key={primitive.name} className="rounded-lg border border-[var(--line)] bg-[#0a0d12]/70 p-3">
+          <div key={primitive.name} className="rounded-lg border border-[var(--line)] bg-[var(--panel-inset)] p-3">
             <p className="text-[11px] font-medium text-foreground">{primitive.name}</p>
             <p className="mt-1 text-[10px] leading-relaxed text-[var(--muted-2)]">{primitive.detail}</p>
           </div>
@@ -247,7 +247,7 @@ export default function ChainStateRoute() {
                 </div>
               ) : (
                 <div className="mt-1 flex items-start gap-2">
-                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#e0a94a]" aria-hidden />
+                  <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-[#7a5008]" aria-hidden />
                   <p className="text-[10.5px] leading-relaxed text-muted-foreground">
                     Set <span className="font-mono text-foreground">VITE_ARC_REGISTRY_ADDRESS</span> to point at the deployed
                     registry. Until then writes are simulated and labelled as such.
