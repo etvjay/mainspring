@@ -1,0 +1,17 @@
+# Anything the image does not need. Secrets and host state must never enter a layer.
+.git
+.github
+node_modules
+**/node_modules
+frontend/src
+frontend/public
+frontend/dist
+docs
+reports
+security
+deploy/secrets
+deploy/.env
+**/*.log
+data
+**/dist
+**/.DS_Store

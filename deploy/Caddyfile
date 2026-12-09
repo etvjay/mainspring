@@ -1,0 +1,38 @@
+# Caddy terminates TLS with automatic ACME certificates and proxies to the API container.
+# Set API_DOMAIN (and optionally ACME_EMAIL) in deploy/.env; Caddy obtains and renews the certificate.
+{
+	email {$ACME_EMAIL:admin@example.com}
+	admin off
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Streaming: the console keeps an SSE feed open for receipts and agreement events, so buffering
+	# must be off and the read timeout generous, or the feed dies every thirty seconds.
+	@events path /api/events*
+	reverse_proxy @events api:4000 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+
+	reverse_proxy api:4000 {
+		header_up X-Real-IP {remote_host}
+		transport http {
+			read_timeout 60s
+		}
+	}
+
+	log {
+		output stdout
+		format console
+		level INFO
+	}
+}
+
+# Local liveness for the compose healthcheck; never proxied to the API.
+:80 {
+	respond /healthz 200
+}

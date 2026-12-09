@@ -1,0 +1,179 @@
+# Deploying Mainspring
+
+The service is one stateless Node process plus Postgres and a Walrus/Sui wallet it owns. It answers
+`/health`, indexes Arc, and writes receipt blobs. The console is a static build that reads a
+`runtime-config.json` row at run time, so it can point at any API URL without being rebuilt.
+
+Everything here was exercised in this repository: `deploy/Dockerfile` builds and runs healthy as uid 1000,
+`deploy/docker-compose.prod.yml` brings up Postgres, migrates (`{"migrated":["001_init.sql"]}`) and serves,
+and `deploy/scripts/smoke.sh` passes liveness, reads and draft against both.
+
+```
+deploy/
+  Dockerfile                  multi-stage, non-root, production deps only, healthcheck
+  docker-compose.prod.yml     api + postgres 16 + caddy (TLS), restart: unless-stopped
+  Caddyfile                   automatic TLS, SSE-aware proxying
+  .env.example                every variable, no values
+  systemd/mainspring.service  supervisor for the non-Docker path
+  scripts/entrypoint.sh       migrate, then exec the API
+  scripts/smoke.sh            /health, one read, one draft
+```
+
+## Key handling (read this before the first deploy)
+
+The service owns exactly two pieces of secret material and nothing else:
+
+| Material | What it is | Where it goes | Permissions |
+| --- | --- | --- | --- |
+| `sui.key` | Ed25519 secret key (bech32 `suiprivkey1…`) of the Walrus writer / Seal reader. Pays storage and gas on Sui. | Mounted read-only at `SUI_KEY_FILE` (compose default `/run/secrets/sui.key`). Also the file `DATA_DIR/sui.key` if you use the JSON store. | Owned by uid **1000** (the container's `node` user), mode `0400`. `sudo chown 1000:1000 … && sudo chmod 400 …` |
+| `keys.json` | Party **addresses** only (`client`, `contractor`, `verifier`) for labelling and console prefill. | Mounted read-only next to the above, or set `PAYER_ADDRESS`/`PAYEE_ADDRESS`/`VERIFIER_ADDRESS`. | mode `0400` |
+
+Rules that keep it that way:
+
+- The image contains no key and no token: `.dockerignore` excludes `deploy/secrets/`, `deploy/.env` and
+  `data/`, and `deploy/.env` is gitignored. Verify with `docker run --rm mainspring-api:latest ls /app` —
+  you should see `dist`, `migrations`, `node_modules`, `package.json` and nothing else.
+- The API token for the **party** role is a bearer credential, not a key: the party signs its own Arc
+  transactions in the browser. The service cannot move funds.
+- `API_TOKEN_DEMO` and `API_TOKEN_PUBLIC` are public **by design** — they ship inside the console bundle,
+  so treat them as disposable and rotate by editing `.env` and restarting. Both are rate-limited and
+  scoped (demo: one sandbox agreement; public: drafting only, 5 USDC cap).
+- Rotating the Sui key means a new writer address with no blob history: it needs SUI and WAL
+  (`requestSuiFromFaucetV3`, then `wal_exchange::exchange_all_for_wal`). One receipt costs
+  **18,319,392 WAL units (~0.0183 WAL)** and ~0.0002 SUI in gas.
+
+## Path 1 — VPS with docker compose (most control, ~$5–15/month)
+
+Any 2 GB Linux box works (Hetzner CX22 ≈ €4/month, DigitalOcean 2 GB ≈ $12/month, plus ~$10/year for a
+domain). One host, one TLS terminator, one database volume.
+
+```bash
+# on a fresh Ubuntu 24.04 host, as a sudoer
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+
+git clone https://github.com/etvjay/mainspring.git /opt/mainspring && cd /opt/mainspring
+cp deploy/.env.example deploy/.env
+
+# secrets: never in git, never in the image
+sudo mkdir -p deploy/secrets
+sudo install -m 0400 -o 1000 -g 1000 /path/to/sui.key      deploy/secrets/sui.key
+sudo install -m 0400 -o 1000 -g 1000 /path/to/keys.json    deploy/secrets/keys.json
+
+# fill in deploy/.env: POSTGRES_PASSWORD, API_TOKEN_PARTY, API_TOKEN_VERIFIER,
+# API_TOKEN_PUBLIC, API_DOMAIN (DNS A record already pointing here), PAYER/PAYEE/VERIFIER_ADDRESS
+openssl rand -hex 16   # one per token
+
+docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env logs -f api
+
+# verify the three silent failures
+BASE=https://$API_DOMAIN PUBLIC_TOKEN=$API_TOKEN_PUBLIC deploy/scripts/smoke.sh
+```
+
+Postgres data lives in the named volume `db-data`; the JSON store, if used, in `api-data`. Back them up
+with `docker run --rm -v mainspring_db-data:/d -v $PWD:/out alpine tar czf /out/db.tgz -C /d .`.
+
+Point the console at it: in the static build, `runtime-config.json` sits next to `index.html`:
+
+```json
+{
+  "apiBase": "https://api.example.com",
+  "publicToken": "pub_…",
+  "demoToken": "demo…",
+  "demoAgreementId": "0x…"
+}
+```
+
+`frontend/scripts/deploy-pages.mjs` and `frontend/scripts/sync-runtime-config.mjs` write that row from
+`handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
+console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.
+
+## Path 2 — Fly.io (~$2–6/month for the machine + volume)
+
+```bash
+fly launch --no-deploy --name mainspring-api --region fra   # keep the generated fly.toml
+fly postgres create --name mainspring-db --region fra
+fly postgres attach mainspring-db --app mainspring-api      # sets DATABASE_URL
+
+fly secrets set API_TOKEN_PARTY=… API_TOKEN_VERIFIER=… API_TOKEN_PUBLIC=… API_TOKEN_DEMO=…
+fly secrets set SUI_KEY_FILE=/run/secrets/sui.key PAYER_ADDRESS=0x… PAYEE_ADDRESS=0x… VERIFIER_ADDRESS=0x…
+
+fly volumes create mainspring_data --size 1 --region fra    # for DATA_DIR=/data
+# mount it in fly.toml:
+#   [mounts]
+#     source = "mainspring_data"
+#     destination = "/data"
+# the Sui key goes in as a file, not a secret value:
+cat sui.key | fly ssh console -C "mkdir -p /run/secrets && cat > /run/secrets/sui.key && chmod 400 /run/secrets/sui.key"
+
+fly deploy --build-arg NODE_VERSION=24.22.0
+fly scale count 1 && fly logs
+BASE=https://mainspring-api.fly.dev deploy/scripts/smoke.sh
+```
+
+Fly sets `PORT`; the container honours it. Keep **one** machine: the subscriber keeps cursors in the
+database, and two writers would double-write receipts (idempotent, but wasteful). TLS and the domain come
+from `fly certs add api.example.com`.
+
+## Path 3 — Render (~$7–13/month)
+
+1. **Postgres**: New → Postgres, smallest paid plan (the free tier expires after 30 days). Copy the
+   *Internal* connection string.
+2. **Web service**: New → Web Service → your repo, Runtime **Docker**, Dockerfile path
+   `deploy/Dockerfile`, Health Check Path `/health`, plan Starter.
+3. Environment: `DATABASE_URL` (from step 1), `API_TOKEN_PARTY`, `API_TOKEN_VERIFIER`,
+   `API_TOKEN_PUBLIC`, `API_TOKEN_DEMO`, `PAYER_ADDRESS`/`PAYEE_ADDRESS`/`VERIFIER_ADDRESS`,
+   `DATA_DIR=/var/data`.
+4. **Disk**: add a 1 GB disk mounted at `/var/data` (the JSON store and the key file live there if you do
+   not use a secret mount).
+5. **Secret file**: Render has no file secrets; either paste the key at `/var/data/sui.key` through the
+   one-off `render ssh` shell, or set `SUI_KEY_FILE=/var/data/sui.key` and `chmod 400` it there.
+6. Deploy, then `BASE=https://mainspring-api.onrender.com deploy/scripts/smoke.sh`.
+
+Render restarts a failed service automatically and keeps the disk across deploys.
+
+## Supervisor
+
+- **Docker**: `restart: unless-stopped` on all three services, healthchecks on all three, log rotation
+  (`max-size: 10m`, 3–5 files). A crash loops with backoff; a crash loop is visible in `compose ps`.
+- **Systemd** (no Docker): `deploy/systemd/mainspring.service` — `Restart=always`, `RestartSec=3`,
+  `StartLimitBurst=5` per five minutes, `ExecStartPre` runs the migration, and the unit is hardened
+  (`ProtectSystem=strict`, `NoNewPrivileges`, `StateDirectory=mainspring`, `UMask=0077`).
+
+```bash
+sudo install -D -m 0644 deploy/systemd/mainspring.service /etc/systemd/system/mainspring.service
+sudo useradd --system --home /opt/mainspring --shell /usr/sbin/nologin mainspring
+sudo install -d -m 0700 -o mainspring -g mainspring /etc/mainspring /var/lib/mainspring
+sudo install -m 0600 -o mainspring -g mainspring deploy/.env /etc/mainspring/env
+sudo systemctl daemon-reload && sudo systemctl enable --now mainspring
+journalctl -u mainspring -f
+```
+
+## The one thing most likely to break on first deploy
+
+**The Sui key file is unreadable inside the container.** Every host mounts it differently and the process
+runs as uid 1000, so a `0600` file owned by root or by your login user fails with
+`EACCES: permission denied, open '/run/secrets/sui.key'`. The entrypoint now fails fast with that message
+and exit code 78 rather than starting a service that cannot write receipts:
+
+```
+{"entrypoint":"cannot read SUI_KEY_FILE /run/secrets/sui.key as uid 1000; chown it to that uid and chmod 0400"}
+```
+
+Fix: `sudo chown 1000:1000 FILE && sudo chmod 400 FILE`. On Render and Fly, write the key through the
+platform shell as the runtime user. Second most likely: TLS proxying that buffers, which kills the SSE feed
+the console keeps open — `deploy/Caddyfile` sets `flush_interval -1` and no read timeout on `/api/events`
+for exactly that reason; copy those two lines into any other proxy.
+
+## What it costs
+
+| Path | Compute | Database | Storage/volume | Roughly per month |
+| --- | --- | --- | --- | --- |
+| VPS + compose | €4–12 (2 GB) | on the same box | included | **$5–15** + domain |
+| Fly.io | ~$2–5 (shared 1×, 512 MB–1 GB) | Fly Postgres ~$0–7 (or Supabase free) | $0.15/GB-volume | **$2–12** |
+| Render | $7 (Starter) | $6 (Basic) or free 30 days | $0.25/GB disk | **$7–13** |
+
+Prices move; treat these as the shape, not a quote. All three paths keep Sui gas and Walrus storage
+separate from hosting: a receipt costs ~0.0183 WAL + ~0.0002 SUI, so a few USDC of SUI covers hundreds of
+judging runs.
