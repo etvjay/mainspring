@@ -18,6 +18,7 @@
     "dev": "pnpm --filter @milestone/backend dev",
     "seed": "pnpm --filter @milestone/backend seed",
     "demo": "pnpm --filter @milestone/backend demo",
+    "demo:invoice": "pnpm --filter @milestone/backend demo:invoice",
     "deploy:arc": "pnpm --filter @milestone/backend deploy:arc"
   },
   "devDependencies": {
