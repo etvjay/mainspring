@@ -31,9 +31,10 @@ import {
   attestTx,
   attestationDeadline,
   buildAttestationTypedData,
+  hasLocalKey,
   idBytes,
   readNextSequence,
-  txSender,
+  signAttestationLocally,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
 import { epochExpiry, formatBytes, usdc } from "@/lib/format";
@@ -141,19 +142,58 @@ export default function VerifyRoute() {
   async function settle() {
     if (!agreement || !stage) return;
     if (api.mode === "http") {
+      const verifierAccount = agreement.verifier.address;
+      const localVerifier = hasLocalKey(verifierAccount);
+      if (!localVerifier && status !== "connected") {
+        tx.setState({
+          stage: "error",
+          title: "Attestation needs the verifier key",
+          description: "The protocol service does not sign as the verifier",
+          error:
+            "This console holds no verifier key and no verifier wallet is connected, so no attestation can be produced. Signing it anywhere else would make the verifier's authority decorative.",
+        });
+        return;
+      }
+      const latest = stage.evidence[stage.evidence.length - 1];
+      if (!latest) {
+        toast.error("No evidence commitment to attest");
+        return;
+      }
       const result = await tx.run({
-        title: "Run verifier and attest",
+        title: verdict === "APPROVE" ? "Sign attestation and settle" : "Sign rejection and settle",
         description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
         execute: async () => {
-          const milestone = await api.decideMilestone(stage.id, { verdict, reason });
+          const evaluation = await api.simulateMilestone(stage.id);
+          const action: 1 | 2 = verdict === "APPROVE" ? 1 : 2;
+          const sequence = await readNextSequence(idBytes(agreement.id));
+          const typed = buildAttestationTypedData({
+            agreementId: idBytes(agreement.id),
+            stageId: stage.index,
+            action,
+            evidenceHash: latest.evidenceCommitment,
+            policyHash: (chain.data?.agreement?.policyHash ?? `0x${"00".repeat(32)}`) as Hex,
+            policyVersion: chain.data?.agreement?.policyVersion ?? 1,
+            actionSequence: sequence,
+            deadline: attestationDeadline(),
+          });
+          const signature =
+            (await signAttestationLocally(verifierAccount, typed)) ??
+            ((await signer.mutateAsync({
+              domain: typed.domain,
+              types: typed.types,
+              primaryType: typed.primaryType,
+              message: typed.message,
+            })) as Hex);
+          const sent = await attestTx({ attestation: typed.message, signature, account: verifierAccount });
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
             queryClient.invalidateQueries({ queryKey: ["agreements"] }),
             queryClient.invalidateQueries({ queryKey: ["events"] }),
             queryClient.invalidateQueries({ queryKey: ["receipts"] }),
+            queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] }),
           ]);
-          const hash = (milestone.paymentTxHash ?? ("0x" + "00".repeat(32))) as `0x${string}`;
-          return { hash, simulated: false, signer: await txSender(hash) };
+          void evaluation;
+          return sent;
         },
       });
       if (result) toast.success("Verifier attested on Arc");

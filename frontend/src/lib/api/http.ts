@@ -23,14 +23,22 @@ import type {
   WalrusClock,
 } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/types";
-import { mutationToken } from "@/lib/runtime-config";
+import { mutationToken, type ApiRole } from "@/lib/runtime-config";
 
 type Json = Record<string, unknown>;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   const method = (init?.method ?? "GET").toUpperCase();
-  const token = method === "GET" ? null : await mutationToken();
+  const role: ApiRole = /\/(verify|decision|simulate)$/.test(path) ? "verifier" : "party";
+  const token = method === "GET" ? null : await mutationToken(role);
+  if (method !== "GET" && !token) {
+    throw new ApiError(
+      `This build has no ${role} token, so it cannot send writes. Add ${role}Token to public/runtime-config.json.`,
+      "missing_token",
+      401,
+    );
+  }
   try {
     response = await fetch(`${API.baseUrl}${path}`, {
       ...init,
@@ -272,6 +280,15 @@ class HttpApiClient implements ApiClient {
       body: "{}",
     });
     return mapMilestone((raw.milestone as Json) ?? raw, agreementId, Number(index));
+  }
+
+  async simulateMilestone(milestoneId: string): Promise<{ approved: boolean; blocked?: string }> {
+    const [agreementId, index] = milestoneId.split(":");
+    const raw = await request<Json>(`/api/agreements/${agreementId}/milestones/${index}/simulate`, {
+      method: "POST",
+      body: "{}",
+    });
+    return { approved: Boolean(raw.approved), blocked: raw.blocked ? String(raw.blocked) : undefined };
   }
 
   async decideMilestone(milestoneId: string, _input: DecisionInput): Promise<Milestone> {

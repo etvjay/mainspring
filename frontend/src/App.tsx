@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
@@ -9,14 +9,15 @@ import { PersonaProvider } from "@/hooks/persona";
 import { TooltipProvider } from "@/components/ui/misc";
 import { AppShell } from "@/components/app-shell";
 import { EventBridge } from "@/components/event-bridge";
-const DashboardRoute = lazy(() => import("@/routes/dashboard"));
-const AgreementRoute = lazy(() => import("@/routes/agreement"));
-const StageRoute = lazy(() => import("@/routes/stage"));
-const EvidenceUploadRoute = lazy(() => import("@/routes/evidence-upload"));
-const VerifyRoute = lazy(() => import("@/routes/verify"));
-const ChainStateRoute = lazy(() => import("@/routes/chain-state"));
-const NewAgreementRoute = lazy(() => import("@/routes/new-agreement"));
-const NotFoundRoute = lazy(() => import("@/routes/not-found"));
+import DashboardRoute from "@/routes/dashboard";
+import AgreementRoute from "@/routes/agreement";
+import StageRoute from "@/routes/stage";
+import EvidenceUploadRoute from "@/routes/evidence-upload";
+import VerifyRoute from "@/routes/verify";
+import ChainStateRoute from "@/routes/chain-state";
+import NewAgreementRoute from "@/routes/new-agreement";
+import ReviewersRoute from "@/routes/reviewers";
+import NotFoundRoute from "@/routes/not-found";
 
 function RouteFallback() {
   return (
@@ -61,6 +62,7 @@ export default function App() {
                     element={<VerifyRoute />}
                   />
                   <Route path="chain" element={<ChainStateRoute />} />
+                  <Route path="reviewers" element={<ReviewersRoute />} />
                     <Route path="*" element={<NotFoundRoute />} />
                   </Route>
                 </Routes>

@@ -242,6 +242,16 @@ export async function attestTx(input: {
   });
 }
 
+/** Signs an attestation with the party's own local key; null when this build holds no such key. */
+export async function signAttestationLocally(
+  account: Address,
+  typed: ReturnType<typeof attestationTypedData>,
+): Promise<Hex | null> {
+  const local = localAccountFor(account);
+  if (!local) return null;
+  return local.signTypedData(typed);
+}
+
 export async function withdrawTx(account: Address) {
   return sendCall({
     to: REGISTRY_ADDRESS,

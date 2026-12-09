@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Activity, FilePlus2, LayoutDashboard, Link2, Menu, ShieldCheck } from "lucide-react";
+import { Activity, BookOpen, FilePlus2, LayoutDashboard, Link2, Menu, ShieldCheck } from "lucide-react";
 import { useAgreements } from "@/hooks/use-api";
 import { usePersona } from "@/hooks/persona";
 import { ARC, REGISTRY_ADDRESS, registryConfigured } from "@/config";
@@ -19,6 +19,7 @@ const NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/agreements/new", label: "New agreement", icon: FilePlus2, end: false },
   { to: "/chain", label: "Chain state", icon: Link2, end: false },
+  { to: "/reviewers", label: "For reviewers", icon: BookOpen, end: false },
 ];
 
 function sectionTitle(pathname: string) {

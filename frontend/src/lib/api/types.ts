@@ -158,6 +158,7 @@ export interface ApiClient {
   fundAgreement(id: string, input: { txHash?: Hex }): Promise<Agreement>;
   uploadEvidence(milestoneId: string, input: EvidenceUploadInput): Promise<EvidenceUploadResult>;
   submitMilestone(milestoneId: string, input: { txHash?: Hex }): Promise<Milestone>;
+  simulateMilestone(milestoneId: string): Promise<{ approved: boolean; blocked?: string }>;
   decideMilestone(milestoneId: string, input: DecisionInput): Promise<Milestone>;
   listEvents(agreementId?: string): Promise<AgreementEvent[]>;
   streamEvents(onEvent: (event: AgreementEvent) => void, onStatus?: (status: StreamStatus) => void): () => void;

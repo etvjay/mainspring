@@ -8,5 +8,16 @@ const handoff = process.env.CREW_HANDOFF ?? `${process.env.HOME}/.capy/drive/cap
 const facts = JSON.parse(readFileSync(handoff, "utf8"));
 const out = resolve(import.meta.dirname, "../public/runtime-config.json");
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, `${JSON.stringify({ apiToken: facts.api.auth.token, apiBase: facts.api.baseUrl }, null, 2)}\n`);
-console.log(`runtime config written to ${out} (token ${facts.api.auth.token.slice(0, 8)}…)`);
+writeFileSync(
+  out,
+  `${JSON.stringify(
+    {
+      apiBase: facts.api.baseUrl,
+      partyToken: facts.api.auth.partyToken,
+      verifierToken: facts.api.auth.verifierToken,
+    },
+    null,
+    2,
+  )}\n`,
+);
+console.log(`runtime config written to ${out} (party ${facts.api.auth.partyToken.slice(0, 6)}…, verifier ${facts.api.auth.verifierToken.slice(0, 6)}…)`);

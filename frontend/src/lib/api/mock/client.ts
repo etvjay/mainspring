@@ -273,6 +273,11 @@ class MockApiClient implements ApiClient {
     return this.latency(milestone);
   }
 
+  async simulateMilestone(milestoneId: string): Promise<{ approved: boolean; blocked?: string }> {
+    void milestoneId;
+    return { approved: true };
+  }
+
   async decideMilestone(milestoneId: string, input: DecisionInput): Promise<Milestone> {
     const milestone = this.findMilestone(milestoneId);
     if (milestone.state !== "SUBMITTED") {
