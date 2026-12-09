@@ -1,6 +1,6 @@
 // Deploys ReactiveEventRegistry to Arc and writes data/deployment.json.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { ARC_CHAIN, eip712Domain } from "@milestone/shared";
+import { ARC_CHAIN, eip712Domain } from "@mainspring/shared";
 import { http, type Abi, createPublicClient, createWalletClient, encodeDeployData, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { config, fromRoot } from "../src/config.ts";

@@ -178,7 +178,7 @@ importers:
 
   backend:
     dependencies:
-      '@milestone/shared':
+      '@mainspring/shared':
         specifier: workspace:*
         version: link:../packages/shared
       '@mysten/seal':

@@ -1,4 +1,4 @@
-import type { EvidenceManifest } from "@milestone/shared";
+import type { EvidenceManifest } from "@mainspring/shared";
 import { describe, expect, it } from "vitest";
 import { evaluateRule, readPath } from "../src/verifier/rules.js";
 

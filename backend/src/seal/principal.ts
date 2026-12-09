@@ -1,4 +1,4 @@
-import { SEAL_KEY_SERVERS, SEAL_THRESHOLD } from "@milestone/shared";
+import { SEAL_KEY_SERVERS, SEAL_THRESHOLD } from "@mainspring/shared";
 /**
  * One SealClient per principal, enforced by construction.
  *

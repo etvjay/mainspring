@@ -1,4 +1,4 @@
-import type { EvidenceManifest } from "@milestone/shared";
+import type { EvidenceManifest } from "@mainspring/shared";
 import { keccak256, toHex } from "viem";
 
 export function buildManifest(input: {

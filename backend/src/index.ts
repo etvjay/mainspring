@@ -7,7 +7,7 @@ import {
   type MilestoneRecord,
   type Rule,
   eip712Domain,
-} from "@milestone/shared";
+} from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { http, createWalletClient, hashTypedData, keccak256, parseUnits, toHex } from "viem";

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARC_CHAIN, RETENTION } from "@milestone/shared";
+import { ARC_CHAIN, RETENTION } from "@mainspring/shared";
 
 /** Walks up to the workspace root so `data/` means one place whether run from the root or a package. */
 function repoRoot(start: string): string {

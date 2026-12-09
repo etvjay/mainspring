@@ -1,5 +1,5 @@
 {
-  "name": "@milestone/backend",
+  "name": "@mainspring/backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,7 @@
     "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts"
   },
   "dependencies": {
-    "@milestone/shared": "workspace:*",
+    "@mainspring/shared": "workspace:*",
     "@mysten/seal": "^2.0.5",
     "@mysten/sui": "^3.1.2",
     "@mysten/walrus": "^2.0.5",

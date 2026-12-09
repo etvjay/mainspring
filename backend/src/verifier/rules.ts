@@ -2,7 +2,7 @@
  * Data-driven milestone rules. The condition comes from the agreement record, never from code,
  * so a new agreement condition is data rather than a deploy.
  */
-import type { Condition, EvidenceManifest, Rule, RuleEvaluation } from "@milestone/shared";
+import type { Condition, EvidenceManifest, Rule, RuleEvaluation } from "@mainspring/shared";
 
 const OPS: Record<string, (actual: unknown, expected?: unknown) => boolean> = {
   ">=": (a, b) => Number(a) >= Number(b),

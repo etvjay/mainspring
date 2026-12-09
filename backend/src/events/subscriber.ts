@@ -1,5 +1,5 @@
-import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@milestone/shared";
-import type { Receipt } from "@milestone/shared";
+import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
+import type { Receipt } from "@mainspring/shared";
 /**
  * Subscriber/relayer.
  *

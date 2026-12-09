@@ -1,4 +1,4 @@
-import type { Receipt } from "@milestone/shared";
+import type { Receipt } from "@mainspring/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PgStore } from "../../src/store/pg.js";
 

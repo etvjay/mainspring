@@ -1,5 +1,5 @@
 {
-  "name": "milestone-protocol",
+  "name": "mainspring",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.11.2",
@@ -9,17 +9,17 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "pnpm -r --parallel typecheck && tsc -p tsconfig.check.json --noEmit",
-    "test": "pnpm -r test",
-    "test:integration": "pnpm --filter @milestone/backend test:integration",
+    "typecheck": "pnpm --filter @mainspring/shared build && pnpm -r --parallel typecheck && tsc -p tsconfig.check.json --noEmit",
+    "test": "pnpm --filter @mainspring/shared build && pnpm -r test",
+    "test:integration": "pnpm --filter @mainspring/backend test:integration",
     "build": "pnpm -r build",
-    "abis": "pnpm --filter @milestone/shared generate:abis",
+    "abis": "pnpm --filter @mainspring/shared generate:abis",
     "contracts:test": "cd contracts && forge fmt --check && forge test -vvv",
-    "dev": "pnpm --filter @milestone/backend dev",
-    "seed": "pnpm --filter @milestone/backend seed",
-    "demo": "pnpm --filter @milestone/backend demo",
-    "demo:invoice": "pnpm --filter @milestone/backend demo:invoice",
-    "deploy:arc": "pnpm --filter @milestone/backend deploy:arc"
+    "dev": "pnpm --filter @mainspring/backend dev",
+    "seed": "pnpm --filter @mainspring/backend seed",
+    "demo": "pnpm --filter @mainspring/backend demo",
+    "demo:invoice": "pnpm --filter @mainspring/backend demo:invoice",
+    "deploy:arc": "pnpm --filter @mainspring/backend deploy:arc"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",

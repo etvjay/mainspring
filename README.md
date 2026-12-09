@@ -1,6 +1,13 @@
-# milestone-protocol
+# Mainspring
 
-The **Reactive Event Protocol**: private agreements whose stages advance on verifiable evidence,
+**Mainspring** is the product; **Reactive Event Protocol** is the formal name of the protocol it
+implements, and the deployed EIP-712 domain is `ReactiveEventProtocol` v1. Those three names are
+deliberately different things — the product can be rebranded without touching signed bytes — so do
+not "fix" any of them to match the others. The protocol definition lives in
+[docs/spec.md](docs/spec.md) and the naming history in
+[docs/adr/0005-milestone-naming.md](docs/adr/0005-milestone-naming.md).
+
+Mainspring runs the Reactive Event Protocol: private agreements whose stages advance on verifiable evidence,
 settled in USDC on **Arc**, evidenced on **Walrus**, encrypted with **Seal**. Spec v0.2 is frozen in
 [docs/spec.md](docs/spec.md); flows and the protocol/application split are in
 [docs/architecture.md](docs/architecture.md).
@@ -9,7 +16,8 @@ Deployed registry: **`ReactiveEventRegistry` at `0x962e621945ba4c0108194be7b4c32
 Arc testnet (chainId 5042002), EIP-712 domain `ReactiveEventProtocol` v1. Two-stage milestone
 split payments and a single-stage invoice have both settled against it.
 
-The repository name is historical: milestone agreements are application #1 on the protocol.
+Milestone agreements are application #1 on the protocol, and the `milestoneId` field name is
+frozen in the attestation and manifest schemas: it means the stage identifier.
 
 ## Layout
 

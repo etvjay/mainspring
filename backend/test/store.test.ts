@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Receipt } from "@milestone/shared";
+import type { Receipt } from "@mainspring/shared";
 import { describe, expect, it } from "vitest";
 import { Store } from "../src/store/index.js";
 

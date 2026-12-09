@@ -1,4 +1,4 @@
-import { ARC_CHAIN, ATTESTATION_TYPES, REACTIVE_EVENT_REGISTRY_ABI, eip712Domain } from "@milestone/shared";
+import { ARC_CHAIN, ATTESTATION_TYPES, REACTIVE_EVENT_REGISTRY_ABI, eip712Domain } from "@mainspring/shared";
 /**
  * Arc client.
  *

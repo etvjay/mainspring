@@ -5,7 +5,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { AgreementRecord, Receipt } from "@milestone/shared";
+import type { AgreementRecord, Receipt } from "@mainspring/shared";
 import pg from "pg";
 import { type Cursors, agreementStatus } from "./index.ts";
 

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ARC_CHAIN, eip712Domain } from "@milestone/shared";
+import { ARC_CHAIN, eip712Domain } from "@mainspring/shared";
 import type { Subscriber } from "../events/subscriber.ts";
 import { bus } from "../store/index.ts";
 import { ROUTES } from "./docs.ts";

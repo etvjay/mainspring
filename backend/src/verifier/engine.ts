@@ -1,5 +1,5 @@
-import { ACTION } from "@milestone/shared";
-import type { AgreementRecord, EvidenceManifest, RuleEvaluation } from "@milestone/shared";
+import { ACTION } from "@mainspring/shared";
+import type { AgreementRecord, EvidenceManifest, RuleEvaluation } from "@mainspring/shared";
 import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 /** Verification engine: fetch → decrypt (per-principal) → evaluate → attest. */
 import { keccak256, toHex } from "viem";

@@ -8,7 +8,7 @@
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgreementRecord, Receipt } from "@milestone/shared";
+import type { AgreementRecord, Receipt } from "@mainspring/shared";
 import { config } from "../config.ts";
 
 /** An agreement is COMPLETE once every milestone reached a terminal state; escrow can still be withdrawn. */

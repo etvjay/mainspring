@@ -1,5 +1,5 @@
 // Asserts the deployed registry's EIP-712 domain separator equals the locally derived one.
-import { ARC_CHAIN, eip712Domain } from "@milestone/shared";
+import { ARC_CHAIN, eip712Domain } from "@mainspring/shared";
 import { http, createPublicClient, encodeAbiParameters, keccak256, parseAbiParameters, stringToHex } from "viem";
 
 const registry = (process.env.REGISTRY_ADDRESS ?? process.argv[2]) as `0x${string}`;

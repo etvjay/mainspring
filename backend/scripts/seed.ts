@@ -1,6 +1,6 @@
 // Creates the demo key set and funds the actors on Arc, then prints what the demo consumes.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { ARC_CHAIN } from "@milestone/shared";
+import { ARC_CHAIN } from "@mainspring/shared";
 import { http, createPublicClient, createWalletClient, formatEther, parseEther } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { config, fromRoot } from "../src/config.ts";

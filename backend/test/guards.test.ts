@@ -1,4 +1,4 @@
-import { ATTESTATION_TYPES, ATTESTATION_TYPE_STRING, eip712Domain } from "@milestone/shared";
+import { ATTESTATION_TYPES, ATTESTATION_TYPE_STRING, eip712Domain } from "@mainspring/shared";
 import { describe, expect, it, vi } from "vitest";
 import { ArcClient, GasEstimationError } from "../src/chain/arc.js";
 import { SealRegistry } from "../src/seal/principal.js";
