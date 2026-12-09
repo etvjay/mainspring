@@ -82,6 +82,8 @@ export interface Agreement {
   updatedAt: string;
   /** Registry policy hash the agreement was registered with. */
   policyHash?: Hex;
+  /** Agreement end, unix seconds, as registered on Arc. */
+  endsAt?: number;
   milestoneCount: number;
   milestonesPaid: number;
   policy: { packageId: string; registryObjectId: string; version: string };

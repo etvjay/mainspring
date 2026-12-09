@@ -20,10 +20,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { idBytes, submitEvidenceTx } from "@/lib/chain/registry";
+import { submitEvidenceTx } from "@/lib/chain/registry";
 import type { Evidence } from "@/lib/api/types";
 import { WALRUS, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
+import { useRegistryMeta } from "@/hooks/use-onchain";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { epochExpiry, formatBytes, formatDate } from "@/lib/format";
@@ -53,6 +54,7 @@ export default function EvidenceUploadRoute() {
   const queryClient = useQueryClient();
   const detail = useAgreement(agreementId);
   const clock = useWalrusClock();
+  const meta = useRegistryMeta();
   const [file, setFile] = useState<File | null>(null);
   const [epochs, setEpochs] = useState(14);
   const [dragging, setDragging] = useState(false);
@@ -65,6 +67,7 @@ export default function EvidenceUploadRoute() {
   const agreement = detail.data?.agreement;
   const stage = detail.data?.milestones.find((item) => item.id === stageId);
   const currentEpoch = clock.data?.currentEpoch ?? 0;
+  const disputeTail = meta.data?.disputeTail ?? 0;
   const expiry = epochExpiry(currentEpoch + epochs, currentEpoch);
   const canUpload = role === "CONTRACTOR" && stage?.state === "OPEN";
 
@@ -90,9 +93,13 @@ export default function EvidenceUploadRoute() {
         onProgress: (fraction) => setProgress(fraction),
       });
       if (api.mode === "http" && agreement) {
-        const expiresAt = result.evidenceExpiresAt ?? expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch);
+        // The registry rejects evidence that expires before the agreement ends
+        // plus the dispute tail, so the console never submits the raw blob
+        // deadline: it lifts it to the on-chain minimum.
+        const floor = (agreement.endsAt ?? 0) + disputeTail + 86_400;
+        const expiresAt = Math.max(result.evidenceExpiresAt ?? 0, expiryFromEpoch(result.evidence.expiryEpoch, currentEpoch), floor);
         await submitEvidenceTx({
-          agreementId: idBytes(agreement.id),
+          agreementId: agreement.id as `0x${string}`,
           stageId: stage.index,
           evidenceHash: result.evidence.evidenceCommitment,
           evidenceExpiresAt: expiresAt,

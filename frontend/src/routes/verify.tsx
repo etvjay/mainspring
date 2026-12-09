@@ -32,7 +32,6 @@ import {
   attestationDeadline,
   buildAttestationTypedData,
   hasLocalKey,
-  idBytes,
   readNextSequence,
   signAttestationLocally,
 } from "@/lib/chain/registry";
@@ -105,9 +104,9 @@ export default function VerifyRoute() {
       return;
     }
     try {
-      const sequence = await readNextSequence(idBytes(agreement.id));
+      const sequence = await readNextSequence(agreement.id as `0x${string}`);
       const typed = buildAttestationTypedData({
-        agreementId: idBytes(agreement.id),
+        agreementId: agreement.id as `0x${string}`,
         stageId: stage.index,
         action: verdict === "APPROVE" ? 1 : 2,
         evidenceHash: latest.evidenceCommitment,
@@ -165,9 +164,9 @@ export default function VerifyRoute() {
         execute: async () => {
           const evaluation = await api.simulateMilestone(stage.id);
           const action: 1 | 2 = verdict === "APPROVE" ? 1 : 2;
-          const sequence = await readNextSequence(idBytes(agreement.id));
+          const sequence = await readNextSequence(agreement.id as `0x${string}`);
           const typed = buildAttestationTypedData({
-            agreementId: idBytes(agreement.id),
+            agreementId: agreement.id as `0x${string}`,
             stageId: stage.index,
             action,
             evidenceHash: latest.evidenceCommitment,
@@ -503,7 +502,7 @@ verifying: ${EIP712_DOMAIN.verifyingContract.slice(0, 12)}…`}
                   </pre>
                   <div className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted-2)]">Attestation</div>
                   <pre className="overflow-x-auto font-mono text-[10px] leading-relaxed text-muted-foreground">
-{`agreementId: ${idBytes(agreement.id).slice(0, 14)}…
+{`agreementId: ${agreement.id.slice(0, 14)}…
 milestoneId: ${stage.index} (uint32)
 action: ${verdict === "APPROVE" ? 1 : 2} (${verdict})
 evidenceHash: ${(latest?.evidenceCommitment ?? "0x").slice(0, 14)}…

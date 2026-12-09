@@ -27,7 +27,6 @@ import { useTxFlow } from "@/hooks/use-tx";
 import {
   evidenceExpiryFromEpoch,
   hasLocalKey,
-  idBytes,
   openStage,
   submitEvidenceTx,
   txSender,
@@ -156,7 +155,7 @@ export default function StageRoute() {
           };
         }
         const sent = await submitEvidenceTx({
-          agreementId: idBytes(agreement.id),
+          agreementId: agreement.id as `0x${string}`,
           stageId: stage.index,
           evidenceHash: latest.evidenceCommitment,
           evidenceExpiresAt,
@@ -185,7 +184,7 @@ export default function StageRoute() {
       title: "Open stage",
       description: `${stage.title} becomes available to the contractor`,
       execute: async () => {
-        const sent = await openStage({ agreementId: idBytes(agreement.id), stageId: stage.index, account });
+        const sent = await openStage({ agreementId: agreement.id as `0x${string}`, stageId: stage.index, account });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["onchain-agreement"] }),
           queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
