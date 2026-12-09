@@ -99,7 +99,7 @@ export default function NewAgreementRoute() {
       });
       await queryClient.invalidateQueries({ queryKey: ["agreements"] });
       toast.success("Draft created", { description: "Counter-sign, then fund escrow in USDC." });
-      navigate(`/agreements/${agreement.id}`);
+      navigate(`/app/agreements/${agreement.id}`);
     } catch (error) {
       toast.error("Could not create the draft", { description: (error as Error).message });
     } finally {
