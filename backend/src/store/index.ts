@@ -140,6 +140,10 @@ export class Store {
     return Boolean(this.state.writeback[`receipt:${eventId}`]);
   }
 
+  writeback(eventId: string): { blobId: string; blobObjectId: string; endEpoch: number } | null {
+    return this.state.writeback[`receipt:${eventId}`] ?? null;
+  }
+
   setWriteback(eventId: string, value: { blobId: string; blobObjectId: string; endEpoch: number }): void {
     this.state.writeback[`receipt:${eventId}`] = value;
     this.persist();

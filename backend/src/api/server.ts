@@ -11,6 +11,7 @@ import {
   eip712Domain,
 } from "@mainspring/shared";
 import type { Subscriber } from "../events/subscriber.ts";
+import { processGuards } from "../process-guards.ts";
 import { bus } from "../store/index.ts";
 import { ROUTES } from "./docs.ts";
 
@@ -269,6 +270,8 @@ export function createApi(
             chainId: ARC_CHAIN.id,
             registry: handlers.registry,
             subscriber: subscriber?.health() ?? null,
+            // Failures the process absorbed instead of dying on, so a silent crash becomes visible.
+            guards: processGuards,
           });
           return;
         }

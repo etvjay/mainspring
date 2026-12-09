@@ -21,6 +21,7 @@ import { config, fromRoot } from "./config.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
+import { installProcessGuards } from "./process-guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
 import { evaluateEvidence } from "./verifier/engine.ts";
@@ -31,6 +32,9 @@ import { WalrusStore } from "./walrus/uploader.ts";
  * sealed and written here, the verification engine evaluates here, and everything the chain says is
  * indexed here. The console signs every transaction with the acting party's own key.
  */
+// First, before anything can start a background write: a rejected promise must not take the index down.
+installProcessGuards();
+
 const store = new Store();
 
 function fail(message: string): never {
