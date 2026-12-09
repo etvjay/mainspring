@@ -9,15 +9,22 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./abis": {
+      "types": "./dist/abis/index.d.ts",
+      "default": "./dist/abis/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "generate:abis": "node scripts/generate-abis.mjs"
+    "generate:abis": "node scripts/generate-abis.mjs",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "typescript": "5.7.3"
+    "typescript": "5.7.3",
+    "viem": "2.58.10",
+    "vitest": "5.1.2"
   }
 }

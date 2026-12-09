@@ -1,18 +1,34 @@
 {
-  "extends": "../tsconfig.base.json",
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "useDefineForClassFields": true,
-    "types": ["vite/client"],
+    "types": [
+      "vite/client",
+      "node"
+    ],
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@mainspring/shared": ["../packages/shared/src/index.ts"],
-      "@mainspring/shared/abis": ["../packages/shared/src/abis/index.ts"]
-    }
+      "@/*": [
+        "./src/*"
+      ],
+      "@mainspring/shared": [
+        "../packages/shared/src/index.ts"
+      ],
+      "@mainspring/shared/abis": [
+        "../packages/shared/src/abis/index.ts"
+      ]
+    },
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "../packages/shared/src"]
+  "include": [
+    "src",
+    "../packages/shared/src"
+  ],
+  "exclude": [
+    "../packages/shared/src/**/*.test.ts"
+  ]
 }
