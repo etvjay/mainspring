@@ -1,0 +1,454 @@
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CircleAlert,
+  ExternalLink,
+  FileCheck2,
+  FileText,
+  Fingerprint,
+  Lock,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useConnection } from "wagmi";
+import { api } from "@/lib/api";
+import type { Milestone, MilestoneState } from "@/lib/api/types";
+import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured } from "@/config";
+import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
+import { useNow } from "@/hooks/use-countdown";
+import { usePersona } from "@/hooks/persona";
+import { useTxFlow } from "@/hooks/use-tx";
+import { sendRegistryAction } from "@/lib/chain/registry";
+import { formatDate, usdc } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { MilestoneStateBadge, Dot } from "@/components/state-badge";
+import { RoleChip } from "@/components/role-chip";
+import { EvidenceRow } from "@/components/evidence";
+import { EventFeed } from "@/components/event-feed";
+import { CopyButton } from "@/components/copy-button";
+import { TxDialog } from "@/components/tx-dialog";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/misc";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
+import { cn } from "@/lib/utils";
+
+const STEPS: { state: MilestoneState; label: string; detail: string }[] = [
+  { state: "LOCKED", label: "Locked", detail: "Funds reserved, waiting on the prior milestone" },
+  { state: "OPEN", label: "Open", detail: "Contractor can attach sealed evidence" },
+  { state: "SUBMITTED", label: "In review", detail: "Verifier decrypts and attests" },
+  { state: "PAID", label: "Paid", detail: "USDC released on the attestation" },
+];
+
+const ORDER: Record<MilestoneState, number> = { LOCKED: 0, OPEN: 1, SUBMITTED: 2, PAID: 3 };
+
+function Stepper({ state }: { state: MilestoneState }) {
+  const current = ORDER[state];
+  return (
+    <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {STEPS.map((step, index) => {
+        const done = index < current;
+        const active = index === current;
+        return (
+          <li
+            key={step.state}
+            className={cn(
+              "relative rounded-lg border p-3",
+              active ? "border-[rgba(240,180,76,0.35)] bg-[rgba(240,180,76,0.06)]" : "border-[var(--line)] bg-[#0a0c10]",
+            )}
+          >
+            <div className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "flex size-4 items-center justify-center rounded-full border text-[10px]",
+                  done
+                    ? "border-[rgba(69,214,160,0.4)] bg-[rgba(69,214,160,0.14)] text-[var(--teal)]"
+                    : active
+                      ? "border-[rgba(240,180,76,0.5)] bg-[rgba(240,180,76,0.16)] text-[var(--gold)]"
+                      : "border-[var(--line-strong)] text-[var(--muted-2)]",
+                )}
+              >
+                {done ? <Check className="size-2.5" aria-hidden /> : index + 1}
+              </span>
+              <span className={cn("text-[11px] font-medium", active ? "text-foreground" : done ? "text-foreground/80" : "text-[var(--muted-2)]")}>
+                {step.label}
+              </span>
+            </div>
+            <p className="mt-1.5 text-[10px] leading-snug text-[var(--muted-2)]">{step.detail}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function MilestoneRoute() {
+  const { agreementId = "", milestoneId = "" } = useParams();
+  const { role } = usePersona();
+  const { address, status } = useConnection();
+  const now = useNow(1000);
+  const queryClient = useQueryClient();
+  const detail = useAgreement(agreementId);
+  const clock = useWalrusClock();
+  const feed = useEventFeed(agreementId);
+  const tx = useTxFlow();
+  const [confirm, setConfirm] = useState(false);
+
+  const agreement = detail.data?.agreement;
+  const milestone: Milestone | undefined = useMemo(
+    () => detail.data?.milestones.find((item) => item.id === milestoneId),
+    [detail.data, milestoneId],
+  );
+  const currentEpoch = clock.data?.currentEpoch ?? 0;
+  const milestoneEvents = useMemo(
+    () => feed.events.filter((event) => event.milestoneId === milestoneId || event.type.startsWith("AGREEMENT")),
+    [feed.events, milestoneId],
+  );
+
+  async function submit() {
+    if (!agreement || !milestone) return;
+    const latest = milestone.evidence[milestone.evidence.length - 1];
+    const result = await tx.run({
+      title: "Submit milestone for review",
+      description: `${milestone.title} · ${milestone.evidence.length} sealed file(s)`,
+      execute: async () => {
+        const sent = await sendRegistryAction({
+          action: "submit",
+          agreement,
+          milestone,
+          evidenceCommitment: latest.evidenceCommitment,
+          expiryEpoch: latest.expiryEpoch,
+          account: (status === "connected" && address) || agreement.contractor.address,
+        });
+        await api.submitMilestone(milestone.id, { txHash: sent.simulated ? undefined : sent.hash });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
+          queryClient.invalidateQueries({ queryKey: ["agreements"] }),
+          queryClient.invalidateQueries({ queryKey: ["events"] }),
+        ]);
+        return sent;
+      },
+    });
+    if (result) {
+      setConfirm(false);
+      toast.success("Submitted for verifier review");
+    }
+  }
+
+  if (detail.isLoading) {
+    return (
+      <div className="space-y-4">
+        <CardSkeleton className="h-24" />
+        <CardSkeleton className="h-48" />
+      </div>
+    );
+  }
+
+  if (!agreement || !milestone) {
+    return (
+      <ErrorState
+        title="Milestone not found"
+        message="The registry index has no milestone under that id for this agreement."
+        onRetry={() => void detail.refetch()}
+      />
+    );
+  }
+
+  const canUpload = role === "CONTRACTOR" && milestone.state === "OPEN";
+  const canSubmit = role === "CONTRACTOR" && milestone.state === "OPEN" && milestone.evidence.length > 0;
+  const canReview = role === "VERIFIER" && milestone.state === "SUBMITTED";
+  const latestCommitment = milestone.evidence[milestone.evidence.length - 1]?.evidenceCommitment;
+
+  return (
+    <>
+      <PageHeader
+        breadcrumb={[
+          { label: "Agreements", to: "/" },
+          { label: agreement.code, to: `/agreements/${agreement.id}` },
+          { label: milestone.title },
+        ]}
+        title={milestone.title}
+        description={milestone.description}
+        actions={
+          <>
+            <Button size="sm" variant="ghost" asChild>
+              <Link to={`/agreements/${agreement.id}`}>
+                <ArrowLeft className="size-3.5" aria-hidden />
+                Agreement
+              </Link>
+            </Button>
+            {canUpload ? (
+              <Button size="sm" variant="secondary" asChild>
+                <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/evidence`}>
+                  <Upload className="size-3.5" aria-hidden />
+                  {milestone.evidence.length ? "Add evidence" : "Upload evidence"}
+                </Link>
+              </Button>
+            ) : null}
+            {canSubmit ? (
+              <Button size="sm" onClick={() => setConfirm(true)}>
+                <FileCheck2 className="size-3.5" aria-hidden />
+                Submit for review
+              </Button>
+            ) : null}
+            {canReview ? (
+              <Button size="sm" asChild>
+                <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/verify`}>
+                  <ShieldCheck className="size-3.5" aria-hidden />
+                  Review evidence
+                </Link>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <MilestoneStateBadge state={milestone.state} />
+        <span className="num text-[13px] text-foreground">{usdc(milestone.amountUsdc)}</span>
+        {milestone.dueAt ? <span className="text-[11px] text-muted-foreground">due {formatDate(milestone.dueAt)}</span> : null}
+        <span className="text-[11px] text-[var(--muted-2)]">milestone {milestone.index + 1} of {agreement.milestoneCount}</span>
+        <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
+          waiting on <RoleChip role={milestone.state === "SUBMITTED" ? "VERIFIER" : milestone.state === "PAID" ? "CLIENT" : "CONTRACTOR"} />
+          <span className="text-[var(--muted-2)]">{milestone.state === "PAID" ? "settled" : milestone.state === "SUBMITTED" ? "a decision" : "the next action"}</span>
+        </div>
+      </div>
+
+      <Stepper state={milestone.state} />
+
+      {milestone.rejectionReason ? (
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[rgba(255,112,112,0.25)] bg-[rgba(255,112,112,0.06)] p-3.5">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ff9494]" aria-hidden />
+          <div>
+            <p className="text-[12px] font-medium text-foreground">Verifier rejected this submission</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{milestone.rejectionReason}</p>
+            <p className="mt-1 text-[10.5px] text-[var(--muted-2)]">The milestone is open again; re-upload and resubmit.</p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="flex-row items-center justify-between pb-3">
+              <div>
+                <CardTitle>Sealed evidence</CardTitle>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Ciphertext on Walrus. The contract only ever sees the commitment.
+                </p>
+              </div>
+              <Badge variant="violet">{milestone.evidence.length} blobs</Badge>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {milestone.evidence.length === 0 ? (
+                <EmptyState
+                  icon={<Fingerprint className="size-4" aria-hidden />}
+                  title="No evidence attached"
+                  description={
+                    canUpload
+                      ? "Encrypt the deliverable client-side, publish it to Walrus, then submit the commitment on Arc."
+                      : "The contractor has not attached evidence yet."
+                  }
+                  action={
+                    canUpload ? (
+                      <Button size="sm" asChild>
+                        <Link to={`/agreements/${agreement.id}/milestones/${milestone.id}/evidence`}>
+                          <Upload className="size-3.5" aria-hidden />
+                          Upload evidence
+                        </Link>
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                milestone.evidence.map((item) => (
+                  <EvidenceRow key={item.blobId} evidence={item} currentEpoch={currentEpoch} now={now} />
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {milestone.attestation ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="size-3.5 text-[var(--violet)]" aria-hidden />
+                  Verifier attestation
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  EIP-712 signature over the agreement, milestone, commitment and verdict.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Verdict</span>
+                  <Badge variant={milestone.attestation.verdict === "APPROVE" ? "teal" : "danger"}>
+                    {milestone.attestation.verdict === "APPROVE" ? "Approved" : "Rejected"}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Signer</span>
+                  <span className="font-mono text-foreground">{milestone.attestation.signer.slice(0, 12)}…</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Typed-data digest</span>
+                  <span className="flex items-center gap-1 font-mono text-foreground">
+                    {milestone.attestation.typedDataDigest.slice(0, 14)}…
+                    <CopyButton value={milestone.attestation.typedDataDigest} label="Copy digest" />
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Signature</span>
+                  <span className="max-w-[210px] truncate font-mono text-foreground">{milestone.attestation.signature}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Attested</span>
+                  <span className="text-foreground">{formatDate(milestone.attestation.signedAt)}</span>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle>Release</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-[11px]">
+              <div className="flex items-baseline justify-between">
+                <span className="text-muted-foreground">Milestone value</span>
+                <span className="num text-[15px] text-foreground">{usdc(milestone.amountUsdc)}</span>
+              </div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">State</span>
+                <MilestoneStateBadge state={milestone.state} />
+              </div>
+              {milestone.submitTxHash ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Submit tx</span>
+                  <a href={explorerTx(milestone.submitTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
+                    {milestone.submitTxHash.slice(0, 8)}…
+                    <ExternalLink className="size-2.5" aria-hidden />
+                  </a>
+                </div>
+              ) : null}
+              {milestone.paymentTxHash ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Payment tx</span>
+                  <a href={explorerTx(milestone.paymentTxHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-foreground hover:text-[var(--gold)]">
+                    {milestone.paymentTxHash.slice(0, 8)}…
+                    <ExternalLink className="size-2.5" aria-hidden />
+                  </a>
+                </div>
+              ) : null}
+              <Separator />
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Settlement</span>
+                <span className="text-foreground">USDC on Arc · {ARC.id}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle>Seal policy</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Version</span>
+                <span className="font-mono text-foreground">{agreement.policy.version}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Policy object</span>
+                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[#0a0c10] px-2 py-1.5">
+                  <span className="truncate font-mono text-[10px] text-foreground">{agreement.policy.registryObjectId}</span>
+                  <CopyButton value={agreement.policy.registryObjectId} label="Copy policy id" />
+                </div>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Evidence commitment</span>
+                <div className="mt-1 flex items-center gap-1 rounded-md border border-[var(--line)] bg-[#0a0c10] px-2 py-1.5">
+                  <span className="truncate font-mono text-[10px] text-foreground">{latestCommitment ?? "none yet"}</span>
+                  {latestCommitment ? <CopyButton value={latestCommitment} label="Copy commitment" /> : null}
+                </div>
+              </div>
+              <p className="text-[10px] leading-relaxed text-[var(--muted-2)]">
+                Only the verifier address enumerated by the policy can decrypt. The policy cannot read Arc state, so the
+                verifier role is mirrored on Sui.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <EventFeed
+              events={milestoneEvents.slice(0, 6)}
+              status={feed.status}
+              now={now}
+              className="max-h-[320px]"
+              hideEmptyDescription
+            />
+          </Card>
+
+          {registryConfigured ? (
+            <p className="px-1 text-[10px] leading-relaxed text-[var(--muted-2)]">
+              Domain {EIP712_DOMAIN.name} v{EIP712_DOMAIN.version} · chain {EIP712_DOMAIN.chainId}
+            </p>
+          ) : (
+            <p className="px-1 text-[10px] leading-relaxed text-[var(--muted-2)]">
+              Registry address unset: submissions are simulated through the same state machine.
+            </p>
+          )}
+        </aside>
+      </div>
+
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Submit for review</DialogTitle>
+            <DialogDescription>
+              The registry records the evidence commitment and its expiry epoch, then hands the milestone to{" "}
+              {agreement.verifier.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 rounded-lg border border-[var(--line)] bg-[#0a0c10] p-3 text-[11px]">
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Milestone</span><span className="text-foreground">{milestone.title}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Value</span><span className="num text-foreground">{usdc(milestone.amountUsdc)}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Sealed files</span><span className="text-foreground">{milestone.evidence.length}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Latest expiry</span><span className="font-mono text-foreground">epoch {milestone.evidence[milestone.evidence.length - 1]?.expiryEpoch}</span></div>
+            <div className="flex justify-between gap-2"><span className="text-muted-foreground">Commitment</span><span className="max-w-[200px] truncate font-mono text-foreground">{latestCommitment}</span></div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
+            <Button size="sm" onClick={() => void submit()}>
+              <FileCheck2 className="size-3.5" aria-hidden />
+              Submit to registry
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <TxDialog tx={tx.tx} onClose={tx.reset} />
+
+      {!registryConfigured ? (
+        <div className="mt-4 flex items-center gap-1.5 text-[10px] text-[var(--muted-2)]">
+          <Lock className="size-2.5" aria-hidden />
+          Evidence stays encrypted end to end; the console never uploads plaintext.
+          <ArrowRight className="size-2.5" aria-hidden />
+          <Link to="/chain" className="hover:text-foreground">chain state</Link>
+          <FileText className="ml-2 size-2.5" aria-hidden />
+          seeded demo data
+          <Dot tone="gold" />
+        </div>
+      ) : null}
+    </>
+  );
+}
