@@ -286,6 +286,41 @@ export async function attestTx(input: {
   });
 }
 
+/** Policy hash and version as the registry stored them — the values a signature must cover. */
+export async function readPolicy(agreementId: Hex): Promise<{ policyHash: Hex; policyVersion: number }> {
+  const agreement = await publicClient.readContract({
+    address: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "agreements",
+    args: [agreementId],
+  });
+  const tuple = agreement as unknown as { policyHash: Hex; policyVersion: number } & readonly unknown[];
+  return {
+    policyHash: (tuple.policyHash ?? (tuple as unknown as Hex[])[3]) as Hex,
+    policyVersion: Number(tuple.policyVersion ?? (tuple as unknown as number[])[4]),
+  };
+}
+
+/** Dry-run an attestation so a bad signature never reaches the chain. */
+export async function canAttest(
+  attestation: RegistryAttestation,
+  signature: Hex,
+  account: Address,
+): Promise<boolean> {
+  try {
+    await publicClient.simulateContract({
+      address: REGISTRY_ADDRESS,
+      abi: REGISTRY_ABI,
+      functionName: "attest",
+      args: [attestation, signature],
+      account,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Signs an attestation with the party's own local key; null when this build holds no such key. */
 export async function signAttestationLocally(
   account: Address,

@@ -31,7 +31,9 @@ import {
   attestTx,
   attestationDeadline,
   buildAttestationTypedData,
+  canAttest,
   hasLocalKey,
+  readPolicy,
   readNextSequence,
   signAttestationLocally,
 } from "@/lib/chain/registry";
@@ -164,25 +166,48 @@ export default function VerifyRoute() {
         execute: async () => {
           const evaluation = await api.simulateMilestone(stage.id);
           const action: 1 | 2 = verdict === "APPROVE" ? 1 : 2;
-          const sequence = await readNextSequence(agreement.id as `0x${string}`);
-          const typed = buildAttestationTypedData({
+          // The registry only accepts the *current* nextSequence. Re-read it at
+          // signing time and, if the node rejects the signature, retry once
+          // against a fresh read rather than shipping a BadSignature to a demo.
+          let sequence = await readNextSequence(agreement.id as `0x${string}`);
+          const policy = await readPolicy(agreement.id as `0x${string}`);
+          let typed = buildAttestationTypedData({
             agreementId: agreement.id as `0x${string}`,
             stageId: stage.index,
             action,
             evidenceHash: latest.evidenceCommitment,
-            policyHash: (chain.data?.agreement?.policyHash ?? `0x${"00".repeat(32)}`) as Hex,
-            policyVersion: chain.data?.agreement?.policyVersion ?? 1,
+            policyHash: policy.policyHash,
+            policyVersion: policy.policyVersion,
             actionSequence: sequence,
             deadline: attestationDeadline(),
           });
-          const signature =
-            (await signAttestationLocally(verifierAccount, typed)) ??
+          const sign = async (data: typeof typed) =>
+            (await signAttestationLocally(verifierAccount, data)) ??
             ((await signer.mutateAsync({
-              domain: typed.domain,
-              types: typed.types,
-              primaryType: typed.primaryType,
-              message: typed.message,
+              domain: data.domain,
+              types: data.types,
+              primaryType: data.primaryType,
+              message: data.message,
             })) as Hex);
+          let signature = await sign(typed);
+          let accepted = await canAttest(typed.message, signature, verifierAccount);
+          if (!accepted) {
+            sequence = await readNextSequence(agreement.id as `0x${string}`);
+            const retry = buildAttestationTypedData({
+              agreementId: agreement.id as `0x${string}`,
+              stageId: stage.index,
+              action,
+              evidenceHash: latest.evidenceCommitment,
+              policyHash: policy.policyHash,
+              policyVersion: policy.policyVersion,
+              actionSequence: sequence,
+              deadline: attestationDeadline(),
+            });
+            signature = await sign(retry);
+            accepted = await canAttest(retry.message, signature, verifierAccount);
+            if (!accepted) throw new Error("The registry rejected the attestation signature even after re-reading the sequence.");
+            typed = retry;
+          }
           const sent = await attestTx({ attestation: typed.message, signature, account: verifierAccount });
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: ["agreement", agreementId] }),
