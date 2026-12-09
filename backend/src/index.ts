@@ -503,7 +503,14 @@ const api = {
 
 subscriber.start();
 const { server } = createApi(api, subscriber, config.port, {
-  apiTokens: { party: config.apiTokens.party, verifier: config.apiTokens.verifier, admin: config.apiTokens.admin },
+  apiTokens: {
+    party: config.apiTokens.party,
+    verifier: config.apiTokens.verifier,
+    admin: config.apiTokens.admin,
+    demo: config.apiTokens.demo,
+    demoAgreementId: config.apiTokens.demoAgreementId,
+    demoRateLimit: config.apiTokens.demoRateLimit,
+  },
 });
 server.listen(config.port, () => {
   console.log(

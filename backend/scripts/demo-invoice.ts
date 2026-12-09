@@ -56,7 +56,10 @@ const recordOnly = await run(
   ["Monthly uptime: 99.94%"],
   4,
 );
-log("record-only-decision", { approved: recordOnly.attested.approved, heldInEscrow: recordOnly.draft.artifacts.totalEscrow });
+log("record-only-decision", {
+  approved: recordOnly.attested.approved,
+  heldInEscrow: recordOnly.draft.artifacts.totalEscrow,
+});
 
 const clock = await client.call<{ epoch: number; secondsToNextEpoch: number; limits: unknown }>(
   "GET",

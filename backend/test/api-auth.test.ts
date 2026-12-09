@@ -10,34 +10,57 @@ import { SpendLimitError, assertEscrowAllowed, assertWithdrawAllowed } from "../
 
 const PARTY = "party-token-aaaa";
 const VERIFIER = "verifier-token-bbbb";
+const DEMO = "demo-token-cccc";
+const SANDBOX = `0x${"7c".repeat(32)}`;
 
 let base: string;
 let server: ReturnType<typeof createServer>;
 const calls: string[] = [];
 
+const handlers = {
+  registry: "0x000000000000000000000000000000000000dEaD" as const,
+  createAgreement: async () => {
+    calls.push("createAgreement");
+    return { ok: true };
+  },
+  draftAgreement: async () => {
+    calls.push("draftAgreement");
+    return { ok: true };
+  },
+  uploadEvidence: async () => {
+    calls.push("uploadEvidence");
+    return { ok: true };
+  },
+  commitEvidence: async () => {
+    calls.push("commitEvidence");
+    return { ok: true };
+  },
+  submitEvidence: async () => {
+    calls.push("submitEvidence");
+    return { ok: true };
+  },
+  evaluate: async () => {
+    calls.push("evaluate");
+    return { ok: true };
+  },
+  walrusClock: async () => ({ epoch: 1 }),
+  demoActors: () => ({ payer: "0x1", payee: "0x2", verifier: "0x3", walrusWriter: "0x4", registry: "0x5" }),
+  listAgreements: () => ({ agreements: [] }),
+  getAgreement: () => ({ ok: true }),
+  receipts: () => ({ count: 0 }),
+  getReceipt: () => ({ ok: true }),
+};
+
 beforeAll(async () => {
-  const handlers = {
-    registry: "0x000000000000000000000000000000000000dEaD" as const,
-    createAgreement: async () => {
-      calls.push("createAgreement");
-      return { ok: true };
+  const api = createApi(handlers as never, null, 0, {
+    apiTokens: {
+      party: PARTY,
+      verifier: VERIFIER,
+      demo: DEMO,
+      demoAgreementId: SANDBOX,
+      demoRateLimit: 100,
     },
-    submitEvidence: async () => {
-      calls.push("submitEvidence");
-      return { ok: true };
-    },
-    evaluate: async () => {
-      calls.push("evaluate");
-      return { ok: true };
-    },
-    walrusClock: async () => ({ epoch: 1 }),
-    demoActors: () => ({ payer: "0x1", payee: "0x2", verifier: "0x3", walrusWriter: "0x4", registry: "0x5" }),
-    listAgreements: () => ({ agreements: [] }),
-    getAgreement: () => ({ ok: true }),
-    receipts: () => ({ count: 0 }),
-    getReceipt: () => ({ ok: true }),
-  };
-  const api = createApi(handlers as never, null, 0, { apiTokens: { party: PARTY, verifier: VERIFIER } });
+  });
   server = api.server.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -102,6 +125,37 @@ describe("token scoping", () => {
 
   it("keeps reads open", async () => {
     expect((await fetch(`${base}/api/receipts`)).status).toBe(200);
+  });
+
+  it("scopes the public demo token to one agreement and the evidence routes", async () => {
+    // Evidence upload for the whitelisted sandbox agreement is the whole of its authority.
+    expect((await post("/api/evidence/upload", DEMO, { agreementId: SANDBOX, milestoneId: 0 })).status).toBe(200);
+    expect((await post("/api/evidence/upload", DEMO, { agreementId: `0x${"11".repeat(32)}` })).status).toBe(403);
+    // Everything that could move value or mint a verdict is out of reach.
+    expect((await post("/api/agreements/draft", DEMO, { title: "x" })).status).toBe(403);
+    expect((await post(`/api/agreements/${SANDBOX}/milestones/0/evaluate`, DEMO)).status).toBe(403);
+    expect(
+      (await post(`/api/milestones/${SANDBOX}:0/commit`, DEMO, { txHash: `0x${"00".repeat(32)}` })).status,
+    ).not.toBe(403);
+  });
+
+  it("rate limits the demo token per IP", async () => {
+    const limited = createApi(handlers as never, null, 0, {
+      apiTokens: { party: PARTY, verifier: VERIFIER, demo: "demo-limited", demoAgreementId: SANDBOX, demoRateLimit: 2 },
+    });
+    const server2 = limited.server.listen(0);
+    await new Promise((resolve) => server2.once("listening", resolve));
+    const url = `http://127.0.0.1:${(server2.address() as AddressInfo).port}`;
+    const hit = () =>
+      fetch(`${url}/api/evidence/upload`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-token": "demo-limited" },
+        body: JSON.stringify({ agreementId: SANDBOX, milestoneId: 0 }),
+      }).then((r) => r.status);
+    expect(await hit()).toBe(200);
+    expect(await hit()).toBe(200);
+    expect(await hit()).toBe(429);
+    await new Promise((resolve) => server2.close(resolve));
   });
 });
 

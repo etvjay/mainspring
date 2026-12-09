@@ -116,25 +116,40 @@ cannot drift from what is deployed without failing a test.
 
 The `:m` in a milestone path is the stage identifier; the field name is frozen by spec v0.2.
 
-## Auth, roles and spend guards
+## Signing model: the service signs nothing
 
-The API signs with server-held keys, so every **mutation** (`POST`) needs an `x-api-token` header.
-Two tokens split the authority so a caller that can register escrow cannot also attest:
+Every signature belongs to the party whose decision it is. The service holds **no Arc key**:
+
+| Step | Who signs | What the service does |
+| --- | --- | --- |
+| Register + fund escrow | the payer's wallet (`approve` + `registerAgreement`) | `POST /api/agreements/draft` creates the Seal policy and returns the registration artifacts and the `AgreementTerms` typed data |
+| Open a stage, submit evidence, withdraw | the payee's wallet | `POST /api/evidence/upload` seals the bytes and publishes the ciphertext to Walrus, returning the commitment to sign |
+| Attest approve/reject | the verifier's wallet | `POST /api/agreements/:id/milestones/:m/evaluate` decrypts, runs the rule and returns the exact `EventAttestation` payload and digest |
+
+The API learns what happened from chain logs (it indexes `AgreementRegistered`, `StageOpened`,
+`EvidenceSubmitted`, `ExecutionReceipt` and `Withdrawal`), so no route can produce a signature that the
+chain would not otherwise see. Removed for good, not token-gated: `/sign`, `/open`, `/verify`,
+`/simulate`, `/decision`, `/withdraw`.
+
+## Auth: tokens narrow what a caller can reach
 
 | Token env | May call |
 | --- | --- |
-| `API_TOKEN_PARTY` | `POST /api/agreements`, `/:id/sign`, `/open`, `/evidence`, `/withdraw` |
-| `API_TOKEN_VERIFIER` | `POST /api/agreements/:id/milestones/:m/verify`, `POST /api/milestones/:id/decision` |
-| `API_TOKEN` | development only: grants both roles |
+| `API_TOKEN_PARTY` | `POST /api/agreements/draft`, `POST /api/evidence/upload`, `POST /api/milestones/:id/commit` |
+| `API_TOKEN_VERIFIER` | `POST /api/agreements/:id/milestones/:m/evaluate` |
+| `API_TOKEN_DEMO` + `DEMO_AGREEMENT_ID` | evidence upload and commit, for that one agreement only, rate limited per IP (`DEMO_RATE_LIMIT`, default 12/min) |
+| `API_TOKEN` | development only: grants both real roles |
 
-`GET` requests are open. A wrong role gets `403 {"error":"this route needs the verifier token"}`, a
-missing token gets `401`. Two spend guards run before any transaction is built: escrow must be at most
-5 USDC per agreement and no more than the payer's on-chain balance, and one withdrawal is capped at
-10 USDC. For anything behind a public URL:
+`GET` requests are open. Wrong role: `403 {"error":"this route needs the verifier token"}`. Missing
+token: `401`. The demo token is public by design (the hosted console ships it so a judge can run the
+flow) and disposable: it cannot register, withdraw or reach a verifier route, it is pinned to one
+sandbox agreement, and every use logs a line with `"demo":true`. Two spend guards still run on the
+service side of a draft: escrow of at most 5 USDC per agreement and never more than the payer's
+on-chain balance; the client-side withdrawal preflight uses the same 10 USDC cap.
 
 ```bash
 API_TOKEN_PARTY=$(openssl rand -hex 16) API_TOKEN_VERIFIER=$(openssl rand -hex 16) PORT=4000 pnpm dev
-curl -X POST localhost:4000/api/agreements -H "x-api-token: $API_TOKEN_PARTY" ...
+curl -X POST localhost:4000/api/agreements/draft -H "x-api-token: $API_TOKEN_PARTY" ...
 ```
 
 Every request is logged as one JSON line (method, path, status, caller, mutation), so "who triggered
