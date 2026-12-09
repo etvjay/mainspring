@@ -145,16 +145,28 @@ async function sendCall(input: {
     ? (createWalletClient({ account: local, chain: arcTestnet, transport: http(ARC.rpcUrl) }) as unknown as WalletClient)
     : await walletClient(input.account);
   if (local) signer.source = "local";
+  const data = encodeFunctionData({
+    abi: input.abi as Abi,
+    functionName: input.functionName as never,
+    args: input.args as never,
+  });
+  // Arc's eth_fillTransaction simulates without the caller (`from` is dropped), so the registry sees
+  // `address(0)` and reverts NotPayee() before anything is signed. Sending an explicit `gas` is what
+  // skips the fill: estimate ourselves, against the real sender, then send with margin.
+  const estimate = await publicClient.estimateGas({
+    account: input.account,
+    to: input.to,
+    data,
+    value: input.value ?? 0n,
+  });
+  const gas = estimate + estimate / 5n + 20_000n;
   const hash = await wallet.sendTransaction({
     account: local ?? input.account,
     chain: arcTestnet,
     to: input.to,
-    data: encodeFunctionData({
-      abi: input.abi as Abi,
-      functionName: input.functionName as never,
-      args: input.args as never,
-    }),
+    data,
     value: input.value ?? 0n,
+    gas,
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return { hash, simulated: false, signer };

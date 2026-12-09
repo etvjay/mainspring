@@ -131,6 +131,13 @@ cannot drift from what is deployed without failing a test.
 
 The `:m` in a milestone path is the stage identifier; the field name is frozen by spec v0.2.
 
+## Arc RPC gotchas
+
+Signing locally means *you* populate the transaction. Arc's `eth_fillTransaction` simulates without the
+caller, so a fill-based path sees `msg.sender == address(0)` and the registry reverts `NotPayee()`
+(`0x56cab67b`) before anything is signed. Always set an explicit `gas` on registry writes; details and
+the selector table are in [docs/arc-rpc-gotchas.md](docs/arc-rpc-gotchas.md).
+
 ## Signing model: the service signs nothing
 
 Every signature belongs to the party whose decision it is. The service holds **no Arc key**:
