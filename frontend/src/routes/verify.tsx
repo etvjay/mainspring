@@ -98,6 +98,15 @@ export default function VerifyRoute() {
         ...evaluation.attestation,
         action: verdict === "APPROVE" ? 1 : 2,
       };
+      // policyHash/policyVersion are not in the attest() calldata: the contract takes them from the
+      // stored agreement. Signing a default (zeros) produces a different digest and the contract
+      // rejects it as BadSignature, so refuse to sign rather than produce a dud.
+      if (/^0x0{64}$/.test(String(attestation.policyHash))) {
+        toast.error("No policy hash to sign against", {
+          description: "The agreement's on-chain policy has not been read yet. Reload and try again.",
+        });
+        return;
+      }
       const typed = attestationTypedData(attestation, REGISTRY_ADDRESS) as unknown as TypedDataDefinition;
       const digest = hashTypedData(typed);
       const local = await signTypedDataWithLocalKey(agreement.verifier.address, typed);
