@@ -16,8 +16,6 @@ export const API = {
 } as const;
 
 export const APP = {
-  name: "Reactive",
-  tagline: "Event protocol console",
   mockLatencyMs: 420,
   /** Where the registry address comes from; shown in the chain panel. */
   registryEnvVar: REGISTRY_ENV_VAR,

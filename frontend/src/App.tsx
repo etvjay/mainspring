@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import { wagmiConfig } from "@/lib/chain/arc";
+import { BRAND } from "@/lib/brand";
 import { PersonaProvider } from "@/hooks/persona";
 import { TooltipProvider } from "@/components/ui/misc";
 import { AppShell } from "@/components/app-shell";
@@ -33,6 +34,10 @@ const queryClient = new QueryClient({
 });
 
 export default function App() {
+  useEffect(() => {
+    document.title = `${BRAND.name} — ${BRAND.caption}`;
+  }, []);
+
   return (
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>

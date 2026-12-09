@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 export function BrandMark({ className = "size-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden>
@@ -13,9 +15,9 @@ export function Brand({ subtitle }: { subtitle?: string }) {
     <div className="flex items-center gap-2.5">
       <BrandMark />
       <div className="leading-tight">
-        <div className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">Reactive</div>
+        <div className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">{BRAND.name}</div>
         <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted-2)]">
-          {subtitle ?? "event protocol"}
+          {subtitle ?? BRAND.caption}
         </div>
       </div>
     </div>

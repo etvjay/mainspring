@@ -1,4 +1,4 @@
-# Reactive — event protocol console
+# Event protocol console
 
 **Reactive Event Protocol**: agreements whose stages are settled by attested events, with evidence encrypted by Seal, stored on Walrus, and receipts written on Arc. Private milestone agreements are the first application, not the product. This repository holds the console built against the protocol API and the shared protocol definitions every workspace consumes.
 
@@ -14,6 +14,8 @@ renders/          screenshots of each route (generated, not tracked)
 pnpm install
 pnpm --filter @reactive/console dev     # http://localhost:5173
 ```
+
+The product name is a single constant (`frontend/src/lib/brand.ts`) so a rename is one commit; the protocol keeps its own name.
 
 The console boots in `mock` mode: a typed in-memory API client exercises the whole state machine with seeded agreements. Point it at the protocol backend with:
 
@@ -45,6 +47,18 @@ The registry sees five primitives: **agreement**, **stage**, **evidence commitme
 ## API boundary
 
 `frontend/src/lib/api/index.ts` exports one `ApiClient`. `http.ts` implements it against the frozen backend (`/agreements`, `/agreements/:id`, `/milestones/:id/evidence`, `/milestones/:id/submit`, `/events` SSE, `/attestations/:eventId`, plus `/agreements/:id/sign`, `/milestones/:id/decision`, `/walrus/clock`). `mock/client.ts` implements the same surface in memory. Components never import a fixture.
+
+## Swapping in the real ABI
+
+`packages/shared/src/abis/registry.ts` is provisional until the contracts thread drops forge output:
+
+```bash
+pnpm --filter @reactive/shared import-abi ~/.capy/drive/captain-captain/handoffs/registry-abi.json
+pnpm -w typecheck && pnpm -w test
+```
+
+The importer refuses an ABI that is missing any function the console calls, so a rename fails loudly
+instead of silently producing an empty call.
 
 ## Gates
 

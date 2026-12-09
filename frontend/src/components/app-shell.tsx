@@ -5,6 +5,7 @@ import { useAgreements } from "@/hooks/use-api";
 import { usePersona } from "@/hooks/persona";
 import { ARC, REGISTRY_ADDRESS, registryConfigured } from "@/config";
 import { shortAddress } from "@/lib/format";
+import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/brand";
 import { WalletButton } from "@/components/wallet-button";
@@ -27,7 +28,7 @@ function sectionTitle(pathname: string) {
   if (pathname.includes("/evidence")) return "Evidence upload";
   if (pathname.includes("/verify")) return "Verifier review";
   if (pathname.startsWith("/agreements/")) return "Agreement";
-  return "Reactive";
+  return BRAND.name;
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
