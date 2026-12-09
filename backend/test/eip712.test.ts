@@ -11,12 +11,13 @@ import {
   ATTESTATION_TYPE_STRING,
   DOMAIN_TYPEHASH,
   DOMAIN_TYPE_STRING,
+  REGISTRY_ADDRESS,
   eip712Domain,
 } from "@mainspring/shared";
 import { type Hex, encodeAbiParameters, hashTypedData, keccak256, parseAbiParameters, stringToHex } from "viem";
 import { describe, expect, it } from "vitest";
 
-const REGISTRY = "0xe061688ea455d9b13801f7b52b99407d9514ad62" as Hex;
+const REGISTRY = REGISTRY_ADDRESS as Hex;
 const ONCHAIN_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
 
 const MESSAGE = {

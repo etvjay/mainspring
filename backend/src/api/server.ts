@@ -23,6 +23,10 @@ export interface ApiTokens {
   admin?: string | null;
   /** Public, disposable token for the hosted demo: one agreement, evidence routes only. */
   demo?: string | null;
+  /** Public token for the hosted site: drafting only, so a stranger can start the product path. */
+  public?: string | null;
+  /** Requests per minute per IP for the public token. */
+  publicRateLimit?: number;
   /** The single agreement the demo token may touch. */
   demoAgreementId?: string | null;
   /** Requests per minute per IP for the demo token. */
@@ -109,6 +113,19 @@ export function createApi(
         }
       : null;
 
+  const publicToken = apiTokens.public ? { token: apiTokens.public, limit: apiTokens.publicRateLimit ?? 6 } : null;
+  const publicHits = new Map<string, { count: number; resetAt: number }>();
+  const overPublicLimit = (ip: string): boolean => {
+    const now = Date.now();
+    const entry = publicHits.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      publicHits.set(ip, { count: 1, resetAt: now + 60_000 });
+      return false;
+    }
+    entry.count += 1;
+    return entry.count > publicToken!.limit;
+  };
+
   /**
    * Per-IP limiter for the public demo token. Counted before the scope check, so hammering a route
    * the token cannot reach still runs out instead of becoming a free probe loop.
@@ -153,6 +170,8 @@ export function createApi(
     role?: Role;
     /** The public demo token may call this route, for the one whitelisted agreement. */
     demoAllowed?: boolean;
+    /** The public token may call this route: drafting an agreement, nothing that moves money. */
+    publicAllowed?: boolean;
     handler: (params: Record<string, string>, body: Record<string, unknown>) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
@@ -160,9 +179,16 @@ export function createApi(
       method: "POST",
       path: "/api/agreements/draft",
       role: "party",
+      publicAllowed: true,
       handler: (_p, body) => handlers.draftAgreement(body),
     },
-    { method: "POST", path: "/api/agreements", role: "party", handler: (_p, body) => handlers.createAgreement(body) },
+    {
+      method: "POST",
+      path: "/api/agreements",
+      role: "party",
+      publicAllowed: true,
+      handler: (_p, body) => handlers.createAgreement(body),
+    },
     { method: "GET", path: "/api/agreements/:id", handler: (p) => handlers.getAgreement(p.id as string) },
     {
       method: "POST",
@@ -230,7 +256,8 @@ export function createApi(
           const tokenValue = Array.isArray(presentedToken) ? presentedToken[0] : presentedToken;
           const granted = rolesFor(presentedToken);
           const isDemoToken = Boolean(demo && tokenValue && tokenValue === demo.token);
-          if (granted.size === 0 && !isDemoToken) {
+          const isPublicToken = Boolean(publicToken && tokenValue && tokenValue === publicToken.token);
+          if (granted.size === 0 && !isDemoToken && !isPublicToken) {
             send(res, 401, { error: "missing or invalid x-api-token" });
             return;
           }
@@ -343,6 +370,34 @@ export function createApi(
             const token = Array.isArray(presented) ? presented[0] : presented;
             const granted = rolesFor(presented);
             if (!granted.has(route.role)) {
+              if (publicToken && token === publicToken.token) {
+                const ip = ipOf(req);
+                if (overPublicLimit(ip)) {
+                  console.log(
+                    JSON.stringify({ at: new Date().toISOString(), public: true, ip, path: url.pathname, status: 429 }),
+                  );
+                  send(res, 429, {
+                    error: `the public token is limited to ${publicToken.limit} requests a minute`,
+                    retryAfterSeconds: 60,
+                  });
+                  return;
+                }
+                if (!route.publicAllowed) {
+                  console.log(
+                    JSON.stringify({ at: new Date().toISOString(), public: true, ip, path: url.pathname, status: 403 }),
+                  );
+                  send(res, 403, {
+                    error: `the public token cannot reach ${url.pathname}; it may only draft an agreement, never attest or withdraw`,
+                    scope: "draft",
+                  });
+                  return;
+                }
+                console.log(
+                  JSON.stringify({ at: new Date().toISOString(), public: true, ip, path: url.pathname, status: 200 }),
+                );
+                send(res, 200, await route.handler(params, body));
+                return;
+              }
               // The public demo token: one agreement, evidence routes only, rate limited per IP.
               const usingDemo = Boolean(demo && token === demo.token);
               if (!usingDemo) {

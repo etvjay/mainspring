@@ -16,7 +16,15 @@ import { useAgreement, useEventFeed, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
 import { usePersona } from "@/hooks/persona";
 import { useTxFlow } from "@/hooks/use-tx";
-import { approveUsdc, idBytes, readAllowance, registerAgreement, simulateTransactions, usdc6 } from "@/lib/chain/registry";
+import {
+  agreementIdBytes,
+  approveUsdc,
+  idBytes,
+  readAllowance,
+  registerAgreement,
+  simulateTransactions,
+  usdc6,
+} from "@/lib/chain/registry";
 import { useOnChainAgreement, withChainAgreement, withChainState } from "@/hooks/use-onchain";
 import { api as apiClient } from "@/lib/api";
 import { loadDraftArtifacts } from "@/lib/api/drafts";
@@ -133,7 +141,7 @@ export default function AgreementRoute() {
             ? agreement.policy.registryObjectId
             : idBytes(agreement.policy.registryObjectId))) as `0x${string}`;
         const sent = await registerAgreement({
-          agreementId: artifacts?.agreementId ?? idBytes(agreement.id),
+          agreementId: artifacts?.agreementId ?? agreementIdBytes(agreement.id),
           payee: artifacts?.payee ?? agreement.contractor.address,
           verifier: artifacts?.verifier ?? agreement.verifier.address,
           policyHash,

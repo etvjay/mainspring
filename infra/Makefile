@@ -20,7 +20,7 @@ db-logs:
 	$(COMPOSE) logs -f db
 
 migrate:
-	cd .. && DATABASE_URL=$(DATABASE_URL) pnpm --filter @milestone/backend migrate
+	cd .. && DATABASE_URL=$(DATABASE_URL) pnpm --filter @mainspring/backend migrate
 
 integration:
 	cd .. && DATABASE_URL=$(DATABASE_URL) pnpm -w test:integration

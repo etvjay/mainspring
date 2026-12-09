@@ -66,7 +66,17 @@ export const USDC_ABI = [
   },
 ] as const;
 
+const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
+
+/** UTF-8 of a free-form id hashed to bytes32. Not for ids that are already bytes32 — use agreementIdBytes. */
 export const idBytes = (id: string) => keccak256(toBytes(id));
+
+/**
+ * Agreement ids arriving from the API are already the registry's bytes32. Hashing one again produces a
+ * different key and every read returns nothing (a silent empty page, not an error), so only strings that
+ * are not bytes32 get hashed.
+ */
+export const agreementIdBytes = (id: string): Hex => (BYTES32.test(id) ? (id as Hex) : keccak256(toBytes(id)));
 
 export function attestationDeadline(secondsFromNow = 3_600): bigint {
   return BigInt(Math.floor(Date.now() / 1000) + secondsFromNow);

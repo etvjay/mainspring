@@ -11,6 +11,7 @@ import { SpendLimitError, assertEscrowAllowed, assertWithdrawAllowed } from "../
 const PARTY = "party-token-aaaa";
 const VERIFIER = "verifier-token-bbbb";
 const DEMO = "demo-token-cccc";
+const PUBLIC = "public-token-dddd";
 const SANDBOX = `0x${"7c".repeat(32)}`;
 
 let base: string;
@@ -59,6 +60,8 @@ beforeAll(async () => {
       demo: DEMO,
       demoAgreementId: SANDBOX,
       demoRateLimit: 100,
+      public: PUBLIC,
+      publicRateLimit: 100,
     },
   });
   server = api.server.listen(0);
@@ -137,6 +140,32 @@ describe("token scoping", () => {
     expect(
       (await post(`/api/milestones/${SANDBOX}:0/commit`, DEMO, { txHash: `0x${"00".repeat(32)}` })).status,
     ).not.toBe(403);
+  });
+
+  it("lets the public token draft but never reach a money or verdict route", async () => {
+    expect((await post("/api/agreements/draft", PUBLIC, { title: "x", amounts: ["1"] })).status).toBe(200);
+    expect((await post("/api/agreements", PUBLIC, { title: "x", amounts: ["1"] })).status).toBe(200);
+    expect((await post(`/api/agreements/${SANDBOX}/milestones/0/evaluate`, PUBLIC)).status).toBe(403);
+    expect((await post("/api/evidence/upload", PUBLIC, { agreementId: SANDBOX, milestoneId: 0 })).status).toBe(403);
+    expect((await post(`/api/milestones/${SANDBOX}:0/commit`, PUBLIC, { txHash: `0x${"00".repeat(32)}` })).status).toBe(403);
+  });
+
+  it("rate limits the public token per IP", async () => {
+    const limited = createApi(handlers as never, null, 0, {
+      apiTokens: { party: PARTY, verifier: VERIFIER, public: "public-limited", publicRateLimit: 1 },
+    });
+    const server3 = limited.server.listen(0);
+    await new Promise((resolve) => server3.once("listening", resolve));
+    const url = `http://127.0.0.1:${(server3.address() as AddressInfo).port}`;
+    const hit = () =>
+      fetch(`${url}/api/agreements/draft`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-token": "public-limited" },
+        body: JSON.stringify({ title: "x" }),
+      }).then((r) => r.status);
+    expect(await hit()).toBe(200);
+    expect(await hit()).toBe(429);
+    await new Promise((resolve) => server3.close(resolve));
   });
 
   it("rate limits the demo token per IP", async () => {

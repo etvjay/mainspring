@@ -510,6 +510,8 @@ const { server } = createApi(api, subscriber, config.port, {
     demo: config.apiTokens.demo,
     demoAgreementId: config.apiTokens.demoAgreementId,
     demoRateLimit: config.apiTokens.demoRateLimit,
+    public: config.apiTokens.public,
+    publicRateLimit: config.apiTokens.publicRateLimit,
   },
 });
 server.listen(config.port, () => {

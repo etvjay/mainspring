@@ -3,6 +3,7 @@ import { formatUnits, type Address, type Hex } from "viem";
 import { STAGE_STATE_LABEL, type MilestoneState, type RegistryStage } from "@mainspring/shared";
 import type { Agreement, Milestone } from "@/lib/api/types";
 import {
+  agreementIdBytes,
   idBytes,
   readAgreement,
   readPendingWithdrawals,
@@ -17,7 +18,7 @@ export function useOnChainAgreement(agreementId?: string, stageCount?: number) {
     queryKey: ["onchain-agreement", agreementId, stageCount ?? 0],
     enabled: Boolean(agreementId) && configured,
     queryFn: async () => {
-      const id = idBytes(agreementId!);
+      const id = agreementIdBytes(agreementId!);
       const agreement = await readAgreement(id);
       const stages = agreement
         ? await Promise.all(

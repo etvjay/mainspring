@@ -34,6 +34,9 @@ export const config = {
     demo: process.env.API_TOKEN_DEMO ?? null,
     demoAgreementId: process.env.DEMO_AGREEMENT_ID ?? null,
     demoRateLimit: Number(process.env.DEMO_RATE_LIMIT ?? 12),
+    /** Public by design: drafting only, so a stranger can start the product path from the site. */
+    public: process.env.API_TOKEN_PUBLIC ?? null,
+    publicRateLimit: Number(process.env.PUBLIC_RATE_LIMIT ?? 6),
   },
   dataDir: process.env.DATA_DIR ? fromRoot(process.env.DATA_DIR) : join(root, "data"),
   databaseUrl: process.env.DATABASE_URL ?? null,
