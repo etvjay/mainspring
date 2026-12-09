@@ -23,3 +23,18 @@ export const SEAL_KEY_SERVERS = [
 ] as const;
 
 export const SEAL_THRESHOLD = 3;
+
+/** Event vocabulary the console renders and the subscriber publishes. */
+export const AGREEMENT_EVENT_TYPES = [
+  "AGREEMENT_CREATED",
+  "AGREEMENT_SIGNED",
+  "AGREEMENT_FUNDED",
+  "MILESTONE_SUBMITTED",
+  "MILESTONE_VERIFIED",
+  "MILESTONE_REJECTED",
+  "PAYMENT_EXECUTED",
+  "AGREEMENT_ADVANCED",
+  "AGREEMENT_COMPLETED",
+] as const;
+
+export type AgreementEventType = (typeof AGREEMENT_EVENT_TYPES)[number];

@@ -1,3 +1,5 @@
+import { eip712Domain } from "./chain.ts";
+
 /**
  * EIP-712 type definitions for the Arc attestation and the agreement terms.
  * Shared by backend, tests and frontend; the strings here ARE the preimages that get hashed,
@@ -70,11 +72,41 @@ export type Action = (typeof ACTION)[keyof typeof ACTION];
 export interface EventAttestation {
   eventId: `0x${string}`;
   agreementId: `0x${string}`;
-  milestoneId: number | bigint;
+  milestoneId: number;
   action: number;
   evidenceHash: `0x${string}`;
   policyHash: `0x${string}`;
-  policyVersion: number | bigint;
+  policyVersion: number;
   actionSequence: bigint;
   deadline: bigint;
 }
+
+/* Console-facing names for the same preimages. `EVENT_ATTESTATION_*` is what the frontend imports;
+ * the values are aliases, not copies, so a rename can never fork the hash. */
+export const EVENT_ATTESTATION_TYPE_STRING = ATTESTATION_TYPE_STRING;
+export const EVENT_ATTESTATION_TYPEHASH = ATTESTATION_TYPEHASH;
+export const EVENT_ATTESTATION_TYPES = ATTESTATION_TYPES;
+export const EVENT_ATTESTATION_FIELDS = ATTESTATION_TYPES.EventAttestation;
+export const AGREEMENT_TERMS_FIELDS = AGREEMENT_TERMS_TYPES.AgreementTerms;
+export const EVENT_ATTESTATION_PRIMARY_TYPE = "EventAttestation" as const;
+export const AGREEMENT_TERMS_PRIMARY_TYPE = "AgreementTerms" as const;
+
+export function attestationTypedData(payload: EventAttestation, verifyingContract: `0x${string}` | "") {
+  return {
+    domain: eip712Domain(verifyingContract),
+    types: ATTESTATION_TYPES,
+    primaryType: EVENT_ATTESTATION_PRIMARY_TYPE,
+    message: payload,
+  };
+}
+
+export function agreementTermsTypedData(payload: AgreementTerms, verifyingContract: `0x${string}` | "") {
+  return {
+    domain: eip712Domain(verifyingContract),
+    types: AGREEMENT_TERMS_TYPES,
+    primaryType: AGREEMENT_TERMS_PRIMARY_TYPE,
+    message: payload,
+  };
+}
+
+export const verdictCode = (verdict: "APPROVE" | "REJECT"): 1 | 2 => (verdict === "APPROVE" ? 1 : 2);

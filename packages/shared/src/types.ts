@@ -116,3 +116,42 @@ export const STAGE_STATE_LABEL: Record<number, MilestoneState> = {
   4: "SETTLED",
   5: "REJECTED",
 };
+
+/** Policy.flags bit 1: settle on approval. Without it, an approval records only. */
+export const FLAG_RELEASE_ON_APPROVAL = 1;
+
+export type StageStateCode = (typeof STAGE_STATE)[keyof typeof STAGE_STATE];
+
+export interface RegistryPolicy {
+  policyHash: Hex;
+  policyVersion: number;
+  termEpochs: number;
+  agreementEnd: number;
+  flags: number;
+  amounts: bigint[];
+}
+
+/** @deprecated use EventAttestation */
+export type RegistryAttestation = import("./eip712.ts").EventAttestation;
+
+export interface RegistryAgreement {
+  payer: Hex;
+  payee: Hex;
+  verifier: Hex;
+  policyHash: Hex;
+  policyVersion: number;
+  stageCount: number;
+  termEpochs: number;
+  agreementEnd: number;
+  createdAt: number;
+  flags: number;
+  active: boolean;
+}
+
+export interface RegistryStage {
+  state: StageStateCode;
+  amount: bigint;
+  evidenceHash: Hex;
+  evidenceExpiresAt: number;
+  submittedAt: number;
+}
