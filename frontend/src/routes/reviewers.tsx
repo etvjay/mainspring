@@ -18,7 +18,7 @@ const PRIMITIVES = [
   {
     icon: ShieldCheck,
     title: "Sealed evidence",
-    body: "Deliverables are encrypted with Seal and written to Walrus. The blob id and its commitment go on chain; the bytes stay sealed until the verifier's policy releases them.",
+    body: "Deliverables are encrypted with Seal and written to Walrus. Arc carries the commitment and the expiry; the blob id is recorded by the indexer beside them, so the receipt and the ciphertext can be matched without the payload ever touching the chain.",
   },
   {
     icon: Radio,
@@ -155,14 +155,17 @@ export default function ReviewersRoute() {
             <p className="text-[12.5px] text-foreground">Console</p>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
               React + TypeScript + Vite on the wagmi/viem Arc stack. Non-custodial — the browser signs with the party's own
-              key. This public build is read-only; the console itself is served from GitHub Pages.
+              key. This public build drafts agreements and reads the registry; every step that moves money needs a
+              party's own signature, which the service never holds.
             </p>
           </div>
           <div className="space-y-1.5">
             <p className="text-[12.5px] text-foreground">Evidence durability</p>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-              Every submission commits to a Walrus blob id and its expiry epoch on chain, so the receipt outlives the
-              ciphertext: a lapsed blob is a visible, attributable gap rather than a silent one.
+              Every submission commits to an evidence hash and an expiry epoch on chain, so the receipt outlives the
+              ciphertext: a lapsed blob is a visible, attributable gap rather than a silent one. The blob id itself is
+              recorded by the indexer against that commitment — the registry never sees it, any more than it sees a
+              filename or the bytes.
             </p>
             <p className="pt-2 text-[12.5px] text-foreground">Protocol repository</p>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
