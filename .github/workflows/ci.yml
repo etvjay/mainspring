@@ -76,7 +76,10 @@ jobs:
           curl -sL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
           sudo mv gitleaks /usr/local/bin/
       - name: Put pipx scanners on PATH
-        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: |
+          bin="$(pipx environment --value PIPX_BIN_DIR)"
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "SLITHER=$bin/slither" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - name: Audit
         run: make audit
