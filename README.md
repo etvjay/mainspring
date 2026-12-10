@@ -24,7 +24,7 @@ frozen in the attestation and manifest schemas: it means the stage identifier.
 ## Layout
 
 ```
-contracts/            Foundry project, solc 0.8.28 pinned (ReactiveEventRegistry + 38 tests)
+contracts/            Foundry project, solc 0.8.28 pinned (ReactiveEventRegistry + 43 tests)
 packages/shared/      chain constants, EIP-712 types, events, generated ABIs, retention limits
 backend/              HTTP API, Arc/Seal/Walrus clients, verifier rules, stores, migrations
 frontend/             @mainspring/console — React 19 + Vite + Tailwind, signs every party write
