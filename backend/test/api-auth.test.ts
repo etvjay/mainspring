@@ -44,6 +44,10 @@ const handlers = {
     calls.push("evaluate");
     return { ok: true };
   },
+  compilePolicy: async (body: Record<string, unknown>) => {
+    calls.push("compilePolicy");
+    return { status: "compiled", agreement: body.agreement };
+  },
   walrusClock: async () => ({ epoch: 1 }),
   demoActors: () => ({ payer: "0x1", payee: "0x2", verifier: "0x3", walrusWriter: "0x4", registry: "0x5" }),
   listAgreements: () => ({ agreements: [] }),
@@ -150,6 +154,22 @@ describe("token scoping", () => {
     expect((await post(`/api/milestones/${SANDBOX}:0/commit`, PUBLIC, { txHash: `0x${"00".repeat(32)}` })).status).toBe(
       403,
     );
+  });
+
+  it("lets a party token compile prose but keeps the compiler off the verifier-only path", async () => {
+    calls.length = 0;
+    const res = await post("/api/policies/compile", PARTY, { agreement: "Ship it." });
+    expect(res.status).toBe(200);
+    expect(calls).toContain("compilePolicy");
+    // Compiling is drafting. It must never be reachable only through the verifier's authority,
+    // because the verifier is a different principal from the parties who would sign the rubric.
+    expect((await post("/api/policies/compile", VERIFIER, { agreement: "Ship it." })).status).toBe(403);
+    expect((await post("/api/policies/compile", undefined, { agreement: "Ship it." })).status).toBe(401);
+  });
+
+  it("lets the public token compile prose, because compiling is drafting", async () => {
+    const res = await post("/api/policies/compile", PUBLIC, { agreement: "Ship it." });
+    expect(res.status).toBe(200);
   });
 
   it("rate limits the public token per IP", async () => {

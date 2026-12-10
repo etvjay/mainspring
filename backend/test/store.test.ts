@@ -49,6 +49,29 @@ describe("Store", () => {
     expect(reopened.cursors().arc?.blockNumber).toBe(123);
   });
 
+  it("stores a rubric by its hash and returns it across a restart", () => {
+    const dir = mkdtempSync(join(tmpdir(), "store-"));
+    const hash = `0x${"ab".repeat(32)}`;
+    const rubric = {
+      version: 1 as const,
+      clauses: [
+        {
+          id: "c1" as const,
+          source: "The client accepts the handover.",
+          kind: "acceptance" as const,
+          threshold: 1,
+          evidence: { fileTypes: [], eventTypes: [] },
+          check: { by: "client" },
+        },
+      ],
+    };
+    new Store(dir).putRubric(hash, rubric);
+    expect(new Store(dir).getRubric(hash.toUpperCase().replace("0X", "0x"))).toEqual(rubric);
+    // An agreement whose policy was not compiled has no rubric, and that is not an error.
+    expect(new Store(dir).getRubric(`0x${"cd".repeat(32)}`)).toBeNull();
+    expect(new Store(dir).getRubric(null)).toBeNull();
+  });
+
   it("records writeback once per receipt", () => {
     const store = new Store(mkdtempSync(join(tmpdir(), "store-")));
     expect(store.hasWriteback("0xaa")).toBe(false);

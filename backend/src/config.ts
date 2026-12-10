@@ -58,6 +58,25 @@ export const config = {
     epochs: RETENTION.maxTermEpochs,
   },
   limits: RETENTION,
+  /**
+   * Trust anchors for sourced clauses: producer id (`github:owner/repo`) → HMAC secret. A producer
+   * with no entry here cannot satisfy a sourced clause, because an unverified event is not evidence.
+   * Parsed from `POLICY_PRODUCER_SECRETS` as JSON; malformed JSON is an empty map, never a crash.
+   */
+  producerSecrets: ((): Record<string, string> => {
+    const raw = process.env.POLICY_PRODUCER_SECRETS;
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.entries(parsed)
+          .filter(([, value]) => typeof value === "string")
+          .map(([key, value]) => [key, value as string]),
+      );
+    } catch {
+      return {};
+    }
+  })(),
 } as const;
 
 export type Config = typeof config;

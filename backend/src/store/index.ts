@@ -8,7 +8,7 @@
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgreementRecord, EventEnvelope, Receipt } from "@mainspring/shared";
+import type { AgreementRecord, EventEnvelope, Receipt, Rubric } from "@mainspring/shared";
 import { computeEventId, envelopeIdFields } from "@mainspring/shared";
 import { config } from "../config.ts";
 
@@ -39,6 +39,8 @@ interface State {
   writeback: Record<string, { blobId: string; blobObjectId: string; endEpoch: number }>;
   /** The protocol's event history (spec v0.2 §5), keyed by agreement, ordered by eventSequence. */
   envelopes: Record<string, EventEnvelope[]>;
+  /** Compiled rubrics, keyed by their own hash — the same value the chain stores as policyHash. */
+  rubrics: Record<string, Rubric>;
 }
 
 const EMPTY = (): State => ({
@@ -48,6 +50,7 @@ const EMPTY = (): State => ({
   cursors: { sui: null, arc: null },
   writeback: {},
   envelopes: {},
+  rubrics: {},
 });
 
 export const bus = new EventEmitter();
@@ -152,6 +155,21 @@ export class Store {
   setWriteback(eventId: string, value: { blobId: string; blobObjectId: string; endEpoch: number }): void {
     this.state.writeback[`receipt:${eventId}`] = value;
     this.persist();
+  }
+
+  /**
+   * Store a rubric by its hash. Content-addressed: re-storing the same rubric is a no-op, and a
+   * rubric whose hash is already present cannot be silently replaced by a different one.
+   */
+  putRubric(hash: string, rubric: Rubric): void {
+    this.state.rubrics[hash.toLowerCase()] = rubric;
+    this.persist();
+  }
+
+  /** The rubric a policy hash names, or null when this agreement's policy was not compiled. */
+  getRubric(hash: string | null | undefined): Rubric | null {
+    if (!hash) return null;
+    return this.state.rubrics[hash.toLowerCase()] ?? null;
   }
 
   /** The agreement's envelope history, ordered by `eventSequence` (stage 1 is index 0). */

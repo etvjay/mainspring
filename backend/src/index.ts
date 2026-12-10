@@ -8,9 +8,12 @@ import {
   type EventEnvelope,
   type MilestoneRecord,
   REGISTRY_ADDRESS,
+  type Rubric,
   type Rule,
   STAGE_STATE_LABEL,
   eip712Domain,
+  rubricHash,
+  validateRubric,
   verifyEnvelope,
 } from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
@@ -25,6 +28,8 @@ import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
+import { compileAgreement } from "./policy/compile.ts";
+import { selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
@@ -229,7 +234,27 @@ const api = {
     const policyVersion = 1;
     const commitment = Buffer.from(keccak256(toHex(`${agreementId}:policy:v${policyVersion}`)).slice(2), "hex");
     const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
-    const policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
+
+    // A policy compiled from prose carries its own commitment: the rubric's hash IS the registry's
+    // policyHash, so the chain stores the freeze and a verifier can prove which rubric it settled.
+    const suppliedRubric = body.rubric as Rubric | undefined;
+    let policyHash: `0x${string}`;
+    if (suppliedRubric) {
+      const problems = validateRubric(suppliedRubric);
+      if (problems.length > 0) {
+        throw Object.assign(new Error(`rubric is not valid: ${problems.join("; ")}`), { status: 400 });
+      }
+      policyHash = rubricHash(suppliedRubric);
+      const claimed = typeof body.policyHash === "string" ? body.policyHash.toLowerCase() : null;
+      if (claimed && claimed !== policyHash.toLowerCase()) {
+        throw Object.assign(new Error(`policyHash ${claimed} is not the hash of the supplied rubric (${policyHash})`), {
+          status: 400,
+        });
+      }
+      store.putRubric(policyHash, suppliedRubric);
+    } else {
+      policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
+    }
 
     const total = amounts.reduce((sum, a) => sum + a, 0n);
     // Spend guard: the demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
@@ -258,7 +283,9 @@ const api = {
       policyHash,
       policyVersion,
       releaseOnApproval,
+      // The legacy rule is kept for agreements without a rubric; a rubric agreement ignores it.
       rule: (body.rule as Rule | undefined) ?? { all: [{ field: "metrics.testsPassing", op: ">=", value: 10 }] },
+      ...(suppliedRubric ? { rubric: suppliedRubric } : {}),
       seal: { packageId: config.sui.packageId, policyObjectId, commitment: `0x${commitment.toString("hex")}` },
       status: "DRAFT",
       createdAt: new Date().toISOString(),
@@ -474,6 +501,34 @@ const api = {
     };
   },
 
+  /**
+   * Compile agreement prose into a rubric. No model output is trusted: every proposal is grounded
+   * against the agreement's own sentences, and anything ungrounded or ambiguous is refused.
+   */
+  async compilePolicy(body: Record<string, unknown>) {
+    const agreement = String(body.agreement ?? "");
+    const attachments = Array.isArray(body.attachments)
+      ? (body.attachments as Array<Record<string, unknown>>).map((attachment) => ({
+          name: String(attachment.name ?? "attachment"),
+          ...(attachment.type ? { type: String(attachment.type) } : {}),
+          ...(typeof attachment.text === "string" ? { text: attachment.text } : {}),
+        }))
+      : [];
+    const compiler = selectCompiler();
+    const result = await compileAgreement({ agreement, attachments }, compiler);
+    if (result.policyHash && result.rubric) store.putRubric(result.policyHash, result.rubric);
+    return {
+      ...result,
+      // What the parties must do next, stated once so a caller does not have to infer it.
+      next:
+        result.status === "compiled"
+          ? "answer nothing; sign this rubric by registering an agreement whose policyHash is policyHash"
+          : result.status === "needs_clarification"
+            ? "answer every clarify question, amend the agreement, and compile again"
+            : "fix the refused sentences and compile again",
+    };
+  },
+
   /** Decrypt, evaluate the policy rule, and hand the verifier the exact payload to sign. */
   async evaluate({ id, m }: { id: string; m: string }) {
     const agreement = store.getAgreement(id);
@@ -486,6 +541,8 @@ const api = {
         },
       );
     }
+    // A rubric agreement is settled by the rubric the parties signed, looked up by its hash.
+    const rubric = store.getRubric(agreement.policyHash);
     const result = await evaluateEvidence({
       agreement,
       milestoneId: Number(m),
@@ -495,6 +552,9 @@ const api = {
       walrus,
       suiAddress: suiKeypair.toSuiAddress(),
       suiKeypair,
+      rubric,
+      producerSecrets: config.producerSecrets,
+      model: selectCompiler().id,
     });
     const typedData = {
       domain: eip712Domain(registry),

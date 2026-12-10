@@ -46,6 +46,11 @@ export interface ApiHandlers {
   submitEvidence(params: { id: string; m: string }, body: Record<string, unknown>): Promise<unknown>;
   commitEvidence(body: Record<string, unknown>): Promise<unknown>;
   evaluate(params: { id: string; m: string }): Promise<unknown>;
+  /**
+   * Compile agreement prose into a rubric. The compiler may be a model; its output is a proposal,
+   * and nothing here signs or registers anything.
+   */
+  compilePolicy(body: Record<string, unknown>): Promise<unknown>;
   walrusClock(): Promise<unknown>;
   demoActors(): { payer: string; payee: string; verifier: string; walrusWriter: string; registry: string };
   listAgreements(): unknown;
@@ -232,6 +237,14 @@ export function createApi(
       path: "/api/agreements/:id/milestones/:m/evaluate",
       role: "verifier",
       handler: (p) => handlers.evaluate({ id: p.id as string, m: p.m as string }),
+    },
+    {
+      method: "POST",
+      path: "/api/policies/compile",
+      // Public: compiling prose is drafting, and drafting is what the public token may do.
+      role: "party",
+      publicAllowed: true,
+      handler: (_p, body) => handlers.compilePolicy(body),
     },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },

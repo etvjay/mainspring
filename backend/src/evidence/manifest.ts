@@ -1,4 +1,4 @@
-import type { EvidenceManifest } from "@mainspring/shared";
+import type { DeclaredCitation, EvidenceManifest, SourcedEnvelope } from "@mainspring/shared";
 import { keccak256, toHex } from "viem";
 
 export function buildManifest(input: {
@@ -8,6 +8,9 @@ export function buildManifest(input: {
   deliverables: string[];
   metrics?: Record<string, number | string>;
   attachments?: string[];
+  /** Rubric evidence: the citations and external events a compiled policy settles against. */
+  citations?: DeclaredCitation[];
+  sourcedEvents?: SourcedEnvelope[];
 }): EvidenceManifest {
   return {
     version: 1,
@@ -18,6 +21,10 @@ export function buildManifest(input: {
     deliverables: input.deliverables,
     metrics: input.metrics ?? {},
     attachments: input.attachments ?? [],
+    // Present only when the policy was compiled from prose; both are covered by the commitment,
+    // so a citation cannot be swapped after the payee committed the evidence.
+    ...(input.citations ? { citations: input.citations } : {}),
+    ...(input.sourcedEvents ? { sourcedEvents: input.sourcedEvents } : {}),
   };
 }
 
