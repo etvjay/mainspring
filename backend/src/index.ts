@@ -12,6 +12,7 @@ import {
   type Rule,
   STAGE_STATE_LABEL,
   eip712Domain,
+  renderRubric,
   rubricHash,
   validateRubric,
   verifyEnvelope,
@@ -28,8 +29,8 @@ import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
-import { compileAgreement } from "./policy/compile.ts";
-import { selectCompiler } from "./policy/compilers.ts";
+import { type CompileResult, compileAgreement, refusedCompile } from "./policy/compile.ts";
+import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
@@ -140,6 +141,8 @@ async function createSealPolicy(commitment: Buffer, members: string[]): Promise<
 
 const api = {
   registry,
+  // Which compiler a compile request will use, so /health reports the active one rather than a guess.
+  compiler: () => describeCompiler(),
   listAgreements: () => ({ agreements: store.listAgreements() }),
   getAgreement: (id: string) => store.getAgreement(id),
   // The writeback is part of a receipt's story: indexed on Arc, then written to Walrus. Exposing it lets a
@@ -515,10 +518,30 @@ const api = {
         }))
       : [];
     const compiler = selectCompiler();
-    const result = await compileAgreement({ agreement, attachments }, compiler);
+    let result: CompileResult;
+    try {
+      result = await compileAgreement({ agreement, attachments }, compiler);
+    } catch (error) {
+      // A model that cannot be reached is a refusal with a reason, not a 500 that hides the compiler.
+      result = refusedCompile(compiler.id, `the ${compiler.id} compiler failed: ${(error as Error).message}`);
+    }
     if (result.policyHash && result.rubric) store.putRubric(result.policyHash, result.rubric);
+    // A signable document needs an agreement id, so it is rendered only when the caller supplies one.
+    const agreementId =
+      typeof body.agreementId === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.agreementId)
+        ? (body.agreementId as `0x${string}`)
+        : null;
+    const rendered =
+      result.rubric && agreementId
+        ? renderRubric(result.rubric, {
+            agreementId,
+            compiler: result.compiler,
+            model: describeCompiler().model,
+          })
+        : null;
     return {
       ...result,
+      ...(rendered ? { rendered } : {}),
       // What the parties must do next, stated once so a caller does not have to infer it.
       next:
         result.status === "compiled"

@@ -1,0 +1,14 @@
+Freelance Agreement for the Ledger Import Migration
+
+Parties: Meridian Books, the client, and Ada Okafor, the contractor.
+
+Stage 1 covers the import pipeline.
+The contractor delivers the import pipeline, and the evidence must include pipeline-notes.md.
+The release is published as tag v2.1.0 in etvjay/ledger-import.
+The evidence must report at least 40 tests passing.
+The client accepts the stage 1 handover when the pipeline imports the sample ledger.
+
+Stage 2 covers the cutover report.
+The evidence must address the following risks: row ordering, duplicate accounts, rollback.
+The evidence must report at least 12 pages of migration notes.
+The client accepts the stage 2 handover when the cutover report is delivered.

@@ -1,0 +1,47 @@
+ReactiveEventProtocol/rubric-digest/v1
+agreement 0x6c1d0c3a8fd4c1f0c0a4b0e0d0a0c0b0a0908070605040302010f0e0d0c0b0a
+rubric 0xcc87f75554f9836549803a5a21db15a71a58990325028fb8fff844ac2cb22657
+compiler deterministic-stub/1
+model none
+clause c1
+kind mechanical
+source The contractor delivers the import pipeline, and the evidence must include pipeline-notes.md.
+settles arithmetic on attachments includes "pipeline-notes.md"
+threshold 1 of 1
+evidence files md
+clause c2
+kind sourced
+source The release is published as tag v2.1.0 in etvjay/ledger-import.
+settles a verified release.published event from github:etvjay/ledger-import with claims repository == "etvjay/ledger-import", tag includes "v2.1.0"
+threshold 1 of 1
+evidence events release.published
+clause c3
+kind mechanical
+source The evidence must report at least 40 tests passing.
+settles arithmetic on metrics.testsPassing >= 40
+threshold 1 of 1
+evidence none declared
+clause c4
+kind acceptance
+source The client accepts the stage 1 handover when the pipeline imports the sample ledger.
+settles acceptance by client
+threshold 1 of 1
+evidence none declared
+clause c5
+kind judgement
+source The evidence must address the following risks: row ordering, duplicate accounts, rollback.
+settles one verbatim quote per risk for row ordering, duplicate accounts, rollback
+threshold 3 of 3
+evidence none declared
+clause c6
+kind mechanical
+source The evidence must report at least 12 pages of migration notes.
+settles arithmetic on metrics.pages >= 12
+threshold 1 of 1
+evidence none declared
+clause c7
+kind acceptance
+source The client accepts the stage 2 handover when the cutover report is delivered.
+settles acceptance by client
+threshold 1 of 1
+evidence none declared

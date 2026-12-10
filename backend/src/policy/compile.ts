@@ -6,25 +6,26 @@
  * A compiler — a language model or the deterministic stub in this file — only ever produces a
  * *proposal*. Every proposal then passes a gate that this file owns and the compiler cannot reach:
  *
- *   1. **Grounding.** A clause's `source` must be a verbatim sentence of the agreement. A proposal
+ *   1. **Schema.** The proposal must be the shape `schema.ts` declares: known kinds, an id, the
+ *      exact source sentence, a threshold the kind can settle, evidence the manifest can supply,
+ *      and a check whose paths name values the evidence actually carries.
+ *   2. **Grounding.** A clause's `source` must be a verbatim sentence of the agreement. A proposal
  *      that cites a sentence the parties never wrote is refused, not repaired. This is what stops a
  *      model from inventing an obligation and calling it agreed.
- *   2. **Classification.** The `kind` decides who settles the clause and how, so it is validated
- *      against the taxonomy rather than believed.
  *   3. **Ambiguity.** A sentence that cannot be turned into a check without guessing produces a
- *      clarification question instead of a clause. The parties answer it before signing.
+ *      clarification question instead of a clause. The question must quote the phrase that caused
+ *      it. The parties answer it before signing.
  *
  * A rubric is therefore all-or-nothing: if any clause is refused or any sentence is ambiguous, no
- * rubric is emitted. A rubric missing a clause its agreement contains is worse than no rubric,
- * because it would settle a stage against a smaller agreement than the parties made.
+ * rubric is emitted and no policy hash is returned. A rubric missing a clause its agreement contains
+ * is worse than no rubric, because it would settle a stage against a smaller agreement than the
+ * parties made.
  *
  * The output hash is `rubricHash` from `@mainspring/shared` — the same value the registry stores as
  * `policyHash`, so `assertRubricMatches` can later prove the rubric that settled is the rubric signed.
  */
 import {
   type Hex,
-  PREDICATE_OPS,
-  type Predicate,
   type RequiredEvidence,
   type Rubric,
   type RubricClause,
@@ -32,6 +33,10 @@ import {
   rubricPreimage,
   validateRubric,
 } from "@mainspring/shared";
+import { clarifyProblems, clauseProblems, toRubricClause } from "./schema.ts";
+import { type Sentence, groundSource, normalise, splitSentences } from "./text.ts";
+
+export { splitSentences } from "./text.ts";
 
 export interface CompileAttachment {
   name: string;
@@ -48,6 +53,8 @@ export interface CompileInput {
 
 /** A clause as a compiler proposes it: unvalidated, ungrounded, untrusted. */
 export interface RawClause {
+  /** Stable within a rubric. The gate refuses a duplicate or a malformed id rather than renumbering. */
+  id?: string;
   /** The sentence of the agreement this clause claims to come from. */
   source: string;
   kind: string;
@@ -59,6 +66,8 @@ export interface RawClause {
 export interface RawClarification {
   /** The sentence whose meaning is being asked about. */
   sentence: string;
+  /** The exact words in that sentence that admit more than one reading. */
+  phrase: string;
   question: string;
   options?: string[];
 }
@@ -68,6 +77,11 @@ export interface CompilerProposal {
   clarify: RawClarification[];
   /** Any prose the compiler could not turn into a clause and did not ask about. */
   unanswered?: string[];
+  /**
+   * Defects the compiler could not repair. A proposal carrying these is refused whole: the gate
+   * never repairs a compiler's output on its behalf.
+   */
+  errors?: string[];
 }
 
 /**
@@ -91,7 +105,10 @@ export interface ClauseProvenance {
 
 export interface Clarification {
   question: string;
+  /** The sentence the question is about, exactly as the agreement wrote it. */
   sentence: string;
+  /** The words in that sentence that caused the ambiguity. */
+  phrase: string;
   options?: string[];
 }
 
@@ -118,147 +135,20 @@ export interface CompileResult {
   uncovered: string[];
 }
 
-/** A sentence with its offset in the agreement, so provenance can point at the exact words. */
-export interface Sentence {
-  text: string;
-  offset: number;
-}
-
-/**
- * Sentence splitting that keeps the boundaries the parties wrote.
- *
- * A terminator ends a sentence only when it is followed by whitespace and then something that can
- * start one, or by the end of the text. That single rule is what keeps `v1.4.0`, `handover.md` and
- * `90.5` inside their sentences — splitting them would mean quoting half a sentence as provenance,
- * and a clause grounded in half a sentence is not grounded at all.
- */
-export function splitSentences(text: string): Sentence[] {
-  const out: Sentence[] = [];
-  const boundary = /[.!?]+(?=\s+[A-Z0-9"“(\[]|\s*$)/g;
-  let start = 0;
-  const push = (from: number, to: number) => {
-    const raw = text.slice(from, to);
-    const trimmed = raw.trim();
-    if (trimmed.length === 0) return;
-    out.push({ text: trimmed, offset: from + raw.indexOf(trimmed) });
+/** A refusal in the same shape as a compile, so a failure is never an exception a caller must guess. */
+export function refusedCompile(compiler: string, reason: string): CompileResult {
+  return {
+    status: "refused",
+    compiler,
+    rubric: null,
+    policyHash: null,
+    rubricPreimage: null,
+    clauses: [],
+    provenance: [],
+    clarify: [],
+    refused: [{ source: "", reason }],
+    uncovered: [],
   };
-  for (const match of text.matchAll(boundary)) {
-    const end = (match.index ?? 0) + match[0].length;
-    const raw = text.slice(start, end);
-    // A blank line is a hard boundary even when the punctuation did not look like one.
-    const paragraphs = raw.split(/\n\s*\n/);
-    if (paragraphs.length > 1) {
-      let cursor = start;
-      for (const paragraph of paragraphs) {
-        push(cursor, cursor + paragraph.length);
-        cursor += paragraph.length;
-      }
-      start = end;
-      continue;
-    }
-    push(start, end);
-    start = end;
-  }
-  if (start < text.length) push(start, text.length);
-  return out;
-}
-
-/** Collapses runs of whitespace so a compiler's re-quoted sentence still matches the original. */
-function normalise(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-/** Resolves a claimed source sentence to the agreement's own sentence, or `null` if it is not one. */
-function groundSource(claimed: string, sentences: Sentence[]): { sentence: Sentence; index: number } | null {
-  const target = normalise(claimed);
-  if (target.length === 0) return null;
-  for (let index = 0; index < sentences.length; index++) {
-    const candidate = sentences[index] as Sentence;
-    if (normalise(candidate.text) === target) return { sentence: candidate, index };
-  }
-  return null;
-}
-
-/** Narrows an unvalidated predicate object; unknown operators are refused by `validateRubric`. */
-function asPredicate(value: unknown): Predicate | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  if (typeof record.path !== "string" || !record.path) return null;
-  if (typeof record.op !== "string" || !(PREDICATE_OPS as readonly string[]).includes(record.op)) return null;
-  const predicate: Predicate = { path: record.path, op: record.op as Predicate["op"] };
-  const expected = record.value;
-  if (
-    typeof expected === "string" ||
-    typeof expected === "number" ||
-    typeof expected === "boolean" ||
-    expected === null
-  ) {
-    predicate.value = expected;
-  }
-  return predicate;
-}
-
-/** Validates one raw clause against a grounded sentence. Returns the problem, or the clause. */
-function buildClause(raw: RawClause, id: string, grounded: Sentence): { clause: RubricClause } | { reason: string } {
-  const evidence: RequiredEvidence = {
-    fileTypes: Array.isArray(raw.evidence?.fileTypes) ? raw.evidence.fileTypes.map((t) => String(t).toLowerCase()) : [],
-    eventTypes: Array.isArray(raw.evidence?.eventTypes) ? raw.evidence.eventTypes.map((t) => String(t)) : [],
-  };
-  const check = raw.check ?? {};
-  const base = { id, source: grounded.text, threshold: raw.threshold ?? 1, evidence };
-
-  switch (raw.kind) {
-    case "mechanical": {
-      const predicate = asPredicate(check.predicate);
-      if (!predicate) return { reason: "a mechanical clause needs a predicate with a path and a known operator" };
-      return { clause: { ...base, kind: "mechanical", check: { predicate } } };
-    }
-    case "sourced": {
-      if (typeof check.eventType !== "string" || !check.eventType) {
-        return { reason: "a sourced clause needs an eventType" };
-      }
-      if (typeof check.sourceId !== "string" || !check.sourceId) {
-        return { reason: "a sourced clause needs an authoritative sourceId" };
-      }
-      const asserted = Array.isArray(check.assert) ? check.assert.map(asPredicate) : [];
-      if (asserted.some((predicate) => predicate === null)) {
-        return { reason: "a sourced clause's assertions must all be valid predicates" };
-      }
-      return {
-        clause: {
-          ...base,
-          kind: "sourced",
-          check: { eventType: check.eventType, sourceId: check.sourceId, assert: asserted as Predicate[] },
-        },
-      };
-    }
-    case "judgement": {
-      const risks = Array.isArray(check.risks) ? check.risks.map((r) => String(r)) : [];
-      if (typeof check.question !== "string" || !check.question) {
-        return { reason: "a judgement clause needs a question" };
-      }
-      if (typeof check.bar !== "string" || !check.bar) return { reason: "a judgement clause needs an acceptance bar" };
-      if (risks.length === 0) return { reason: "a judgement clause must name at least one risk" };
-      return {
-        clause: {
-          ...base,
-          threshold: risks.length,
-          kind: "judgement",
-          check: { question: check.question, bar: check.bar, risks },
-        },
-      };
-    }
-    case "acceptance":
-      return {
-        clause: {
-          ...base,
-          kind: "acceptance",
-          check: { by: typeof check.by === "string" && check.by ? check.by : "client" },
-        },
-      };
-    default:
-      return { reason: `unknown clause kind "${raw.kind}"` };
-  }
 }
 
 /**
@@ -268,45 +158,45 @@ function buildClause(raw: RawClause, id: string, grounded: Sentence): { clause: 
 export async function compileAgreement(input: CompileInput, compiler: PolicyCompiler): Promise<CompileResult> {
   const agreement = String(input.agreement ?? "");
   const sentences = splitSentences(agreement);
-  if (sentences.length === 0) {
-    return {
-      status: "refused",
-      compiler: compiler.id,
-      rubric: null,
-      policyHash: null,
-      rubricPreimage: null,
-      clauses: [],
-      provenance: [],
-      clarify: [],
-      refused: [{ source: "", reason: "the agreement text is empty" }],
-      uncovered: [],
-    };
-  }
+  if (sentences.length === 0) return refusedCompile(compiler.id, "the agreement text is empty");
 
   const proposal = await compiler.propose(input);
+  if (Array.isArray(proposal.errors) && proposal.errors.length > 0) {
+    return refusedCompile(compiler.id, `the compiler returned an invalid proposal: ${proposal.errors.join("; ")}`);
+  }
+
   const refused: Refusal[] = [];
   const clauses: RubricClause[] = [];
   const provenance: ClauseProvenance[] = [];
   const covered = new Set<number>();
+  const seenIds = new Set<string>();
 
-  proposal.clauses.forEach((raw, index) => {
-    const grounded = groundSource(String(raw.source ?? ""), sentences);
+  const rawClauses = Array.isArray(proposal.clauses) ? proposal.clauses : [];
+  rawClauses.forEach((raw, index) => {
+    const label = `clause ${index + 1}`;
+    const problems = clauseProblems(raw, sentences, label);
+    if (problems.length > 0) {
+      refused.push({ source: String(raw?.source ?? ""), reason: problems.join("; ") });
+      return;
+    }
+    // A compiler may name its clauses; one that does not gets the canonical id for its position.
+    const id = typeof raw.id === "string" ? raw.id : `c${index + 1}`;
+    if (seenIds.has(id)) {
+      refused.push({ source: String(raw.source), reason: `duplicate clause id ${id}` });
+      return;
+    }
+    seenIds.add(id);
+    const clause = toRubricClause({ ...raw, id }, sentences);
+    const grounded = groundSource(clause.source, sentences);
     if (!grounded) {
-      refused.push({
-        source: String(raw.source ?? ""),
-        reason: "not a sentence of the agreement: a clause must quote the prose it came from",
-      });
+      // Unreachable after `clauseProblems`, kept because provenance must never point at nothing.
+      refused.push({ source: clause.source, reason: "the clause source is not a sentence of the agreement" });
       return;
     }
-    const built = buildClause(raw, `c${clauses.length + 1}`, grounded.sentence);
-    if ("reason" in built) {
-      refused.push({ source: grounded.sentence.text, reason: built.reason });
-      return;
-    }
-    clauses.push(built.clause);
+    clauses.push(clause);
     provenance.push({
-      clauseId: built.clause.id,
-      source: grounded.sentence.text,
+      clauseId: clause.id,
+      source: clause.source,
       sentenceIndex: grounded.index,
       offset: grounded.sentence.offset,
     });
@@ -314,18 +204,24 @@ export async function compileAgreement(input: CompileInput, compiler: PolicyComp
   });
 
   const clarify: Clarification[] = [];
-  for (const item of proposal.clarify) {
-    const grounded = groundSource(String(item.sentence ?? ""), sentences);
-    if (!grounded || !item.question) continue;
+  const rawClarify = Array.isArray(proposal.clarify) ? proposal.clarify : [];
+  rawClarify.forEach((item, index) => {
+    const problems = clarifyProblems(item, sentences, `clarify ${index + 1}`);
+    if (problems.length > 0) {
+      refused.push({ source: String(item?.sentence ?? ""), reason: problems.join("; ") });
+      return;
+    }
+    const grounded = groundSource(String(item.sentence), sentences) as { sentence: Sentence; index: number };
     clarify.push({
       question: String(item.question),
       sentence: grounded.sentence.text,
+      phrase: normalise(String(item.phrase)),
       ...(Array.isArray(item.options) && item.options.length > 0 ? { options: item.options.map(String) } : {}),
     });
     covered.add(grounded.index);
-  }
+  });
 
-  const uncovered = sentences.filter((_, index) => !covered.has(index)).map((s) => s.text);
+  const uncovered = sentences.filter((_, index) => !covered.has(index)).map((sentence) => sentence.text);
 
   const rubric: Rubric = { version: 1, clauses };
   const problems = clauses.length > 0 ? validateRubric(rubric) : [];
@@ -343,13 +239,14 @@ export async function compileAgreement(input: CompileInput, compiler: PolicyComp
     uncovered,
   });
 
-  // A compiler that invented a sentence, or produced a clause the taxonomy cannot hold, has shown
-  // it cannot be trusted with this agreement. The whole run is refused, not repaired: a rubric that
-  // silently drops an obligation settles a smaller agreement than the parties made.
+  // A compiler that invented a sentence, produced a clause the taxonomy cannot hold, or asked a
+  // question about words the agreement never wrote has shown it cannot be trusted with this
+  // agreement. The whole run is refused, not repaired.
   if (refused.length > 0) return refuseWith([]);
   if (problems.length > 0) return refuseWith(problems.map((reason) => ({ source: "", reason })));
 
-  // Ambiguity is a question for the parties, not a refusal: they can answer it and recompile.
+  // Ambiguity is a question for the parties, not a refusal: they can answer it and recompile. A
+  // rubric with an open question is never signable, so it carries no hash.
   if (clarify.length > 0) {
     return {
       status: "needs_clarification",

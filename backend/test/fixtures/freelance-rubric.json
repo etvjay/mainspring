@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "clauses": [
+    {
+      "id": "c1",
+      "source": "The contractor delivers the import pipeline, and the evidence must include pipeline-notes.md.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": ["md"],
+        "eventTypes": []
+      },
+      "kind": "mechanical",
+      "check": {
+        "predicate": {
+          "path": "attachments",
+          "op": "includes",
+          "value": "pipeline-notes.md"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "source": "The release is published as tag v2.1.0 in etvjay/ledger-import.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": ["release.published"]
+      },
+      "kind": "sourced",
+      "check": {
+        "eventType": "release.published",
+        "sourceId": "github:etvjay/ledger-import",
+        "assert": [
+          {
+            "path": "repository",
+            "op": "==",
+            "value": "etvjay/ledger-import"
+          },
+          {
+            "path": "tag",
+            "op": "includes",
+            "value": "v2.1.0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c3",
+      "source": "The evidence must report at least 40 tests passing.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": []
+      },
+      "kind": "mechanical",
+      "check": {
+        "predicate": {
+          "path": "metrics.testsPassing",
+          "op": ">=",
+          "value": 40
+        }
+      }
+    },
+    {
+      "id": "c4",
+      "source": "The client accepts the stage 1 handover when the pipeline imports the sample ledger.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": []
+      },
+      "kind": "acceptance",
+      "check": {
+        "by": "client"
+      }
+    },
+    {
+      "id": "c5",
+      "source": "The evidence must address the following risks: row ordering, duplicate accounts, rollback.",
+      "threshold": 3,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": []
+      },
+      "kind": "judgement",
+      "check": {
+        "question": "Does the evidence address each named risk: row ordering, duplicate accounts, rollback?",
+        "bar": "One verbatim quote from the evidence for every named risk; a risk with no quote fails.",
+        "risks": ["row ordering", "duplicate accounts", "rollback"]
+      }
+    },
+    {
+      "id": "c6",
+      "source": "The evidence must report at least 12 pages of migration notes.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": []
+      },
+      "kind": "mechanical",
+      "check": {
+        "predicate": {
+          "path": "metrics.pages",
+          "op": ">=",
+          "value": 12
+        }
+      }
+    },
+    {
+      "id": "c7",
+      "source": "The client accepts the stage 2 handover when the cutover report is delivered.",
+      "threshold": 1,
+      "evidence": {
+        "fileTypes": [],
+        "eventTypes": []
+      },
+      "kind": "acceptance",
+      "check": {
+        "by": "client"
+      }
+    }
+  ]
+}

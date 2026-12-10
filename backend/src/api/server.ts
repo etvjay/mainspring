@@ -38,8 +38,17 @@ export interface ApiTokens {
  * No handler here signs anything. The console holds the party keys; this service drafts policy,
  * seals and stores evidence, evaluates the rule, and indexes what the chain emits.
  */
+/** What a compile request will use. Never carries the key or the base URL. */
+export interface CompilerStatus {
+  id: string;
+  kind: "deterministic" | "model";
+  model: string | null;
+}
+
 export interface ApiHandlers {
   registry: `0x${string}`;
+  /** Present on the real service; a test handler may omit it and get `null` in /health. */
+  compiler?(): CompilerStatus;
   draftAgreement(body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
   uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
@@ -294,6 +303,8 @@ export function createApi(
             ok: true,
             chainId: ARC_CHAIN.id,
             registry: handlers.registry,
+            // Which compiler /api/policies/compile will use: the model, or the deterministic stub.
+            compiler: handlers.compiler?.() ?? null,
             subscriber: subscriber?.health() ?? null,
             // Failures the process absorbed instead of dying on, so a silent crash becomes visible.
             guards: processGuards,

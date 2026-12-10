@@ -149,6 +149,71 @@ Two failure modes are worth stating plainly:
 Every `CompileResult` also reports `uncovered`: sentences no clause claims. That is not an error —
 not every sentence is a check — but it is the list a careful reader should look at before signing.
 
+### 3.1 The schema is enforced in code
+
+`backend/src/policy/schema.ts` is the single validator. It is run on the deterministic stub's output
+and on the model's, so there is one definition of a valid proposal, not a prompt and a hope. A clause
+is refused when:
+
+| Defect | Example |
+| --- | --- |
+| Unknown kind | `"kind": "vibes"` |
+| Missing source | no `source` field |
+| Source not a verbatim sentence of the agreement | a paraphrased or invented sentence |
+| Threshold outside the bounds its kind settles | `threshold: 2` on a `mechanical` clause |
+| Check reads a value the evidence cannot supply | `metrics.timeMachines`, a non-numeric `>=`, a nested claims path |
+| Duplicate or malformed clause id | two `c1`s |
+
+Absent optional fields are canonicalised, not guessed: an absent `id` is assigned from the clause's
+position, an absent threshold is the clause's own default (one obligation, or one per named risk for
+a `judgement`), and absent evidence means no required files or events. None of those adds a fact the
+agreement did not state.
+
+A model reply gets **one repair attempt**: the validation errors are quoted back to it in the next
+turn. A second failure returns a proposal carrying `errors`, and the gate refuses the whole compile
+with no `policyHash`. A reply wrapped in a markdown fence, or preceded by a sentence of preamble, is
+unwrapped before parsing; a reply that is not JSON is a refusal, never an empty rubric.
+
+### 3.2 Ambiguity has a shape
+
+A `clarify` item carries the sentence, the exact `phrase` inside it that admits more than one
+reading, and one question. A question about a phrase the sentence does not contain is refused, as is
+a question that does not quote that phrase. When any `clarify` item survives, the status is
+`needs_clarification` and the response has no `policyHash`: a rubric with an open question is not
+signable.
+
+### 3.3 The writing discipline
+
+Every human-facing string the compiler generates (a judgement question, an acceptance bar, a
+clarifying question, a refusal reason) is checked by `backend/src/policy/wording.ts` and asserted in
+the tests: no hedging or filler, no vague qualifiers, no anonymous actors such as "the system" or
+"the parties", no em dashes, one idea per sentence, no marketing adjectives. A quoted phrase is
+exempt, because asking what "reasonable" means is the point. The same rules are sections 5 and 6 of
+the system prompt, so the model is told what the gate enforces.
+
+### 3.4 The renderer
+
+`renderRubric(rubric, { agreementId, compiler, model })` in `packages/shared/src/rubric.ts` returns:
+
+- `markdown`: a document a person can read and sign. The header names the agreement, the rubric hash,
+  the compiler and the model; each clause shows its id, the sentence it came from quoted verbatim,
+  what settles it, the threshold and the evidence required.
+- `digest`: a line-oriented plain-text form used as the signature preimage, with no timestamps and no
+  locale-dependent formatting.
+- `digestHash`: keccak-256 of the digest, so a signature over the text also binds its hash.
+
+Same rubric and context produce byte-identical output. `POST /api/policies/compile` returns
+`rendered` when the caller supplies an `agreementId` (a 32-byte hex string); without one there is no
+agreement to name, so no document is produced.
+
+### 3.5 Which compiler is live
+
+`GET /health` reports `compiler: { id, kind, model }`. `kind` is `model` when
+`POLICY_COMPILER_API_KEY` and `POLICY_COMPILER_MODEL` are both set, and `deterministic` otherwise.
+The model id is reported exactly as configured, slash and case included. A 404 from the endpoint is
+reported as a wrong model id, with the id in the message. The key and the base URL are never
+returned.
+
 ## 4. Where the model's output is and is not trusted
 
 | Stage | Model involvement | Why it is safe |
