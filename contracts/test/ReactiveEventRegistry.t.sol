@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import { Test } from "forge-std/Test.sol";
+import { Test, Vm } from "forge-std/Test.sol";
 import { IERC20, ReactiveEventRegistry } from "../src/ReactiveEventRegistry.sol";
 import { FlakyUSDC, MockUSDC, RejectingUSDC } from "./MockUSDC.sol";
 
@@ -21,6 +21,18 @@ contract ReactiveEventRegistryTest is Test {
     uint32 internal constant POLICY_VERSION = 1;
     uint64 internal agreementEnd = uint64(block.timestamp + 10 days);
     uint8 internal constant RELEASE = 1;
+
+    event StageRejected(
+        bytes32 indexed agreementId,
+        uint32 indexed stageId,
+        bytes32 indexed eventId,
+        bytes32 evidenceHash,
+        uint64 evidenceExpiresAt,
+        uint64 actionSequence,
+        uint64 timestamp
+    );
+
+    event AgreementCompleted(bytes32 indexed agreementId, uint64 timestamp);
 
     event ExecutionReceipt(
         bytes32 indexed agreementId,
@@ -82,6 +94,36 @@ contract ReactiveEventRegistryTest is Test {
         registry.openStage(id, stageId);
         registry.submitEvidence(id, stageId, evidenceHash, agreementEnd + 30 days);
         vm.stopPrank();
+    }
+
+    /// Three stages, 100 each — enough to prove exactly one stage opens per settlement.
+    function _registerThreeStage() internal {
+        uint256[] memory amounts = new uint256[](3);
+        amounts[0] = 100e6;
+        amounts[1] = 100e6;
+        amounts[2] = 100e6;
+        vm.prank(payer);
+        registry.registerAgreement(agreementId, payee, verifier, _policy(amounts, RELEASE));
+    }
+
+    function _stageState(bytes32 id, uint32 stageId) internal view returns (ReactiveEventRegistry.State) {
+        (ReactiveEventRegistry.State state,,,,) = registry.stages(id, stageId);
+        return state;
+    }
+
+    /// Approve a SUBMITTED stage at the next action sequence.
+    function _approve(bytes32 id, uint32 stageId, bytes32 evidenceHash, bytes32 eventId) internal {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint64 seq = registry.nextSequence(id);
+        bytes memory sig = _sign(id, eventId, stageId, 1, evidenceHash, seq, deadline);
+        registry.attest(_att(eventId, id, stageId, 1, evidenceHash, seq, deadline), sig);
+    }
+
+    function _reject(bytes32 id, uint32 stageId, bytes32 evidenceHash, bytes32 eventId) internal {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint64 seq = registry.nextSequence(id);
+        bytes memory sig = _sign(id, eventId, stageId, 2, evidenceHash, seq, deadline);
+        registry.attest(_att(eventId, id, stageId, 2, evidenceHash, seq, deadline), sig);
     }
 
     function _sign(
@@ -151,8 +193,10 @@ contract ReactiveEventRegistryTest is Test {
         registry.attest(_att(eventId, agreementId, 0, 1, evidence0, 2, deadline), sig);
 
         assertEq(registry.pendingWithdrawals(payee), 100e6);
+        // Payment opens stage 1 (spec v0.2 §6); no second transaction.
         (ReactiveEventRegistry.State secondStage,,,,) = registry.stages(agreementId, 1);
-        assertEq(uint8(secondStage), uint8(ReactiveEventRegistry.State.LOCKED));
+        assertEq(uint8(secondStage), uint8(ReactiveEventRegistry.State.OPEN));
+        assertEq(registry.completedAt(agreementId), 0, "one of two stages settled is not completion");
     }
 
     function testInvoicePolicySettlesSingleStageInFull() public {
@@ -204,7 +248,7 @@ contract ReactiveEventRegistryTest is Test {
         assertEq(registry.pendingWithdrawals(payee), 0);
     }
 
-    function testRejectionLeavesFundsEscrowed() public {
+    function testRejectionReopensStageAndLeavesFundsEscrowed() public {
         _registerTwoStage();
         bytes32 evidence = keccak256("a0");
         _submit(agreementId, 0, evidence);
@@ -213,9 +257,12 @@ contract ReactiveEventRegistryTest is Test {
         bytes memory sig = _sign(agreementId, eventId, 0, 2, evidence, 2, deadline);
         registry.attest(_att(eventId, agreementId, 0, 2, evidence, 2, deadline), sig);
 
-        (ReactiveEventRegistry.State rejected,,,,) = registry.stages(agreementId, 0);
-        assertEq(uint8(rejected), uint8(ReactiveEventRegistry.State.REJECTED));
+        // Spec v0.2 §6: SUBMITTED -> OPEN on REJECT, so a new submission is possible.
+        (ReactiveEventRegistry.State reopened,,,,) = registry.stages(agreementId, 0);
+        assertEq(uint8(reopened), uint8(ReactiveEventRegistry.State.OPEN));
         assertEq(registry.pendingWithdrawals(payee), 0);
+        (, uint256 escrowed,,,) = registry.stages(agreementId, 0);
+        assertEq(escrowed, 100e6);
     }
 
     function testRejectsTermAboveCap() public {
@@ -632,5 +679,108 @@ contract ReactiveEventRegistryTest is Test {
             )
         );
         assertEq(registry.domainSeparator(), expected);
+    }
+
+    /// Spec v0.2 §6: a valid REJECT preserves the refusal in history and reopens the stage.
+    function testRejectionEventCarriesRefusedEvidenceHash() public {
+        _registerTwoStage();
+        bytes32 evidence = keccak256("refused-evidence");
+        _submit(agreementId, 0, evidence);
+        uint64 expiry = agreementEnd + 30 days;
+        uint64 seq = registry.nextSequence(agreementId);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes32 eventId = keccak256("refuse-1");
+        bytes memory sig = _sign(agreementId, eventId, 0, 2, evidence, seq, deadline);
+
+        vm.expectEmit(true, true, true, true);
+        emit StageRejected(agreementId, 0, eventId, evidence, expiry, seq, uint64(block.timestamp));
+        registry.attest(_att(eventId, agreementId, 0, 2, evidence, seq, deadline), sig);
+
+        (ReactiveEventRegistry.State state, uint256 amount, bytes32 evidenceHash,,) = registry.stages(agreementId, 0);
+        assertEq(uint8(state), uint8(ReactiveEventRegistry.State.OPEN));
+        assertEq(evidenceHash, bytes32(0), "the refused evidence is cleared for the next attempt");
+        assertEq(amount, 100e6, "escrow is not touched by a rejection");
+        assertEq(registry.pendingWithdrawals(payee), 0);
+    }
+
+    /// Reject -> resubmit -> approve completes the agreement and pays the stage exactly once.
+    function testRejectThenResubmitThenApproveCompletesAndPaysOnce() public {
+        _registerTwoStage();
+        bytes32 refused = keccak256("bad-evidence");
+        _submit(agreementId, 0, refused);
+        _reject(agreementId, 0, refused, keccak256("reject-a"));
+
+        bytes32 accepted = keccak256("good-evidence");
+        vm.prank(payee);
+        registry.submitEvidence(agreementId, 0, accepted, agreementEnd + 30 days);
+        _approve(agreementId, 0, accepted, keccak256("approve-a"));
+
+        assertEq(uint8(_stageState(agreementId, 0)), uint8(ReactiveEventRegistry.State.SETTLED));
+        assertEq(uint8(_stageState(agreementId, 1)), uint8(ReactiveEventRegistry.State.OPEN));
+        assertEq(registry.pendingWithdrawals(payee), 100e6, "paid once");
+
+        // Finish the second stage: the agreement completes and the payee's total is one stage sum.
+        vm.prank(payee);
+        registry.submitEvidence(agreementId, 1, keccak256("stage-1"), agreementEnd + 30 days);
+        vm.expectEmit(true, true, false, true);
+        emit AgreementCompleted(agreementId, uint64(block.timestamp));
+        _approve(agreementId, 1, keccak256("stage-1"), keccak256("approve-b"));
+
+        assertEq(registry.completedAt(agreementId), uint64(block.timestamp), "completion is readable on the agreement");
+        assertEq(registry.pendingWithdrawals(payee), 200e6, "each stage paid exactly once");
+
+        vm.prank(payee);
+        registry.withdraw();
+        assertEq(usdc.balanceOf(payee), 200e6);
+    }
+
+    /// A settlement opens exactly one next stage, and never more.
+    function testPaidStageAutoOpensExactlyOneNextStage() public {
+        _registerThreeStage();
+        _submit(agreementId, 0, keccak256("s0"));
+
+        vm.recordLogs();
+        _approve(agreementId, 0, keccak256("s0"), keccak256("adv-0"));
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 opened = keccak256("StageOpened(bytes32,uint32)");
+        uint256 openedCount;
+        uint32 openedStage;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == opened) {
+                openedCount++;
+                openedStage = uint32(uint256(logs[i].topics[2]));
+            }
+        }
+        assertEq(openedCount, 1, "one transition per settlement");
+        assertEq(openedStage, 1);
+        assertEq(uint8(_stageState(agreementId, 1)), uint8(ReactiveEventRegistry.State.OPEN));
+        assertEq(uint8(_stageState(agreementId, 2)), uint8(ReactiveEventRegistry.State.LOCKED), "only one stage");
+    }
+
+    /// Two stages, two approvals, no manual openStage anywhere: the cycle completes.
+    function testTwoStageCycleCompletesWithNoManualOpenStage() public {
+        _registerTwoStage();
+        _submit(agreementId, 0, keccak256("one"));
+        _approve(agreementId, 0, keccak256("one"), keccak256("e-one"));
+        assertEq(uint8(_stageState(agreementId, 1)), uint8(ReactiveEventRegistry.State.OPEN));
+
+        vm.prank(payee);
+        registry.submitEvidence(agreementId, 1, keccak256("two"), agreementEnd + 30 days);
+        _approve(agreementId, 1, keccak256("two"), keccak256("e-two"));
+
+        assertEq(uint8(_stageState(agreementId, 1)), uint8(ReactiveEventRegistry.State.SETTLED));
+        assertEq(registry.completedAt(agreementId), uint64(block.timestamp));
+        assertEq(registry.settledStages(agreementId), 2, "the readable status is not a client guess");
+        assertEq(registry.pendingWithdrawals(payee), 200e6);
+    }
+
+    /// A rejection is not completion: the agreement's completedAt stays zero.
+    function testRejectionDoesNotCompleteAgreement() public {
+        _registerInvoice();
+        _submit(invoiceId, 0, keccak256("refused"));
+        _reject(invoiceId, 0, keccak256("refused"), keccak256("r-invoice"));
+        assertEq(registry.completedAt(invoiceId), 0);
+        assertEq(registry.settledStages(invoiceId), 0);
     }
 }

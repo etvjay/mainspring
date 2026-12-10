@@ -1,7 +1,8 @@
 # 0007 — Interface v1.1: what the deployed contract actually answers
 
-**Status:** accepted, 2026-12-09. The deployed bytecode is the normative interface; the spec prose is
-descriptive wherever the two diverge.
+**Status:** accepted, 2026-12-09; amended 2026-12-10 for spec conformance (see "Conformance change"
+below). The deployed bytecode is the normative interface; the spec prose is descriptive wherever the
+two diverge.
 
 Verified source: `ReactiveEventRegistry` at **`0xe061688ea455d9b13801f7b52b99407d9514ad62`** on Arc
 testnet (chainId 5042002), deployed from commit **`672e6d6`**, tx
@@ -29,11 +30,37 @@ a deliberate difference between the prose and the chain.
 | 3 | `registerAgreement(..., uint32 milestoneCount, uint128 amountPerMilestone, ...)` | `registerAgreement(bytes32 agreementId, address payee, address verifier, Policy policy)` with `Policy { policyHash, policyVersion, termEpochs, agreementEnd, flags, uint256[] amounts }` | Stage count and per-stage amounts are data, so an SLA or invoice needs no redeploy |
 | 4 | approval always releases escrow | release is policy-controlled: `flags & FLAG_RELEASE_ON_APPROVAL` | A verification-only agreement must be expressible |
 | 5 | roles: client/contractor/verifier | `payer` (msg.sender at registration), `payee`, `verifier` | Escrow needs a payer and a payee; "contractor" is application vocabulary |
-| 6 | states `LOCKED, OPEN, SUBMITTED, PAID, REJECTED` | `NONE, LOCKED, OPEN, SUBMITTED, SETTLED, REJECTED` | `PAID` implies payment-on-approval, which v1.1 does not assume |
+| 6 | states `LOCKED, OPEN, SUBMITTED, PAID, REJECTED` | `NONE, LOCKED, OPEN, SUBMITTED, SETTLED, REJECTED` | `PAID` implies payment-on-approval, which v1.1 does not assume; `REJECTED` is reserved and never assigned (see conformance change) |
 | 7 | functions `openMilestone` / `submitMilestone` | `openStage` / `submitEvidence` | Protocol vocabulary; the JSON field remains `milestoneId` |
 | 8 | `attest(eventId, agreementId, milestoneId, action, evidenceHash, actionSequence, deadline, sig)` | `attest(Attestation att, bytes signature)` with `Attestation { eventId, agreementId, milestoneId, action, evidenceHash, actionSequence, deadline }` | Eight positional args overflowed the stack; the struct is the same signed payload |
 | 9 | — | `MAX_STAGES = 64`, `MAX_TERM_EPOCHS = 53`, `DISPUTE_TAIL = 30 days` | Bounds on what a registration can ask for |
 | 10 | — | signatures must be canonical (low-s, `v ∈ {27,28}`) | One digest, one valid encoding; malleability cannot mint a second attestation |
+
+## Conformance change, 2026-12-10 — §6 state machine restored
+
+Spec v0.2 §6 defines `SUBMITTED → OPEN` on a valid `REJECT` ("the rejection is preserved in the event
+history. The contractor can submit new evidence") and `LOCKED → OPEN` when "the preceding milestone is
+paid". The first deployment did neither: a rejection set a terminal `REJECTED` state that trapped the
+stage's escrow, and the next stage waited for a payee-signed `openStage`. That diverged from the frozen
+spec in a way that broke the product, so the contract was corrected and redeployed:
+
+- **`attest` with `REJECT`** returns the stage to `OPEN`, clears the refused evidence fields, and emits
+  `StageRejected(agreementId, stageId, eventId, evidenceHash, evidenceExpiresAt, actionSequence, timestamp)`.
+  The refusal is in the event history, not in a terminal state. `REJECTED` (state code 5) stays in the
+  enum so consumers keep decoding agreements on earlier deployments, but this contract never assigns it.
+- **`attest` with `APPROVE`** settles the stage, credits the payee when the policy sets
+  `FLAG_RELEASE_ON_APPROVAL`, and opens exactly the next stage when it is still `LOCKED`, emitting
+  `StageOpened`. `openStage` remains for the first stage (and for any policy that wants an explicit
+  start), but a paid stage never needs a second transaction to unlock the next one.
+- **Completion is observable**: `completedAt(agreementId)` returns the unix second the last stage settled
+  (0 until then), `settledStages(agreementId)` counts settlements, and `AgreementCompleted(agreementId,
+  timestamp)` is emitted once when the last stage settles. Both are new public getters; the `Agreement`
+  struct and every existing getter keep their shape and indices.
+- The EIP-712 domain and `EventAttestation` struct are unchanged, so `ATTESTATION_TYPEHASH` and the
+  digest preimage are byte-identical to v1.1.
+
+The previous deployment `0xe061688ea455d9b13801f7b52b99407d9514ad62` remains the record of what v1.1
+shipped and is not deleted from this ADR.
 
 ## The exact on-chain type strings
 

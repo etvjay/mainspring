@@ -17,6 +17,12 @@ keywords = ["api", "key", "secret", "token", "password"]
 
 [rules.allowlist]
 regexTarget = "match"
+paths = [
+  # The published console's runtime-config carries only API_TOKEN_PUBLIC and API_TOKEN_DEMO, which
+  # DEPLOY.md declares public by design (they ship inside the bundle and are rate-limited/scoped).
+  # No signing key ever appears here.
+  '''(^|/)runtime-config\.json$''',
+]
 regexes = [
   '''(?i)keypair\s*:\s*Ed25519Keypair''',
   '''(?i)(verifier|sui|evidence)?Key\s*:\s*`0x\$\{string\}`''',

@@ -21,6 +21,8 @@ contract ReactiveEventRegistry {
         OPEN,
         SUBMITTED,
         SETTLED,
+        /// @dev Reserved. Never assigned by this contract: a rejected stage returns to OPEN. Kept so
+        ///      consumers keep decoding state code 5 for agreements on earlier deployments.
         REJECTED
     }
 
@@ -89,6 +91,10 @@ contract ReactiveEventRegistry {
     mapping(bytes32 => bool) public eventUsed;
     mapping(bytes32 => uint64) public actionSequence;
     mapping(address => uint256) public pendingWithdrawals;
+    /// @dev Per-agreement count of SETTLED stages; the agreement is complete when it equals stageCount.
+    mapping(bytes32 => uint32) public settledStages;
+    /// @dev Unix seconds at which the final stage settled; 0 while the agreement is in flight.
+    mapping(bytes32 => uint64) public completedAt;
 
     event AgreementRegistered(
         bytes32 indexed agreementId,
@@ -111,6 +117,17 @@ contract ReactiveEventRegistry {
         uint64 evidenceExpiresAt,
         uint64 actionSequence
     );
+    /// @dev A rejected submission is preserved here, not in the stage state: the stage returns to
+    ///      OPEN so the payee can submit new evidence, and this event is the record of what was refused.
+    event StageRejected(
+        bytes32 indexed agreementId,
+        uint32 indexed stageId,
+        bytes32 indexed eventId,
+        bytes32 evidenceHash,
+        uint64 evidenceExpiresAt,
+        uint64 actionSequence,
+        uint64 timestamp
+    );
     event ExecutionReceipt(
         bytes32 indexed agreementId,
         uint32 indexed stageId,
@@ -120,6 +137,8 @@ contract ReactiveEventRegistry {
         uint64 actionSequence,
         uint64 timestamp
     );
+    /// @dev Emitted once, when the last stage settles. `Agreement.completedAt` carries the same instant.
+    event AgreementCompleted(bytes32 indexed agreementId, uint64 timestamp);
     event Withdrawal(address indexed to, uint256 amount);
 
     error NotVerifier();
@@ -247,35 +266,78 @@ contract ReactiveEventRegistry {
         if (s.evidenceHash != evidenceHash) revert StaleAttestation();
         if (action != ACTION_APPROVE && action != ACTION_REJECT) revert BadState();
 
-        bytes32 structHash = keccak256(
-            abi.encode(
-                ATTESTATION_TYPEHASH,
-                eventId,
-                agreementId,
-                milestoneId,
-                action,
-                evidenceHash,
-                a.policyHash,
-                a.policyVersion,
-                actionSeq,
-                deadline
-            )
-        );
-        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        bytes32 digest = _digest(att, a.policyHash, a.policyVersion);
         if (_recover(digest, signature) != a.verifier) revert BadSignature();
 
         eventUsed[eventId] = true;
         actionSequence[agreementId] = actionSeq;
 
+        uint64 now_ = uint64(block.timestamp);
         if (action == ACTION_APPROVE) {
             s.state = State.SETTLED;
             if (a.flags & FLAG_RELEASE_ON_APPROVAL != 0) pendingWithdrawals[a.payee] += s.amount;
+            _completeIfLast(agreementId, milestoneId, a, now_);
         } else {
-            s.state = State.REJECTED;
+            _reopen(agreementId, milestoneId, s, eventId, evidenceHash, actionSeq);
         }
-        emit ExecutionReceipt(
-            agreementId, milestoneId, eventId, action, evidenceHash, actionSeq, uint64(block.timestamp)
+        emit ExecutionReceipt(agreementId, milestoneId, eventId, action, evidenceHash, actionSeq, now_);
+    }
+
+    /// @dev Payment opens the next stage (spec v0.2 §6): LOCKED -> OPEN when the preceding
+    ///      milestone is paid. Exactly one stage, and only while it is still locked. When the last
+    ///      stage settles the agreement records `completedAt` and emits `AgreementCompleted`.
+    function _completeIfLast(bytes32 agreementId, uint32 milestoneId, Agreement storage a, uint64 now_) private {
+        uint32 next = milestoneId + 1;
+        if (next < a.stageCount && stages[agreementId][next].state == State.LOCKED) {
+            stages[agreementId][next].state = State.OPEN;
+            emit StageOpened(agreementId, next);
+        }
+        if (++settledStages[agreementId] == a.stageCount) {
+            completedAt[agreementId] = now_;
+            emit AgreementCompleted(agreementId, now_);
+        }
+    }
+
+    /// @dev A rejection returns the stage to OPEN so the payee can submit new evidence; the refusal
+    ///      is preserved in StageRejected and the evidence fields are cleared for the next attempt.
+    function _reopen(
+        bytes32 agreementId,
+        uint32 milestoneId,
+        Stage storage s,
+        bytes32 eventId,
+        bytes32 evidenceHash,
+        uint64 actionSeq
+    ) private {
+        uint64 refusedExpiry = s.evidenceExpiresAt;
+        s.state = State.OPEN;
+        s.evidenceHash = bytes32(0);
+        s.evidenceExpiresAt = 0;
+        s.submittedAt = 0;
+        emit StageRejected(
+            agreementId, milestoneId, eventId, evidenceHash, refusedExpiry, actionSeq, uint64(block.timestamp)
         );
+    }
+
+    function _digest(Attestation calldata att, bytes32 policyHash, uint32 policyVersion)
+        private
+        view
+        returns (bytes32)
+    {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                ATTESTATION_TYPEHASH,
+                att.eventId,
+                att.agreementId,
+                att.milestoneId,
+                att.action,
+                att.evidenceHash,
+                policyHash,
+                policyVersion,
+                att.actionSequence,
+                att.deadline
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
     }
 
     function withdraw() external {
