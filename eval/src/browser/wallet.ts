@@ -133,6 +133,14 @@ export function createWallet(rpc: string, chainId: number, actors: Record<Person
   let page: Page | null = null;
   const methods: string[] = [];
   const sent: WalletBridge["sent"] = [];
+  /**
+   * The next nonce to hand out per address. A real wallet serialises its own sends; this bridge used
+   * to ask the node for `pending` on every call, and the console books an `approve` and a `register`
+   * back to back, so the second read could still report the first tx's nonce and the node rejected
+   * the register with "Nonce provided for the transaction is lower than the current nonce of the
+   * account" — a wallet bug that read as a product failure.
+   */
+  const nextNonce = new Map<string, number>();
 
   const rpcCall = async (method: string, params: unknown[]): Promise<unknown> => {
     const response = await fetch(rpc, {
@@ -156,7 +164,9 @@ export function createWallet(rpc: string, chainId: number, actors: Record<Person
     if (from !== account.address.toLowerCase()) {
       throw Object.assign(new Error(`the browser wallet holds ${account.address}, not ${from}`), { code: 4100 });
     }
-    const nonce = tx.nonce !== undefined ? Number(tx.nonce) : Number(await rpcCall("eth_getTransactionCount", [account.address, "pending"]));
+    const nonceKey = account.address.toLowerCase();
+    const rpcNonce = Number(await rpcCall("eth_getTransactionCount", [account.address, "pending"]));
+    const nonce = tx.nonce !== undefined ? Number(tx.nonce) : Math.max(rpcNonce, nextNonce.get(nonceKey) ?? 0);
     const gas = tx.gas ? BigInt(tx.gas as string) : ((await client.estimateGas({ account, to: tx.to as Address, data: tx.data as Hex, value: tx.value ? BigInt(tx.value as string) : 0n })) * 125n) / 100n;
     const gasPrice = String(await rpcCall("eth_gasPrice", []));
     const fee = tx.maxFeePerGas ? BigInt(tx.maxFeePerGas as string) : (BigInt(gasPrice) * 150n) / 100n;
@@ -172,6 +182,7 @@ export function createWallet(rpc: string, chainId: number, actors: Record<Person
       maxPriorityFeePerGas: priority,
     });
     const hash = (await rpcCall("eth_sendRawTransaction", [signed])) as Hex;
+    nextNonce.set(nonceKey, nonce + 1);
     const data = String(tx.data ?? "0x");
     sent.push({ hash, to: tx.to as Address, selector: data.slice(0, 10) });
     return hash;

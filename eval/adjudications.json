@@ -1,67 +1,66 @@
 {
-  "_readme": "Verdicts settled outside the runner, each with the reads that settled it. Only needs-human or blocked can move; a fail cannot be overruled here. Every line under evidence is a fact a reader can re-check against the chain, the API or the aggregator at the stated instant.",
+  "_readme": "Verdicts settled outside the runner, each with the reads that settled it. Only needs-human or blocked can move; a fail cannot be overruled here. Every line under evidence is a fact a reader can re-check against the chain, the API or the aggregator at the stated instant. Re-anchored 2026-12-10 to registry 0xda9B33c3, because the 2026-12-09 entries cited the retired 0xe061688e deployment and could not be re-checked against the build under test.",
   "entries": {
     "P1": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
-      "by": "chain re-check over Arc RPC (eth_call + eth_getTransactionByHash), agreement 0x7ee1f11a…a763",
+      "verifiedAt": "2026-12-10T10:46:00Z",
+      "by": "chain re-check over Arc RPC (eth_call + eth_getTransaction) against registry 0xda9B33c3, agreement 0xadeaeb…f1bb",
       "evidence": [
-        "agreements(0x7ee1f11a5248fdfc709a03fccea717439c8e3115f622753de26673541deaa763) returns payer 0x0ac6611f662a383fcd772a0aacb8e4f64cd51399, payee 0x0163a6cabf8a1cff60c1befbd2b23a193399b6d5, verifier 0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd, active true",
-        "registration signed by the payer key: tx 0x6c053cf13dd13f7817025f2c6f3984bb831ad86245c7bba5c86763f49144b08f from 0x0ac6611f…, status 0x1, block 76401842",
-        "the payee key authorized its own step: openStage tx 0xb9e5917dcb144010ec9a19e41c49f9ebf313d0355d9841aa93eec214ecc2a8f5 from 0x0163a6ca…, status 0x1",
-        "the verifier key signed the attestation: tx 0x9de86919d8fb0befbfc3640c9009f2dbfdea7860df0719a42b55143d2a89c781 from 0xd1a521f4…, status 0x1",
-        "table correction: the register tx listed as row 2 (0x3428b61b4de64b324ec7e699f8f6657151a8cc94013e6edac668759d911c48b0) registers a different agreement, 0x876981775fc48dde11a09236e45df236e53441b6d0f2811f60bd759c3aadfb84, whose stage 0 still reads LOCKED (1); rows 3-6 act on 0x7ee1f11a…, registered by 0x6c053cf1…"
+        "agreements(0xadeaebe264a27a676d7ab14619adfe10cbb747e08b4d49abf96fa52c9f07f1bb) on 0xda9B33c3122f706EEc69c804ad920736C4499CBf returns payer 0x0ac6611f662a383fcd772a0aacb8e4f64cd51399, payee 0x0163a6cabf8a1cff60c1befbd2b23a193399b6d5, verifier 0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd, stageCount 2, active true",
+        "registration signed by the payer key: tx 0x04c1c5ecd42a1faabef1a38e5cdd5c005e1712d8c9f5259a2adf6c07954fb943 from 0x0ac6611f…, status success, selector 0xa149c2c5 (registerAgreement), 3 logs",
+        "the payee key authorized its own step: openStage tx 0x0d81143c68a75a3d7ccc446bc8e112089a25b86b8ed1267d076ffa898f3d107c from 0x0163a6ca…, status success",
+        "the verifier key signed the attestation: tx 0x0df9b1bbec07af9a095cb6721f4d31e64dac68ce17eee4895652137e89c40a04 from 0xd1a521f4…, status success"
       ]
     },
     "P5": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
-      "by": "chain re-check over Arc RPC, USDC Transfer logs and registry balance",
+      "verifiedAt": "2026-12-10T10:46:00Z",
+      "by": "chain re-check of USDC Transfer logs against registry 0xda9B33c3",
       "evidence": [
-        "inside register tx 0x6c053cf1…, USDC 0x3600000000000000000000000000000000000000 Transfer 0x0ac6611f… -> registry 0xe061688ea455d9b13801f7b52b99407d9514ad62 for 100000 (0.1 USDC at 6 dp) = the sum of the two stage amounts 50000 + 50000",
-        "registry USDC balance across block 76401842: 12269488 -> 12370000 (delta +100512, the two-stage escrow plus a concurrent 512)",
-        "escrow existed before any evidence: the balance read is at the registration block; submitEvidence is tx 0x1249a3b4… at block 76402585, 743 blocks later"
+        "inside register tx 0x04c1c5ecd42a1faabef1a38e5cdd5c005e1712d8c9f5259a2adf6c07954fb943, USDC 0x3600000000000000000000000000000000000000 Transfer 0x0ac6611F… -> registry 0xda9B33c3122f706EEc69c804ad920736C4499CBf for 200000 (0.2 USDC at 6 dp) = the sum of the two stage amounts 100000 + 100000",
+        "stages(0xadeaeb…,0).amount reads 100000 and stages(…,1).amount reads 100000, so the escrow covers both stages",
+        "escrow existed before any evidence: the transfer lands at block 76583426 inside the registration tx, while submitEvidence tx 0x77cb8c2f… lands 386 blocks later at block 76583812"
       ]
     },
     "P6": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
+      "verifiedAt": "2026-12-10T10:46:00Z",
       "by": "chain re-check plus a Walrus aggregator fetch",
       "evidence": [
-        "submitEvidence tx 0x1249a3b4ecf38b7ab860f6b6319b7fee8cbc97b960a6f9097360e2679d8cb0ba from the payee 0x0163a6ca…, status 0x1, block 76402585, calldata evidenceHash 0xf00ea84eee96e720d1a3af2502f039e321ae67fa4641eb3685f194f23210d6d6 expiry 1804066023",
-        "EvidenceSubmitted log carries the same hash and expiry, and stages(0x7ee1f11a…,0) now reads state SUBMITTED->PAID with evidenceHash 0xf00ea84e…, evidenceExpiresAt 1804066023",
-        "the blob behind that commitment fetches from the aggregator: GET https://aggregator.walrus-testnet.walrus.space/v1/blobs/eJxnEjIA4mdeRum1Lb_yAW_uMTc5RlF_22PabEQqz4s -> HTTP 200, 680 bytes, equal to the API's ciphertextBytes 680",
-        "expiry is above the on-chain floor: agreementEnd 1801387623 + DISPUTE_TAIL() 2592000 = 1803979623, and 1804066023 is 86400 s above it, satisfying the check at ReactiveEventRegistry.sol:218"
+        "submitEvidence tx 0x77cb8c2f9bd3586af59acf5de4e017d635bc671288afbdc79e201d3fdf6340b7 from the payee 0x0163a6ca…, status success, selector 0x2b8cf53d",
+        "stages(0xadeaeb…,0) then read state SUBMITTED and now SETTLED (4) with evidenceHash 0x1a93b199bedf3b00b47019e52ee2b7a08e8fbebdb433c72c2a59a6410ad683d5 and evidenceExpiresAt 1800787390",
+        "the blob behind that commitment fetches from the aggregator: GET https://aggregator.walrus-testnet.walrus.space/v1/blobs/iGpcpQZYIP91ysTfKijv5Q_Pt5nZxWPhyaX-VkoqJgg -> HTTP 200, 661 bytes, byte-identical across two reads (sha256 ed18a0e137bd67fce6192199e9674b8ce27612eb7e50ed02c6af099a7380f721)",
+        "the API index for that stage names the same blob: blobId iGpcpQZYIP91ysTfKijv5Q_Pt5nZxWPhyaX-VkoqJgg, ciphertextBytes 661, endEpoch 651"
       ]
     },
     "P8": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
-      "by": "chain re-check plus the runner's live negative test",
+      "verifiedAt": "2026-12-10T10:46:00Z",
+      "by": "chain re-check plus the runner's live negative suite",
       "evidence": [
-        "attest tx 0x9de86919d8fb0befbfc3640c9009f2dbfdea7860df0719a42b55143d2a89c781 signed by the verifier 0xd1a521f4… (distinct from payer and payee), status 0x1, block 76403323, action 1 (approve), actionSequence 2, eventId 0xfd8f39abcdc0263834143fc8da9569e5caf1da59e3c0a032d1ed0c43bd7921aa",
-        "ExecutionReceipt log for that eventId names the same agreement and stage, so the settlement is attributable to this verification",
-        "a non-verifier cannot attest: ReactiveEventRegistry.sol:265 reverts on `_recover(digest, signature) != a.verifier`, and the runner's live P16 check saw a wrong-signer attestation revert on this deployment"
+        "attest tx 0x0df9b1bbec07af9a095cb6721f4d31e64dac68ce17eee4895652137e89c40a04 signed by the verifier 0xd1a521f4… (distinct from payer and payee), status success, selector 0x8d5ad95e",
+        "the ExecutionReceipt emitted in that tx names eventId 0x9bab1929… for agreement 0xadeaeb… and stage 0, so the settlement is attributable to this verification",
+        "a non-verifier cannot attest: ReactiveEventRegistry.sol reverts on `_recover(digest, signature) != a.verifier`, and the runner's live P16 suite saw a wrong-signer attestation revert on this deployment (5/5 invalid attestations rejected)"
       ]
     },
     "P11": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
-      "by": "chain re-check over Arc RPC, withdraw transaction",
+      "verifiedAt": "2026-12-10T10:46:00Z",
+      "by": "chain re-check of the withdraw transaction against registry 0xda9B33c3",
       "evidence": [
-        "withdraw tx 0x77851f7560bfe185e97ef79bff12cf1ceb62f4ce7b9aadc3e553c55100342b96 by the payee, status 0x1, block 76403380",
-        "it moved USDC 50000 from the registry to 0x0163a6cabf8a1cff60c1befbd2b23a193399b6d5, exactly stages(0x7ee1f11a…,0).amount 50000 (0.05 USDC)",
-        "pendingWithdrawals(0x0163a6ca…) reads 0 afterwards, so the paid amount is the settled amount and nothing is left owed on the settled stage"
+        "withdraw tx 0xaa4abf43850032715537672a483e6fa83060ff3db2648ab3c195cefe9462aab2 by the payee, status success, selector 0x3ccfd60b",
+        "it moved USDC 100000 from the registry to 0x0163a6cabf8a1cff60c1befbd2b23a193399b6d5, exactly stages(0xadeaeb…,0).amount 100000 (0.1 USDC)",
+        "pendingWithdrawals(payee) went 100000 -> 0 across that withdrawal, so the paid amount is the settled amount and nothing is left owed on the settled stage"
       ]
     },
     "P15": {
       "verdict": "pass",
-      "verifiedAt": "2026-12-09T15:30:00Z",
-      "by": "chain re-check of two further agreements",
+      "verifiedAt": "2026-12-10T10:46:00Z",
+      "by": "chain re-check of a second agreement on registry 0xda9B33c3 that ran the same cycle",
       "evidence": [
-        "agreement 0x864fa2a32127cfffc680ea9df6721b28a559cbd11cec84adaca999b0e9004a66 (created 2026-12-09T12:03:17Z, after the scored cycle) reads stages(…,0) state 4 (PAID), amount 10000, with the same payer/payee/verifier triple",
-        "the published demo agreement 0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505 reads stages(…,0) state 4 (PAID), amount 50000",
-        "so the cycle reached the same terminal state on at least two agreements besides the one measured row by row, and the API lists 24 agreements in status COMPLETE with stages SETTLED"
+        "agreement 0xfca29403f2242dea7e344e4e1d7f2b0de5f06114ab44d4ce09e661208a0c8600 was registered by the same payer/payee/verifier triple on 0xda9B33c3 with stageCount 2 and flags 1, the same shape as the agreement measured row by row",
+        "its stage 0 reads state 4 (SETTLED) with amount 10000 after an attestation, and its stage 1 advanced to OPEN (2) on that settlement with no manual openStage between them",
+        "the E1 browser session also completed the full cycle end to end on 0xadeaeb… (book -> register -> open -> seal -> submit -> attest -> withdraw, 9/9 steps, stage SETTLED), so the cycle is repeatable rather than a single observed run"
       ]
     }
   }
