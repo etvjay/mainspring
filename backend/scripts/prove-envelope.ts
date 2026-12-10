@@ -21,6 +21,7 @@ import {
   type EventEnvelope,
   type Hex,
   REACTIVE_EVENT_REGISTRY_ABI,
+  REGISTRY_ADDRESS,
   verifyEnvelope,
 } from "@mainspring/shared";
 import { http, createPublicClient, keccak256, toBytes, toHex } from "viem";
@@ -52,7 +53,7 @@ function keys(): { payer: Hex; payee: Hex; verifier: Hex } {
   return { payer: raw.client, payee: raw.contractor, verifier: raw.verifier };
 }
 
-const registry = (process.env.REGISTRY_ADDRESS ?? "0xda9B33c3122f706EEc69c804ad920736C4499CBf") as Hex;
+const registry = (process.env.REGISTRY_ADDRESS ?? REGISTRY_ADDRESS) as Hex;
 const arc = new ArcClient(registry);
 const pub = createPublicClient({ transport: http(ARC_CHAIN.rpc) });
 const actors = keys();

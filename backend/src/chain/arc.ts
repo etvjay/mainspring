@@ -14,10 +14,11 @@ import {
  *  2. attestations always read `actionSequence` from the chain instead of assuming it.
  */
 import { http, createPublicClient, createWalletClient, decodeEventLog } from "viem";
-import type { Abi, Account, PublicClient, WalletClient } from "viem";
+import type { Abi, Account, Log, PublicClient, WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { config } from "../config.ts";
 import type { ChainLog } from "../events/envelope-history.ts";
+import { readLogWindows } from "./log-window.ts";
 
 export class GasEstimationError extends Error {}
 
@@ -79,6 +80,23 @@ export class ArcClient {
     if (receipt.status !== "success") throw new Error(`${call.functionName} reverted onchain (${hash})`);
     return { hash, gasUsed: Number(receipt.gasUsed) };
   }
+
+  /**
+   * Per-agreement memo of decoded logs, plus the block through which they are known complete.
+   *
+   * Logs at a height are immutable, so an agreement's history is fetched once and then only
+   * extended: a later `/evaluate` reads from the memoized tip to head instead of re-walking 25k
+   * blocks from the deployment block. `throughHash` is the guard — the block hash at
+   * `throughBlock`, re-read on every call. A reorg at or below the tip changes that hash, the memo
+   * is dropped and the agreement is re-read from `fromBlock`; anything deeper cannot survive a
+   * changed tip hash either. A restarted process has an empty memo and re-reads once.
+   */
+  private readonly logMemo = new Map<
+    string,
+    { chainId: number; throughBlock: bigint; throughHash: string; logs: ChainLog[] }
+  >();
+  /** Window width learned from this endpoint; a refused width becomes a ceiling for later reads. */
+  private logChunk = 2_000;
 
   /** The policy is registration data: stage count, per-stage amounts and release semantics. */
   registerAgreement(
@@ -190,34 +208,112 @@ export class ArcClient {
 
   /**
    * Every registry log for one agreement, decoded and stamped with its block time, in chain order.
-   * `agreementId` is the first indexed topic on all six events, so one filtered `getLogs` covers the
-   * whole history — this is what both the live writer and a replay fold into envelopes.
+   * `agreementId` is the first indexed topic on all six events, so one topic filter covers the whole
+   * history — this is what both the live writer and a replay fold into envelopes.
+   *
+   * The history is read in bounded windows (the endpoint refuses ranges past ~9.3k blocks) and
+   * memoized per agreement, so the second `/evaluate` for an agreement reads only the blocks mined
+   * since the first. The memo is invalidated by a changed block hash at its tip — a reorg — by a
+   * caller asking for an earlier `fromBlock` than the memo covers, or by a process restart.
    */
   async agreementLogs(
     agreementId: `0x${string}`,
     fromBlock = BigInt(REGISTRY_DEPLOYMENT.blockNumber),
   ): Promise<ChainLog[]> {
-    // `agreementId` is the first indexed topic on every registry event, so one filter returns the
-    // whole history. viem's overloads require the wide form for a raw topic filter.
-    const logs = (await this.pub.getLogs({
-      address: this.address,
-      topics: [null, agreementId.toLowerCase()],
-      fromBlock,
-      toBlock: "latest",
-    } as unknown as Parameters<PublicClient["getLogs"]>[0])) as Array<{
-      blockNumber: bigint;
-      logIndex: number;
-      transactionHash: `0x${string}`;
-      data: `0x${string}`;
-      topics: [] | [`0x${string}`, ...`0x${string}`[]];
-    }>;
-    const times = new Map<bigint, number>();
+    const id = agreementId.toLowerCase();
+    const pending = this.logInflight.get(id);
+    if (pending) await pending.catch(() => undefined);
+
+    const read = this.refreshAgreementLogs(id as `0x${string}`, fromBlock);
+    this.logInflight.set(id, read);
+    try {
+      return await read;
+    } finally {
+      if (this.logInflight.get(id) === read) this.logInflight.delete(id);
+    }
+  }
+
+  /** Guards two callers (an evaluate and a subscriber pass) against reading one agreement twice. */
+  private readonly logInflight = new Map<string, Promise<ChainLog[]>>();
+
+  private async refreshAgreementLogs(id: `0x${string}`, fromBlock: bigint): Promise<ChainLog[]> {
+    const head = await this.pub.getBlockNumber();
+    let memo = this.logMemo.get(id);
+    let logs: ChainLog[] = [];
+    let start = fromBlock;
+
+    if (memo && memo.chainId === ARC_CHAIN.id && memo.throughBlock >= fromBlock) {
+      const tipHash = await this.pub
+        .getBlock({ blockNumber: memo.throughBlock })
+        .then((block) => block.hash)
+        .catch(() => null);
+      if (tipHash === memo.throughHash) {
+        logs = memo.logs;
+        start = memo.throughBlock + 1n;
+      } else {
+        this.logMemo.delete(id);
+        memo = undefined;
+      }
+    } else if (memo) {
+      // The caller wants a range the memo does not start at; re-read from what it asked for.
+      this.logMemo.delete(id);
+      memo = undefined;
+    }
+
+    if (start > head) return logs.filter((log) => log.blockNumber >= Number(fromBlock));
+
+    const times = new Map<number, number>();
+    for (const log of logs) times.set(log.blockNumber, log.blockTimestamp);
+    const windowLogs: ChainLog[] = [];
+    let through: { block: bigint; hash: string } | null = null;
+
+    const read = await readLogWindows({
+      getLogs: (from, to) =>
+        this.pub.getLogs({
+          address: this.address,
+          topics: [null, id],
+          fromBlock: from,
+          toBlock: to,
+        } as unknown as Parameters<PublicClient["getLogs"]>[0]) as Promise<Log[]>,
+      from: start,
+      to: head,
+      chunk: this.logChunk,
+      onWindow: async (raw, window) => {
+        for (const log of await this.decode(id, raw, times)) windowLogs.push(log);
+        through = await this.tipOf(window.to);
+      },
+    });
+    this.logChunk = read.chunk;
+
+    if (read.error || read.refusal) {
+      // Keep what was read (the tip is verified), then fail loudly with the range: a partial
+      // history would derive event ids that disagree with the chain, which is worse than an error.
+      if (through) this.rememberLogs(id, [...logs, ...windowLogs], through);
+      const range = read.refusal ?? read.error;
+      throw Object.assign(
+        new Error(`arc ${read.refusal ? "refused" : "failed"} logs ${range?.from}-${range?.to}: ${range?.error}`),
+        { status: 502 },
+      );
+    }
+
+    const merged = [...logs, ...windowLogs];
+    // Only claim the range this pass actually read: a stop short of head must leave the memo at the
+    // last accepted window, or the next call would skip the gap.
+    if (read.lastBlock !== null) {
+      const tip = through ?? (await this.tipOf(read.lastBlock));
+      this.rememberLogs(id, merged, tip);
+    }
+    return merged.filter((log) => log.blockNumber >= Number(fromBlock));
+  }
+
+  /** Decode raw logs for one agreement, resolving block times once per block. */
+  private async decode(id: `0x${string}`, raw: readonly Log[], times: Map<number, number>): Promise<ChainLog[]> {
     const out: ChainLog[] = [];
-    for (const log of logs) {
+    for (const log of raw) {
       // The public RPC returns the topic filter unapplied (measured 2026-12-10: a request for one
       // agreement came back with other agreements' logs), so the filter is enforced here. Without
       // this, one agreement's fold would absorb another's facts and every derived id would be wrong.
-      if (String(log.topics[1] ?? "").toLowerCase() !== agreementId.toLowerCase()) continue;
+      if (String(log.topics[1] ?? "").toLowerCase() !== id) continue;
       let decoded: { eventName: string; args?: unknown };
       try {
         decoded = decodeEventLog({
@@ -228,23 +324,49 @@ export class ArcClient {
       } catch {
         continue;
       }
-      let timestamp = times.get(log.blockNumber);
+      const blockNumber = Number(log.blockNumber ?? 0);
+      let timestamp = times.get(blockNumber);
       if (timestamp === undefined) {
-        const block = await this.pub.getBlock({ blockNumber: log.blockNumber });
+        const block = await this.pub.getBlock({ blockNumber: BigInt(blockNumber) });
         timestamp = Number(block.timestamp);
-        times.set(log.blockNumber, timestamp);
+        times.set(blockNumber, timestamp);
       }
       out.push({
         eventName: decoded.eventName,
         args: (decoded.args ?? {}) as Record<string, unknown>,
-        blockNumber: Number(log.blockNumber),
-        logIndex: Number(log.logIndex),
+        blockNumber,
+        logIndex: Number(log.logIndex ?? 0),
         txHash: log.transactionHash as `0x${string}`,
         blockTimestamp: timestamp,
         chainId: ARC_CHAIN.id,
       });
     }
     return out;
+  }
+
+  private async tipOf(blockNumber: bigint): Promise<{ block: bigint; hash: string }> {
+    const block = await this.pub.getBlock({ blockNumber });
+    if (!block.hash) throw new Error(`arc block ${blockNumber} has no hash`);
+    return { block: blockNumber, hash: block.hash };
+  }
+
+  /** Bounded so a public instance reading many agreements cannot grow without limit. */
+  private static readonly LOG_MEMO_MAX = 256;
+
+  private rememberLogs(id: `0x${string}`, logs: ChainLog[], tip: { block: bigint; hash: string }): void {
+    // Re-insert so the newest entry is last, then evict the oldest.
+    this.logMemo.delete(id);
+    this.logMemo.set(id, {
+      chainId: ARC_CHAIN.id,
+      throughBlock: tip.block,
+      throughHash: tip.hash,
+      logs,
+    });
+    while (this.logMemo.size > ArcClient.LOG_MEMO_MAX) {
+      const oldest = this.logMemo.keys().next().value;
+      if (oldest === undefined) break;
+      this.logMemo.delete(oldest);
+    }
   }
 
   async policyOf(agreementId: `0x${string}`): Promise<{ hash: `0x${string}`; version: number }> {

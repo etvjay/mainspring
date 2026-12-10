@@ -6,7 +6,12 @@ export interface RouteDoc {
 }
 
 export const ROUTES: RouteDoc[] = [
-  { method: "GET", path: "/health", description: "liveness plus subscriber cursors, lag and error count" },
+  {
+    method: "GET",
+    path: "/health",
+    description:
+      "liveness plus subscriber cursors, lag and error count; `chainLogs` reports bounded log reads and the last block range the RPC refused, with its bounds",
+  },
   { method: "GET", path: "/api/agreements", description: "list agreements with stage states" },
   {
     method: "POST",

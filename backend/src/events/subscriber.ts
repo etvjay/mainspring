@@ -6,13 +6,13 @@
  * - Receipt writeback is idempotent on the Arc eventId: one Walrus append per receipt, ever.
  * - Every poll is wrapped in bounded exponential-backoff retry so a dropped connection resumes.
  */
-import { randomInt } from "node:crypto";
 import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
 import type { Receipt } from "@mainspring/shared";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { http, createPublicClient, decodeEventLog, formatUnits } from "viem";
-import type { Abi, PublicClient } from "viem";
+import type { Abi, Log, PublicClient } from "viem";
 import type { ArcClient } from "../chain/arc.ts";
+import { readLogWindows } from "../chain/log-window.ts";
 import { config } from "../config.ts";
 import type { Store } from "../store/index.ts";
 import { bus } from "../store/index.ts";
@@ -214,76 +214,41 @@ export class Subscriber {
     if (start > head) return { applied: 0, chunks: 0, caughtUp: true };
 
     this.stats.arcPolls++;
-    let from = start;
     let applied = 0;
-    let chunks = 0;
 
-    // Bounded per pass: a long gap resumes next poll instead of holding the loop for thousands of calls.
-    while (from <= head && chunks < maxChunks) {
-      const to = from + BigInt(this.arcChunk) - 1n > head ? head : from + BigInt(this.arcChunk) - 1n;
-      const fetched = await this.fetchWindow(from, to);
-      if (!fetched.ok) {
-        // A too-wide range is a tuning signal, not a failure: shrink and take the same block again.
-        if (fetched.rangeRefused && this.arcChunk > 100) {
-          this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 4));
-          continue;
-        }
-        this.stats.errors++;
-        this.stats.lastError = `arc ${from}-${to}: ${fetched.error}`;
-        if (!fetched.rangeRefused) this.arcChunk = Math.max(100, Math.floor(this.arcChunk / 2));
-        break;
-      }
-      const logs = fetched.logs;
+    const read = await readLogWindows({
+      getLogs: (from, to) =>
+        this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to }) as Promise<Log[]>,
+      from: start,
+      to: head,
+      chunk: this.arcChunk,
+      maxChunk: this.arcChunkMax,
+      minChunk: 100,
+      // Bounded per pass: a long gap resumes next poll instead of holding the loop for thousands of calls.
+      maxWindows: maxChunks,
+      paceMs: this.deps.arcPaceMs ?? 150,
+      backoffMs: this.deps.arcBackoffMs ?? 500,
+      onThrottle: () => {
+        this.stats.arcThrottled++;
+      },
+      onWindow: async (logs, window) => {
+        applied += await this.applyLogs(logs);
+        this.deps.store.setCursors({
+          ...this.deps.store.cursors(),
+          arc: { chainId: ARC_CHAIN.id, blockNumber: Number(window.to), logIndex: 0 },
+        });
+        this.stats.lastArcBlock = Number(window.to);
+      },
+    });
+    // Widening and shrinking are learned by the helper; keep the width for the next pass.
+    this.arcChunk = read.chunk;
 
-      applied += await this.applyLogs(logs);
-      chunks++;
-      // Widen only where the RPC accepted the range, so a fresh database backfills in a handful of calls.
-      this.arcChunk = Math.min(this.arcChunkMax, this.arcChunk * 2);
-      this.deps.store.setCursors({
-        ...this.deps.store.cursors(),
-        arc: { chainId: ARC_CHAIN.id, blockNumber: Number(to), logIndex: 0 },
-      });
-      this.stats.lastArcBlock = Number(to);
-      from = to + 1n;
-      // Gentle between windows: a replay should never look like a burst to a shared endpoint.
-      await sleep(this.deps.arcPaceMs ?? 150);
+    const failed = read.refusal ?? read.error;
+    if (failed) {
+      this.stats.errors++;
+      this.stats.lastError = `arc ${failed.from}-${failed.to}: ${failed.error}`;
     }
-    return { applied, chunks, caughtUp: from > head };
-  }
-
-  /**
-   * One window, with the endpoint's own limits respected: a rate limit is retried with jittered exponential
-   * backoff (the window is not the problem, the budget is), while a too-wide range shrinks the window. A public
-   * RPC returns `-32005 rate limit exceeded` on a busy replay of a few hundred thousand blocks, and treating
-   * that as a hard failure is what stopped the backfill ever reaching the tip.
-   */
-  private async fetchWindow(
-    from: bigint,
-    to: bigint,
-  ): Promise<
-    | { ok: true; logs: Awaited<ReturnType<PublicClient["getLogs"]>> }
-    | { ok: false; error: string; rangeRefused: boolean }
-  > {
-    const attempts = 5;
-    let delay = this.deps.arcBackoffMs ?? 500;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const logs = await this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to });
-        return { ok: true, logs };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const throttled = /rate limit|too many requests|429|-32005/i.test(message);
-        const rangeRefused = /range too large|-32012/i.test(message);
-        if (throttled && attempt < attempts) {
-          this.stats.arcThrottled++;
-          // Full jitter: spread a burst across clients so one replay does not starve the endpoint.
-          await sleep(delay / 2 + randomInt(Math.max(1, Math.floor(delay / 2))));
-          delay = Math.min(delay * 2, 8_000);
-          continue;
-        }
-        return { ok: false, error: message, rangeRefused };
-      }
-    }
+    return { applied, chunks: read.windows, caughtUp: read.caughtUp };
   }
 
   /**

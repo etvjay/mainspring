@@ -141,7 +141,7 @@ taxonomy, schema, trust boundaries and honest limits: [docs/POLICY.md](docs/POLI
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/health` | liveness, subscriber cursors, lag, error count |
+| GET | `/health` | liveness, subscriber cursors, lag, error count, and `chainLogs` — the last block range the RPC refused, with its bounds |
 | GET | `/api/agreements` | agreements with stage states |
 | POST | `/api/policies/compile` | compile agreement prose into a policy rubric: clauses with the exact sentence each came from, `policyHash`, `clarify` for ambiguous prose, `refused` for clauses that fail the schema or grounding gate, and with `agreementId` a rendered markdown rubric plus its digest. Nothing is signed |
 | POST | `/api/agreements/draft` | create the Seal policy and return the registration artifacts + `AgreementTerms` typed data; nothing is sent. Supply `rubric` to register a compiled policy: its hash becomes `policyHash` |
