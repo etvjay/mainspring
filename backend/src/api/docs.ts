@@ -21,6 +21,12 @@ export const ROUTES: RouteDoc[] = [
       "one agreement: escrow, policy hash/version, seal package and policy object, stages, evidence blob ids",
   },
   {
+    method: "GET",
+    path: "/api/agreements/:id/events",
+    description:
+      "the agreement's protocol event history (spec v0.2 §5): envelopes in order, each with its id verified against its own committed fields and its previousEventId link checked. ?sync=1 derives it from chain logs when nothing is stored yet.",
+  },
+  {
     method: "POST",
     path: "/api/agreements/:id/milestones/:m/evidence",
     description:

@@ -1,4 +1,10 @@
-import { ARC_CHAIN, ATTESTATION_TYPES, REACTIVE_EVENT_REGISTRY_ABI, eip712Domain } from "@mainspring/shared";
+import {
+  ARC_CHAIN,
+  ATTESTATION_TYPES,
+  REACTIVE_EVENT_REGISTRY_ABI,
+  REGISTRY_DEPLOYMENT,
+  eip712Domain,
+} from "@mainspring/shared";
 /**
  * Arc client.
  *
@@ -7,10 +13,11 @@ import { ARC_CHAIN, ATTESTATION_TYPES, REACTIVE_EVENT_REGISTRY_ABI, eip712Domain
  *     instead of sending an under-gassed transaction (Arc under-reports this registry ~4x);
  *  2. attestations always read `actionSequence` from the chain instead of assuming it.
  */
-import { http, createPublicClient, createWalletClient } from "viem";
+import { http, createPublicClient, createWalletClient, decodeEventLog } from "viem";
 import type { Abi, Account, PublicClient, WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { config } from "../config.ts";
+import type { ChainLog } from "../events/envelope-history.ts";
 
 export class GasEstimationError extends Error {}
 
@@ -179,6 +186,65 @@ export class ArcClient {
       functionName: "nextSequence",
       args: [agreementId],
     })) as bigint;
+  }
+
+  /**
+   * Every registry log for one agreement, decoded and stamped with its block time, in chain order.
+   * `agreementId` is the first indexed topic on all six events, so one filtered `getLogs` covers the
+   * whole history — this is what both the live writer and a replay fold into envelopes.
+   */
+  async agreementLogs(
+    agreementId: `0x${string}`,
+    fromBlock = BigInt(REGISTRY_DEPLOYMENT.blockNumber),
+  ): Promise<ChainLog[]> {
+    // `agreementId` is the first indexed topic on every registry event, so one filter returns the
+    // whole history. viem's overloads require the wide form for a raw topic filter.
+    const logs = (await this.pub.getLogs({
+      address: this.address,
+      topics: [null, agreementId.toLowerCase()],
+      fromBlock,
+      toBlock: "latest",
+    } as unknown as Parameters<PublicClient["getLogs"]>[0])) as Array<{
+      blockNumber: bigint;
+      logIndex: number;
+      transactionHash: `0x${string}`;
+      data: `0x${string}`;
+      topics: [] | [`0x${string}`, ...`0x${string}`[]];
+    }>;
+    const times = new Map<bigint, number>();
+    const out: ChainLog[] = [];
+    for (const log of logs) {
+      // The public RPC returns the topic filter unapplied (measured 2026-12-10: a request for one
+      // agreement came back with other agreements' logs), so the filter is enforced here. Without
+      // this, one agreement's fold would absorb another's facts and every derived id would be wrong.
+      if (String(log.topics[1] ?? "").toLowerCase() !== agreementId.toLowerCase()) continue;
+      let decoded: { eventName: string; args?: unknown };
+      try {
+        decoded = decodeEventLog({
+          abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+          data: log.data,
+          topics: log.topics,
+        });
+      } catch {
+        continue;
+      }
+      let timestamp = times.get(log.blockNumber);
+      if (timestamp === undefined) {
+        const block = await this.pub.getBlock({ blockNumber: log.blockNumber });
+        timestamp = Number(block.timestamp);
+        times.set(log.blockNumber, timestamp);
+      }
+      out.push({
+        eventName: decoded.eventName,
+        args: (decoded.args ?? {}) as Record<string, unknown>,
+        blockNumber: Number(log.blockNumber),
+        logIndex: Number(log.logIndex),
+        txHash: log.transactionHash as `0x${string}`,
+        blockTimestamp: timestamp,
+        chainId: ARC_CHAIN.id,
+      });
+    }
+    return out;
   }
 
   async policyOf(agreementId: `0x${string}`): Promise<{ hash: `0x${string}`; version: number }> {

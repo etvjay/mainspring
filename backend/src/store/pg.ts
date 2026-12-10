@@ -5,7 +5,8 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { AgreementRecord, Receipt } from "@mainspring/shared";
+import type { AgreementRecord, EventEnvelope, Receipt } from "@mainspring/shared";
+import { computeEventId, envelopeIdFields } from "@mainspring/shared";
 import pg from "pg";
 import { type Cursors, agreementStatus } from "./index.ts";
 
@@ -115,5 +116,66 @@ export class PgStore {
        ON CONFLICT (event_id) DO NOTHING`,
       [eventId, value.blobId, value.blobObjectId, value.endEpoch],
     );
+  }
+
+  /** The agreement's envelope history, ordered by `eventSequence`. */
+  async envelopes(agreementId: string): Promise<EventEnvelope[]> {
+    const { rows } = await this.pool.query(
+      "SELECT payload FROM event_envelopes WHERE agreement_id = $1 ORDER BY event_sequence ASC",
+      [agreementId.toLowerCase()],
+    );
+    return rows.map((row) => row.payload as EventEnvelope);
+  }
+
+  /**
+   * Append one record. Idempotent on `event_id`; the id is recomputed from the record's own committed
+   * fields so a tampered copy cannot land under a real id. Returns `applied=false` with a reason when
+   * the row is a replay (`replayed`) or its id does not follow from its fields.
+   */
+  async appendEnvelope(envelope: EventEnvelope): Promise<{ applied: boolean; index: number; reason?: string }> {
+    if (computeEventId(envelopeIdFields(envelope)).toLowerCase() !== envelope.eventId.toLowerCase()) {
+      return { applied: false, index: -1, reason: "event-id-mismatch" };
+    }
+    const result = await this.pool.query(
+      `INSERT INTO event_envelopes (event_id, agreement_id, event_sequence, event_type, milestone_id,
+         action_sequence, previous_event_id, occurred_at, observed_at, source_kind, source_id, source_proof,
+         evidence_commitment, policy_hash, policy_version, visibility, payload)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+       ON CONFLICT (event_id) DO NOTHING`,
+      [
+        envelope.eventId,
+        envelope.agreementId.toLowerCase(),
+        envelope.eventSequence,
+        envelope.eventType,
+        envelope.milestoneId,
+        envelope.actionSequence,
+        envelope.previousEventId,
+        envelope.occurredAt,
+        envelope.observedAt,
+        envelope.sourceKind,
+        envelope.sourceId,
+        envelope.sourceProof,
+        envelope.evidenceCommitment,
+        envelope.policyHash,
+        envelope.policyVersion,
+        envelope.visibility,
+        JSON.stringify(envelope),
+      ],
+    );
+    return { applied: (result.rowCount ?? 0) > 0, index: envelope.eventSequence - 1 };
+  }
+
+  /** Append a derived history's missing tail. Order is the caller's; the table enforces the position. */
+  async syncEnvelopes(
+    envelopes: readonly EventEnvelope[],
+  ): Promise<{ applied: number; refused: Array<{ eventId: string; reason: string }> }> {
+    let applied = 0;
+    const refused: Array<{ eventId: string; reason: string }> = [];
+    for (const envelope of envelopes) {
+      const result = await this.appendEnvelope(envelope);
+      if (result.applied) applied++;
+      else if (result.reason) refused.push({ eventId: envelope.eventId, reason: result.reason });
+    }
+    return { applied, refused };
   }
 }

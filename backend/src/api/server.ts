@@ -50,6 +50,8 @@ export interface ApiHandlers {
   demoActors(): { payer: string; payee: string; verifier: string; walrusWriter: string; registry: string };
   listAgreements(): unknown;
   getAgreement(id: string): unknown;
+  /** The agreement's event history (spec v0.2 §5) with a verification result per record. */
+  events(id: string, options?: { sync?: boolean }): Promise<unknown>;
   receipts(): unknown;
   getReceipt(eventId: string): unknown;
 }
@@ -173,7 +175,11 @@ export function createApi(
     demoAllowed?: boolean;
     /** The public token may call this route: drafting an agreement, nothing that moves money. */
     publicAllowed?: boolean;
-    handler: (params: Record<string, string>, body: Record<string, unknown>) => Promise<unknown> | unknown;
+    handler: (
+      params: Record<string, string>,
+      body: Record<string, unknown>,
+      query: URLSearchParams,
+    ) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
     {
@@ -191,6 +197,12 @@ export function createApi(
       handler: (_p, body) => handlers.createAgreement(body),
     },
     { method: "GET", path: "/api/agreements/:id", handler: (p) => handlers.getAgreement(p.id as string) },
+    {
+      method: "GET",
+      path: "/api/agreements/:id/events",
+      // Reads are unguarded like every other GET; `?sync=1` derives from chain when nothing is stored.
+      handler: (p, _body, query) => handlers.events(p.id as string, { sync: query.get("sync") === "1" }),
+    },
     {
       method: "POST",
       path: "/api/evidence/upload",
@@ -409,7 +421,7 @@ export function createApi(
                 console.log(
                   JSON.stringify({ at: new Date().toISOString(), public: true, ip, path: url.pathname, status: 200 }),
                 );
-                send(res, 200, await route.handler(params, body));
+                send(res, 200, await route.handler(params, body, url.searchParams));
                 return;
               }
               // The public demo token: one agreement, evidence routes only, rate limited per IP.
@@ -469,7 +481,7 @@ export function createApi(
               );
             }
           }
-          send(res, 200, await route.handler(params, body));
+          send(res, 200, await route.handler(params, body, url.searchParams));
           return;
         }
         send(res, 404, { error: "not found", path: url.pathname });
