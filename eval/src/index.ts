@@ -69,11 +69,14 @@ async function main(): Promise<void> {
     flow = { ...emptyFlow, error: "no actor keys found (set EVAL_KEYS to a demo-keys.json with payer/payee/verifier private keys)" };
   }
 
-  const [protocol, security, reproducibility] = await Promise.all([
-    protocolChecks({ ctx, flow }),
-    securityChecks(ctx),
-    reproducibilityChecks(ctx),
-  ]);
+  // Sequenced, not parallel. These three groups mutate the same `contracts/` directory: P18 runs
+  // `forge test` there while S1's slither gate runs `forge clean` + `forge build` in the same place,
+  // and the collision killed slither before it wrote its report — which scored as a static-analysis
+  // failure that the contract code never had. Independent probes of one build must not fight over
+  // its artifacts.
+  const protocol = await protocolChecks({ ctx, flow });
+  const security = await securityChecks(ctx);
+  const reproducibility = await reproducibilityChecks(ctx);
   const experience = await experienceChecks(ctx);
 
   const results: CriterionResult[] = [...protocol, ...security, ...experience, ...reproducibility];
