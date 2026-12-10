@@ -8,7 +8,8 @@
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgreementRecord, Receipt } from "@mainspring/shared";
+import type { AgreementRecord, EventEnvelope, Receipt } from "@mainspring/shared";
+import { computeEventId, envelopeIdFields } from "@mainspring/shared";
 import { config } from "../config.ts";
 
 /**
@@ -36,6 +37,8 @@ interface State {
   processedEventIds: string[];
   cursors: Cursors;
   writeback: Record<string, { blobId: string; blobObjectId: string; endEpoch: number }>;
+  /** The protocol's event history (spec v0.2 §5), keyed by agreement, ordered by eventSequence. */
+  envelopes: Record<string, EventEnvelope[]>;
 }
 
 const EMPTY = (): State => ({
@@ -44,6 +47,7 @@ const EMPTY = (): State => ({
   processedEventIds: [],
   cursors: { sui: null, arc: null },
   writeback: {},
+  envelopes: {},
 });
 
 export const bus = new EventEmitter();
@@ -148,5 +152,66 @@ export class Store {
   setWriteback(eventId: string, value: { blobId: string; blobObjectId: string; endEpoch: number }): void {
     this.state.writeback[`receipt:${eventId}`] = value;
     this.persist();
+  }
+
+  /** The agreement's envelope history, ordered by `eventSequence` (stage 1 is index 0). */
+  envelopes(agreementId: string): EventEnvelope[] {
+    return this.state.envelopes[agreementId.toLowerCase()] ?? [];
+  }
+
+  /** The head of that history — what an attestation's `previousEventId` must name. */
+  envelopeHead(agreementId: string): EventEnvelope | null {
+    const chain = this.envelopes(agreementId);
+    return chain.length > 0 ? (chain[chain.length - 1] as EventEnvelope) : null;
+  }
+
+  /**
+   * Append one record. Idempotent on `eventId` (a replayed delivery is a no-op), and it refuses a
+   * record that does not follow the stored head: an out-of-order `eventSequence` or a `previousEventId`
+   * that names something other than the last record is an error of the writer, not a fact to store.
+   * The id is recomputed from the record's own committed fields, so a tampered copy cannot land.
+   */
+  appendEnvelope(envelope: EventEnvelope): { applied: boolean; index: number; reason?: string } {
+    const agreementId = envelope.agreementId.toLowerCase();
+    const chain = this.state.envelopes[agreementId] ?? [];
+    const existing = chain.findIndex((entry) => entry.eventId.toLowerCase() === envelope.eventId.toLowerCase());
+    if (existing >= 0) return { applied: false, index: existing };
+
+    if (computeEventId(envelopeIdFields(envelope)).toLowerCase() !== envelope.eventId.toLowerCase()) {
+      return { applied: false, index: -1, reason: "event-id-mismatch" };
+    }
+    const head = chain[chain.length - 1] ?? null;
+    const expectedPrevious = head ? head.eventId.toLowerCase() : null;
+    const actualPrevious = envelope.previousEventId ? envelope.previousEventId.toLowerCase() : null;
+    if (actualPrevious !== expectedPrevious) {
+      return { applied: false, index: -1, reason: "broken-previous-event-id" };
+    }
+    if (envelope.eventSequence !== chain.length + 1) {
+      return { applied: false, index: -1, reason: "out-of-order-event-sequence" };
+    }
+
+    this.state.envelopes[agreementId] = [...chain, envelope];
+    this.persist();
+    bus.emit("envelope", envelope);
+    return { applied: true, index: chain.length };
+  }
+
+  /**
+   * Append every record of a derived history that is not already stored, in order. This is how the
+   * live subscriber and a replay converge on the same chain even if a previous pass stopped midway:
+   * the derivation is pure, so re-deriving and appending the tail is safe and cheap.
+   */
+  syncEnvelopes(envelopes: readonly EventEnvelope[]): {
+    applied: number;
+    refused: Array<{ eventId: string; reason: string }>;
+  } {
+    let applied = 0;
+    const refused: Array<{ eventId: string; reason: string }> = [];
+    for (const envelope of envelopes) {
+      const result = this.appendEnvelope(envelope);
+      if (result.applied) applied++;
+      else if (result.reason) refused.push({ eventId: envelope.eventId, reason: result.reason });
+    }
+    return { applied, refused };
   }
 }

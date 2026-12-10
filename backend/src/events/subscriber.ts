@@ -17,6 +17,7 @@ import { config } from "../config.ts";
 import type { Store } from "../store/index.ts";
 import { bus } from "../store/index.ts";
 import type { WalrusStore } from "../walrus/uploader.ts";
+import { syncAgreementEnvelopes } from "./envelope-sync.ts";
 import { writeReceiptWithRetry } from "./receipt-writeback.ts";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,6 +34,10 @@ export interface SubscriberHealth {
   writebackRetries: number;
   /** Windows the endpoint asked us to slow down for; a non-zero value is normal during a replay. */
   arcThrottled: number;
+  /** Envelope records appended to the durable event history (spec v0.2 §5). */
+  envelopes: number;
+  /** Attested facts whose on-chain eventId did not match the id derived from their own fields. */
+  attestedIdMismatches: number;
   lastSuiCheckpoint: string | null;
   lastArcBlock: number | null;
   cursors: unknown;
@@ -53,6 +58,8 @@ export class Subscriber {
     receipts: 0,
     writebackRetries: 0,
     arcThrottled: 0,
+    envelopes: 0,
+    attestedIdMismatches: 0,
     lastSuiCheckpoint: null as string | null,
     lastArcBlock: null as number | null,
   };
@@ -328,6 +335,7 @@ export class Subscriber {
 
   private async applyLogs(logs: Awaited<ReturnType<PublicClient["getLogs"]>>): Promise<number> {
     let applied = 0;
+    const touched = new Set<string>();
     for (const log of logs) {
       let decoded: { eventName: string; args?: unknown };
       try {
@@ -339,6 +347,9 @@ export class Subscriber {
       } catch {
         continue;
       }
+      const touchedId = String((decoded.args as Record<string, unknown> | undefined)?.agreementId ?? "");
+      if (touchedId) touched.add(touchedId.toLowerCase());
+
       if (decoded.eventName !== "ExecutionReceipt") {
         await this.indexStateEvent(decoded.eventName, decoded.args, log.transactionHash as `0x${string}`);
         continue;
@@ -369,6 +380,26 @@ export class Subscriber {
       await this.indexStateEvent("ExecutionReceipt", args, log.transactionHash as `0x${string}`);
       await this.writeBack(receipt);
       applied++;
+    }
+
+    // Every log in this window belongs to a real agreement: fold its chain history into envelopes.
+    // Failures here are reported, never fatal — the index must keep polling and a later pass re-derives
+    // the same history for free, because the derivation is pure.
+    for (const agreementId of touched) {
+      try {
+        const synced = await syncAgreementEnvelopes(this.deps.arc, this.deps.store, agreementId);
+        this.stats.envelopes += synced.applied;
+        if (synced.attestedIdMismatches.length > 0) {
+          this.stats.attestedIdMismatches += synced.attestedIdMismatches.length;
+          this.stats.lastError = `attested id mismatch on ${agreementId}: ${synced.attestedIdMismatches[0]?.chain}`;
+        }
+        if (synced.refused.length > 0) {
+          this.stats.lastError = `envelope refused (${synced.refused[0]?.reason}) on ${agreementId}`;
+        }
+      } catch (error) {
+        this.stats.errors++;
+        this.stats.lastError = `envelope sync: ${error instanceof Error ? error.message : String(error)}`;
+      }
     }
     return applied;
   }

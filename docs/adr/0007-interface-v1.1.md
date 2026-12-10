@@ -91,3 +91,64 @@ Domain separator for the v1.1 deployment was `0xe7384632236095ecfe1b0a25254ece8c
 - `backend/test/deployed.test.ts` reads `ATTESTATION_TYPEHASH()` and `domainSeparator()` from the
   deployed contract and compares them to the source constants, so a rebuild cannot drift silently.
 - The deployed bytecode is normative. Where this table and `docs/spec.md` disagree, this table wins.
+
+## Amendment, 2026-12-10 — the event envelope (spec v0.2 §5) is no longer missing
+
+§5 froze an 18-field envelope with nine event types and seven rules, and described it as "the common
+interface for all future applications, including SLAs, invoices, proof of payables and external event
+sources". None of it existed: the registry emits five purpose-specific events, and the backend derived
+`eventId` as `keccak256("${agreementId}:${milestoneId}:${Date.now()}")` — a nonce, not a commitment.
+
+The envelope now exists in `packages/shared/src/envelope.ts` and is written, read and verified by the
+backend. **The contract did not change.** Nothing below touches the signed payload, the domain or the
+state machine; `eventId` remains an opaque `bytes32` the registry only uses as a replay flag.
+
+### Where each of the nine types comes from
+
+| Envelope `eventType` | Chain fact | Note |
+| --- | --- | --- |
+| `AGREEMENT_CREATED` | `AgreementRegistered` | First of the three facts that log carries |
+| `AGREEMENT_SIGNED` | `AgreementRegistered` | The payer's transaction is the consent; see "under-specified" below |
+| `AGREEMENT_FUNDED` | `AgreementRegistered` | `totalEscrow` moved in the same transaction |
+| `AGREEMENT_ADVANCED` | `StageOpened` | Emitted by `openStage` and by the auto-open on payment |
+| `MILESTONE_SUBMITTED` | `EvidenceSubmitted` | Carries `evidenceCommitment` and the chain `actionSequence` |
+| `MILESTONE_REJECTED` | `StageRejected` | `ExecutionReceipt(action=2)` in the same tx is not a second refusal |
+| `MILESTONE_VERIFIED` | `ExecutionReceipt(action=1)` | Carries the attested `eventId` |
+| `PAYMENT_EXECUTED` | `ExecutionReceipt(action=1)` | Derived fact: emitted only when `FLAG_RELEASE_ON_APPROVAL` is set. The transfer itself is the payee's `withdraw()`, whose `Withdrawal(to,amount)` log names no agreement — see under-specified |
+| `AGREEMENT_COMPLETED` | `AgreementCompleted` | Emitted once, when the last stage settles |
+
+### What the chain cannot supply, and where it comes from instead
+
+The envelope has 18 fields; the registry logs carry 7 of them. Everything else is derived off-chain
+and the split is deliberate:
+
+- `eventSequence`, `previousEventId`, `occurredAt`, `observedAt`, `visibility` are **computed** by
+  the fold in `backend/src/events/envelope-history.ts` from chain order and block time.
+- `policyHash`, `policyVersion` come from the `AgreementRegistered` log and are carried forward.
+- `evidenceRefs` is empty for chain-sourced records: the chain commits to `keccak256(manifest)` and
+  deliberately does not carry the Walrus blob id (a blob id is not a commitment). The blob ids live
+  on the agreement record; a reader who wants them joins on `evidenceCommitment`.
+- `sourceProof` is `arc:<chainId>:<txHash>:<logIndex>` for a chain fact — the coordinates a third
+  party needs to fetch and re-decode the log themselves.
+
+### What this changes for a verifier
+
+`eventId` is now a commitment to the event's own fields and to the history before it:
+
+```
+keccak256(canonical-json{schemaVersion, agreementId, milestoneId, eventType, actionSequence,
+           evidenceCommitment, previousEventId, policyHash, policyVersion,
+           domain: "ReactiveEventProtocol/event-envelope/v1"})
+```
+
+The signature (and every other observation-local field) is excluded, exactly as §5 rule 7 requires, so
+the id can be derived *before* it is signed — which is what makes it usable as the attestation's
+`eventId`. The consequence worth stating: the same logical event on the same chain now hashes
+identically for every observer, and the registry's `eventUsed` flag is therefore a commitment check
+rather than a nonce check. A third party holding the record recomputes the id with `computeEventId`
+and compares.
+
+### Consequence: the console and the backend share one implementation
+
+`packages/shared` is the only definition. The console must not re-implement `canonicalJson` or
+`computeEventId`; a second implementation is a second hashing scheme, and the ids would silently fork.

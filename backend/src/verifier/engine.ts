@@ -4,6 +4,7 @@ import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 /** Verification engine: fetch → decrypt (per-principal) → evaluate → hand back a signable payload. */
 import { keccak256, toHex } from "viem";
 import type { ArcClient } from "../chain/arc.ts";
+import { deriveAttestationEventId, deriveHistory, headOf } from "../events/envelope-history.ts";
 import type { SealRegistry } from "../seal/principal.ts";
 import type { WalrusStore } from "../walrus/uploader.ts";
 import { evaluateRule } from "./rules.ts";
@@ -81,6 +82,23 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
   const actionSequence = BigInt(await arc.nextSequence(agreement.agreementId));
   const deadline = BigInt(Math.floor(Date.now() / 1000) + (input.deadlineSeconds ?? 3600));
 
+  // The id is a commitment to this event's own fields and to the whole history before it, derived
+  // the same way the recorder will recompute it from the ExecutionReceipt log. The head comes from
+  // the chain logs, not the index, so a lagging poll cannot mint an id the chain history disagrees with.
+  const history = deriveHistory(await arc.agreementLogs(agreement.agreementId), {
+    observedAt: new Date().toISOString(),
+  });
+  const eventId = deriveAttestationEventId({
+    agreementId: agreement.agreementId,
+    milestoneId,
+    eventType: rule.approved ? "MILESTONE_VERIFIED" : "MILESTONE_REJECTED",
+    actionSequence,
+    evidenceCommitment: committed as `0x${string}`,
+    previousEventId: headOf(history.envelopes)?.eventId ?? null,
+    policyHash: (onChain?.hash ?? agreement.policyHash) as `0x${string}`,
+    policyVersion: onChain?.version ?? agreement.policyVersion,
+  });
+
   return {
     milestoneId,
     approved: rule.approved,
@@ -88,7 +106,7 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
     rule,
     manifest,
     attestation: {
-      eventId: keccak256(toHex(`${agreement.agreementId}:${milestoneId}:${Date.now()}`)),
+      eventId,
       agreementId: agreement.agreementId,
       milestoneId,
       action,

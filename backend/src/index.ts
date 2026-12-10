@@ -5,11 +5,13 @@ import {
   ATTESTATION_TYPES,
   type AgreementRecord,
   type AgreementTerms,
+  type EventEnvelope,
   type MilestoneRecord,
   REGISTRY_ADDRESS,
   type Rule,
   STAGE_STATE_LABEL,
   eip712Domain,
+  verifyEnvelope,
 } from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
@@ -18,6 +20,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
+import { syncAgreementEnvelopes } from "./events/envelope-sync.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
@@ -149,6 +152,42 @@ const api = {
     const found = store.receipts().find((r) => r.eventId === eventId);
     if (!found) throw Object.assign(new Error("receipt not found"), { status: 404 });
     return { ...found, writeback: store.writeback(eventId) };
+  },
+
+  /**
+   * The agreement's event history (spec v0.2 §5), in order, with each record's verification result so
+   * a client can render a chain a third party can check rather than a log only this service believes.
+   *
+   * Cheap by construction: it reads the stored chain (one array), recomputes each id from its own
+   * committed fields and checks the link — no RPC, no decryption. If nothing is stored yet and `sync`
+   * is set, it derives once from the agreement's chain logs and stores the result.
+   */
+  async events(id: string, options: { sync?: boolean } = {}) {
+    let envelopes = store.envelopes(id);
+    if (envelopes.length === 0 && options.sync) {
+      await syncAgreementEnvelopes(arc, store, id);
+      envelopes = store.envelopes(id);
+    }
+    const seen = new Set<string>();
+    const verified = envelopes.map((envelope, index) => {
+      const previous = index > 0 ? (envelopes[index - 1] as EventEnvelope) : null;
+      const result = verifyEnvelope(envelope, {
+        previous,
+        agreementId: envelope.agreementId,
+        eventSequence: index + 1,
+        seen: new Set(seen),
+      });
+      seen.add(envelope.eventId.toLowerCase());
+      return { ...envelope, verification: result };
+    });
+    return {
+      agreementId: envelopes[0]?.agreementId ?? id.toLowerCase(),
+      count: envelopes.length,
+      head: envelopes.at(-1)?.eventId ?? null,
+      // The whole chain is valid only if every link is; one bad record fails the history.
+      verified: verified.every((entry) => entry.verification.ok),
+      events: verified,
+    };
   },
 
   /**
