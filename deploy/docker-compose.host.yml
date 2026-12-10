@@ -8,6 +8,10 @@
 #     else can;
 #   - parks the bundled Caddy behind a profile, so it never fights the host proxy for ports 80/443.
 #
+# It adds nothing to the API's environment. Every variable the API reads, the optional policy compiler
+# settings included, is declared in deploy/docker-compose.prod.yml and read from deploy/.env, so do not
+# repeat them here: a second copy is a copy that drifts.
+#
 # Point the host proxy at http://127.0.0.1:8787 and forward the same path. Keep the SSE settings from
 # deploy/Caddyfile for /api/events: buffering off, no read timeout, or the console's live feed dies every
 # thirty seconds. API_DOMAIN is then only documentation for the console's runtime-config.json.
