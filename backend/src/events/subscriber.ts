@@ -442,12 +442,13 @@ export class Subscriber {
       return;
     }
 
-    if (eventName === "ExecutionReceipt") {
-      const action = Number(args.action);
+    if (eventName === "StageRejected") {
       this.deps.store.updateAgreement(agreementId, (agreement) => {
         const stage = agreement.milestones[stageId];
         if (!stage) return;
-        stage.state = action === 1 ? "SETTLED" : "REJECTED";
+        // The chain reopened the stage; the refusal lives in the event, not the stage state.
+        stage.state = "OPEN";
+        stage.evidenceHash = null;
         stage.attestation = {
           eventId: args.eventId as `0x${string}`,
           txHash,
@@ -455,6 +456,30 @@ export class Subscriber {
           actionSequence: Number(args.actionSequence),
         };
       });
+      return;
+    }
+
+    if (eventName === "ExecutionReceipt") {
+      const action = Number(args.action);
+      this.deps.store.updateAgreement(agreementId, (agreement) => {
+        const stage = agreement.milestones[stageId];
+        if (!stage) return;
+        stage.state = action === 1 ? "SETTLED" : "OPEN";
+        stage.attestation = {
+          eventId: args.eventId as `0x${string}`,
+          txHash,
+          gasUsed: 0,
+          actionSequence: Number(args.actionSequence),
+        };
+      });
+      return;
+    }
+
+    if (eventName === "AgreementCompleted") {
+      this.deps.store.updateAgreement(agreementId, (agreement) => {
+        agreement.completedAt = Number(args.timestamp);
+      });
+      return;
     }
   }
 

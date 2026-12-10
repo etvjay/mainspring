@@ -76,14 +76,16 @@ export function withChainState(
 
 export function withChainAgreement(
   agreement: Agreement | undefined,
-  chain: { stageCount: number; address?: string; createdAt?: number } | null | undefined,
+  chain: { stageCount: number; address?: string; createdAt?: number; completedAt?: number } | null | undefined,
   milestones: Milestone[],
 ): Agreement | undefined {
   if (!agreement || !chain) return agreement;
   const paid = milestones.filter((milestone) => milestone.state === "PAID").length;
+  // The registry records completion; do not re-derive it from stage counts here.
+  const completed = Boolean(chain.completedAt) || (paid === milestones.length && milestones.length > 0);
   return {
     ...agreement,
-    state: paid === milestones.length && milestones.length > 0 ? "COMPLETED" : "ACTIVE",
+    state: completed ? "COMPLETED" : "ACTIVE",
     milestoneCount: chain.stageCount,
     milestonesPaid: paid,
   };

@@ -1,6 +1,8 @@
 # ADR 0009 — the payee opens each stage; the registry does not auto-advance
 
-**Status:** accepted (amends spec v0.2 prose, criterion P14)
+**Status:** superseded 2026-12-10 by the §6 conformance change in ADR 0007. A paid stage now opens the
+next one itself; `openStage` is kept for the first stage and for policies that want an explicit start.
+This record is kept for the history of the divergence, not as current behaviour.
 
 ## Context
 

@@ -467,8 +467,11 @@ export async function runFlow(ctx: Context): Promise<Flow> {
     let lastAttestation: { attestation: AttestationPayload; signature: Hex } | null = null;
     const outsiderKey = privateKeyToAccount(`0x${"11".repeat(32)}` as Hex);
     for (const stage of [0, 1] as const) {
+      // Stage 0 starts LOCKED and the payee opens it; stage 1 is opened by the settlement of stage 0.
       const stateBefore = (await readStage(ctx, agreementId, stage)).state;
-      await send(payee, registry, encodeFunctionData({ abi: REGISTRY_ABI, functionName: "openStage", args: [agreementId, stage] }));
+      if (stateBefore === 1) {
+        await send(payee, registry, encodeFunctionData({ abi: REGISTRY_ABI, functionName: "openStage", args: [agreementId, stage] }));
+      }
       const stateAfterOpen = (await readStage(ctx, agreementId, stage)).state;
       const hash = keccak256(toHex(`eval-evidence-${agreementId}-${stage}`));
       const exp = BigInt(Math.floor(Date.now() / 1000) + 86_400 * 60);

@@ -63,6 +63,8 @@ export interface AgreementRecord {
   status: "DRAFT" | "FUNDED" | "COMPLETE";
   /** EIP-712 AgreementTerms signatures collected through /agreements/:id/sign. */
   signatures?: Record<string, { signer: string; signature: string; digest: string }>;
+  /** Unix seconds the registry recorded the final settlement; absent until then. */
+  completedAt?: number;
   createdAt: string;
   /** Null while the agreement is a DRAFT: the payer signs registration in their own wallet. */
   tx: { register: string; gasUsed: number } | null;
@@ -99,7 +101,11 @@ export interface RuleEvaluation {
   evaluatedAt: string;
 }
 
-/** Stage.State as a uint8, exactly as the registry's enum orders it. */
+/**
+ * Stage.State as a uint8, exactly as the registry's enum orders it. REJECTED (5) is reserved:
+ * since spec conformance a rejection returns the stage to OPEN, but earlier deployments can still
+ * report 5 and consumers must keep decoding it.
+ */
 export const STAGE_STATE = {
   NONE: 0,
   LOCKED: 1,
@@ -147,6 +153,8 @@ export interface RegistryAgreement {
   createdAt: number;
   flags: number;
   active: boolean;
+  /** Unix seconds the last stage settled; 0 while the agreement is in flight. */
+  completedAt: number;
 }
 
 export interface RegistryStage {

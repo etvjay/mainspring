@@ -392,6 +392,12 @@ export async function readAgreement(agreementId: Hex): Promise<RegistryAgreement
   const [payer, payee, verifier, policyHash, policyVersion, stageCount, termEpochs, agreementEnd, createdAt, flags, active] =
     raw as readonly [Address, Address, Address, Hex, number, number, number, bigint, bigint, number, boolean];
   if (!active) return null;
+  const completedAt = await publicClient.readContract({
+    address: REGISTRY_ADDRESS,
+    abi: REGISTRY_ABI,
+    functionName: "completedAt",
+    args: [agreementId],
+  });
   return {
     payer,
     payee,
@@ -404,6 +410,7 @@ export async function readAgreement(agreementId: Hex): Promise<RegistryAgreement
     createdAt: Number(createdAt),
     flags,
     active,
+    completedAt: Number(completedAt),
   };
 }
 

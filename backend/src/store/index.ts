@@ -13,14 +13,15 @@ import { config } from "../config.ts";
 
 /**
  * Status is derived, never set by hand: a draft until the registration transaction is recorded,
- * COMPLETE once every stage reached a terminal state, FUNDED in between.
+ * COMPLETE once every stage settled, FUNDED in between. A rejection is not terminal — the stage
+ * reopens — so only SETTLED counts toward completion.
  */
 export function agreementStatus(
   milestones: AgreementRecord["milestones"],
   tx: AgreementRecord["tx"] = { register: "", gasUsed: 0 },
 ): AgreementRecord["status"] {
   if (!tx?.register) return "DRAFT";
-  const settled = milestones.every((m) => m.state === "SETTLED" || m.state === "REJECTED");
+  const settled = milestones.every((m) => m.state === "SETTLED");
   return settled ? "COMPLETE" : "FUNDED";
 }
 

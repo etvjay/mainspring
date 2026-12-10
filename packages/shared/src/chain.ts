@@ -18,19 +18,21 @@ export const ARC_CHAIN = {
 
 /** Distinct from the application name: milestone agreements are one consumer of the protocol. */
 /**
- * The deployed registry this source tree builds. Deployed from commit 672e6d6 (hardened build:
- * canonical-signature enforcement) and source-verified on Sourcify with exact_match.
- * 0x962e621945ba4c0108194be7b4c320be0a84628a is deprecated — it predates the signature hardening
- * and never held real value, so nothing was migrated.
+ * The deployed registry this source tree builds. Deployed from commit 9648b73 (spec v0.2 §6
+ * conformance: a rejection reopens, payment opens the next stage, completion is observable) and
+ * source-verified on Sourcify with exact_match.
+ * Previous deployments: 0xe061688ea455d9b13801f7b52b99407d9514ad62 (v1.1, commit 672e6d6) and
+ * 0x962e621945ba4c0108194be7b4c320be0a84628a (before canonical-signature enforcement). Neither
+ * held value that needed migrating.
  */
-export const REGISTRY_ADDRESS = "0xe061688ea455d9b13801f7b52b99407d9514ad62" as const;
+export const REGISTRY_ADDRESS = "0xda9B33c3122f706EEc69c804ad920736C4499CBf" as const;
 export const REGISTRY_DEPLOYMENT = {
   address: REGISTRY_ADDRESS,
-  txHash: "0x4546cda573b32bd9703172d7a3616aa44e25853ab4c6ead2f9491b80b769efba",
-  blockNumber: 76385499,
-  gasUsed: 1_345_668,
-  commit: "672e6d6",
-  domainSeparator: "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5",
+  txHash: "0x6db59301816f0a72446116e5af5c93ba6f92f44a39702d6d005b71e1c151c56c",
+  blockNumber: 76575833,
+  gasUsed: 1_518_135,
+  commit: "9648b73",
+  domainSeparator: "0x67b1dd4f84789823210f724cdba612f67573d5adeeb4b16dae8feb92075b494b",
 } as const;
 
 export const EIP712_DOMAIN_NAME = "ReactiveEventProtocol";

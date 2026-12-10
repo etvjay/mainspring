@@ -4,7 +4,9 @@ export const ARC_EVENTS = {
     "AgreementRegistered(bytes32,address,address,address,bytes32,uint32,uint32,uint32,uint64,uint8,uint256)",
   StageOpened: "StageOpened(bytes32,uint32)",
   EvidenceSubmitted: "EvidenceSubmitted(bytes32,uint32,bytes32,uint64,uint64)",
+  StageRejected: "StageRejected(bytes32,uint32,bytes32,bytes32,uint64,uint64,uint64)",
   ExecutionReceipt: "ExecutionReceipt(bytes32,uint32,bytes32,uint8,bytes32,uint64,uint64)",
+  AgreementCompleted: "AgreementCompleted(bytes32,uint64)",
   Withdrawal: "Withdrawal(address,uint256)",
 } as const;
 

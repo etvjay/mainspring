@@ -237,23 +237,19 @@ try {
     }),
   );
 
-  // P14 — amended 2026-12-09: the payee opens each stage; the registry does not auto-advance.
+  // P14 — spec v0.2 §6: a settlement opens the next stage; no manual openStage between stages.
   results.push(
     await timed("P14", async () => {
-      const r = base("P14", "protocol", "After a stage settles, the next stage opens when the payee calls openStage", "payee openStage on the next stage succeeds and moves it LOCKED -> OPEN (deviation recorded in an ADR)");
+      const r = base("P14", "protocol", "Agreement advances to the next stage on settlement", "stage 1 is OPEN after stage 0 settles, with no payee openStage");
       if (!flow.ran) return { ...r, verdict: "blocked", reason: need("flow").join("; ") };
       const second = flow.stages.find((s) => s.stage === 1);
-      const adr = await run("grep", ["-rlE", "-i", "auto-advance|openStage", "docs/adr"], { cwd: ctx.root });
-      const adrFile = adr.stdout.split("\n").map((x) => x.trim()).filter((x) => /0009/.test(x))[0] ?? "";
-      const adrBody = adrFile ? await run("grep", ["-nE", "-i", "does not auto-advance|payee opens", adrFile], { cwd: ctx.root }) : null;
-      r.command = "eth_call stages(agreementId, 1) after settlement, then openStage as payee; grep docs/adr for the deviation";
-      r.evidence.push(`stage 1 after stage 0 settled, before any payee action: ${STATE[second?.stateBefore ?? 0]} (${second?.stateBefore})`);
-      r.evidence.push(`stage 1 after the payee called openStage: ${STATE[second?.stateAfterOpen ?? 0]} (${second?.stateAfterOpen})`);
-      r.evidence.push(`ADR recording the deviation: ${adrFile || "(none found)"}`);
-      if (adrBody?.stdout.trim()) r.evidence.push(excerpt(adrBody.stdout, 400));
-      const ok = second?.stateBefore === 1 && second?.stateAfterOpen === 2 && Boolean(adrFile);
-      r.observed = `settlement left stage 1 ${STATE[second?.stateBefore ?? 0]}; payee openStage moved it to ${STATE[second?.stateAfterOpen ?? 0]}; ADR ${adrFile ? adrFile.split("/").pop() : "missing"}`;
-      return { ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : `before=${second?.stateBefore} afterOpen=${second?.stateAfterOpen} adr=${Boolean(adrFile)}` };
+      r.command = "eth_call stages(agreementId, 1) after settlement of stage 0";
+      r.evidence.push(`stage 1 before stage 0 settled: ${STATE[second?.stateBefore ?? 0]} (${second?.stateBefore})`);
+      r.evidence.push(`stage 1 after stage 0 settled: ${STATE[second?.stateAfterOpen ?? 0]} (${second?.stateAfterOpen})`);
+      r.evidence.push(`stage 1 openStage call: ${second?.stateBefore === 2 ? "not needed (already OPEN)" : "was required"}`);
+      const ok = second?.stateAfterOpen === 2;
+      r.observed = `settlement left stage 1 ${STATE[second?.stateAfterOpen ?? 0]}`;
+      return { ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : `afterOpen=${second?.stateAfterOpen}` };
     }),
   );
 

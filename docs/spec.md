@@ -22,7 +22,13 @@ on Walrus, encrypted with Seal.
    an execution receipt.
 5. **Writeback.** The subscriber writes that receipt back to Walrus as the next record in an
    append-only chain, keyed on the Arc `eventId`.
-6. **No cron in the normal path.** Retention is bought at write time (capped at 53 Walrus epochs);
+6. **State machine.** `LOCKED → OPEN` when the agreement becomes active for the first stage or when
+   the preceding stage is paid; `OPEN → SUBMITTED` on evidence; `SUBMITTED → SETTLED` on `APPROVE`,
+   which pays the stage when the policy releases on approval and opens the next stage; `SUBMITTED →
+   OPEN` on `REJECT`, with the refusal preserved as a `StageRejected` event so the payee can submit
+   new evidence. When the last stage settles the agreement records `completedAt` and emits
+   `AgreementCompleted`.
+7. **No cron in the normal path.** Retention is bought at write time (capped at 53 Walrus epochs);
    renewals are a documented protocol extension, not a background job.
 
 Frozen interfaces (do not change without a spec version bump):
