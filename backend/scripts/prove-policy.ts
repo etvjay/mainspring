@@ -25,6 +25,7 @@ import { dirname } from "node:path";
 import {
   ARC_CHAIN,
   type Hex,
+  REGISTRY_ADDRESS,
   type Rubric,
   type SourcedEnvelope,
   type VerdictDocument,
@@ -47,7 +48,7 @@ const AGREEMENT = `The client releases the second payment when the tooling is re
 The handover notes must address the following risks: vendor lock-in, migration downtime, secret rotation.
 The evidence must include handover.md.`;
 
-const REGISTRY = (process.env.REGISTRY_ADDRESS ?? "0xda9B33c3122f706EEc69c804ad920736C4499CBf") as Hex;
+const REGISTRY = (process.env.REGISTRY_ADDRESS ?? REGISTRY_ADDRESS) as Hex;
 const AMOUNT = 10_000n; // 0.01 USDC — a proof, not a payment
 const PRODUCER = "github:etvjay/mainspring";
 

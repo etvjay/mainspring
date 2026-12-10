@@ -10,6 +10,7 @@ import {
   DOMAIN_TYPE_STRING,
   eip712Domain,
 } from "@mainspring/shared";
+import { logWindowHealth } from "../chain/log-window.ts";
 import type { Subscriber } from "../events/subscriber.ts";
 import { processGuards } from "../process-guards.ts";
 import { bus } from "../store/index.ts";
@@ -295,6 +296,9 @@ export function createApi(
             chainId: ARC_CHAIN.id,
             registry: handlers.registry,
             subscriber: subscriber?.health() ?? null,
+            // Bounded log reads, with the last range the endpoint refused: a too-wide window is a
+            // chain-growth signal, and it must be readable here rather than inferred from a 500.
+            chainLogs: logWindowHealth.snapshot(),
             // Failures the process absorbed instead of dying on, so a silent crash becomes visible.
             guards: processGuards,
           });
