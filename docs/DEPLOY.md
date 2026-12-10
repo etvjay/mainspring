@@ -91,6 +91,25 @@ stream, so one build serves any host and moving the API needs no rebuild.
 `handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
 console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.
 
+### The policy compiler is optional and off unless you set it
+
+`deploy/docker-compose.prod.yml` forwards `POLICY_COMPILER_API_KEY`, `POLICY_COMPILER_MODEL` and
+`POLICY_COMPILER_BASE_URL` from `deploy/.env`, and the host override adds nothing: there is one copy of the
+list, in the base file. With the key and the model set, `POST /api/policies/compile` asks that model; with
+either of them empty the service stays on the deterministic stub. Nothing fails either way, so read the
+answer instead of assuming it:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec api \
+  curl -fsS http://127.0.0.1:4000/health | grep -o '"compiler":{[^}]*}'
+# {"compiler":{"id":"model:zai-org/GLM-5.3-Flash","kind":"model","model":"zai-org/GLM-5.3-Flash"}}
+# {"compiler":{"id":"deterministic-stub/1","kind":"deterministic","model":null}}
+```
+
+The key and the base URL are never echoed back. A model path that stops working (wrong id, revoked key)
+turns into a refused compile with the reason, not a silent fall back to the stub, so a `"model"` health line
+is the only proof that the key is live.
+
 ### If the host already runs a reverse proxy
 
 Most VPS images ship Caddy or nginx (or a panel) on :80/:443. Then the bundled Caddy has nowhere to bind and

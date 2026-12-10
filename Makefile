@@ -6,12 +6,12 @@ PNPM := pnpm
 FORGE := forge
 SEMGREP_CONFIGS := --config p/typescript --config p/secrets --config p/nodejsscan
 
-.PHONY: install verify contracts audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
+.PHONY: install verify contracts deploy-env audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
 
 install:
 	$(PNPM) install --frozen-lockfile
 
-verify: contracts
+verify: contracts deploy-env
 	$(PNPM) -w lint
 	$(PNPM) -w typecheck
 	$(PNPM) -w test
@@ -19,6 +19,10 @@ verify: contracts
 
 contracts:
 	cd contracts && $(FORGE) fmt --check && $(FORGE) test
+
+## The optional policy compiler must be forwarded by the deploy file, not by a hand edit on the host.
+deploy-env:
+	node scripts/check-deploy-env.mjs
 
 ## Security gate. Each target fails loudly; nothing here is advisory-only.
 audit: audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage

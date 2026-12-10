@@ -57,6 +57,13 @@ services:
       WALRUS_AGGREGATOR: ${WALRUS_AGGREGATOR:-https://aggregator.walrus-testnet.walrus.space}
       WALRUS_RELAY: ${WALRUS_RELAY:-https://upload-relay.testnet.walrus.space}
       SEAL_PACKAGE_ID: ${SEAL_PACKAGE_ID:-}
+      # Policy compiler, optional. The model is used only when the key AND the model are non-empty
+      # (`selectCompiler` requires both), so leaving these blank keeps the deterministic stub and /health
+      # reports which one is live. The base URL carries the API's own default, so a blank one is never an
+      # empty string inside the container. Values live in deploy/.env; never in this file.
+      POLICY_COMPILER_API_KEY: ${POLICY_COMPILER_API_KEY:-}
+      POLICY_COMPILER_MODEL: ${POLICY_COMPILER_MODEL:-}
+      POLICY_COMPILER_BASE_URL: ${POLICY_COMPILER_BASE_URL:-https://api.openai.com/v1}
       # Labelling defaults for the console's draft form; no keys, addresses only.
       PAYER_ADDRESS: ${PAYER_ADDRESS:-}
       PAYEE_ADDRESS: ${PAYEE_ADDRESS:-}

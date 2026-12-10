@@ -44,6 +44,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -w lint
+      # The deploy file, not a hand edit on the host, has to forward the optional policy compiler settings.
+      - run: make deploy-env
       - run: pnpm -w typecheck
       - run: pnpm -w test
       - run: pnpm -w build
