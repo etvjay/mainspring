@@ -1,5 +1,5 @@
 {
-  "_readme": "Accepted Slither findings. Every entry states why it is safe to accept; anything not listed here that is High or Medium fails the gate. Reviewed 2026-12-09 against ReactiveEventRegistry at 0xda9B33c3122f706EEc69c804ad920736C4499CBf (commit 9648b73).",
+  "_readme": "Accepted Slither findings. Every entry states why it is safe to accept; anything not listed here that is High or Medium fails the gate. Reviewed 2026-12-09 against ReactiveEventRegistry at 0xda9B33c3122f706EEc69c804ad920736C4499CBf (commit 9648b73); re-reviewed 2026-12-10 against the same bytecode with slither 0.11.6, which added the enum-equality entry below (CI installs slither unpinned, so the detector set moves independently of this repository).",
   "accepted": [
     {
       "check": "reentrancy-events",
@@ -10,6 +10,11 @@
       "check": "timestamp",
       "impact": "Low",
       "reason": "Deadlines and evidence expiry are wall-clock by design: a validator can shift them by seconds, which cannot change a settlement outcome in an agreement that runs for days. The agreement existence check the detector flags is an address comparison, not a time comparison."
+    },
+    {
+      "check": "incorrect-equality",
+      "impact": "Medium",
+      "reason": "The flagged expression is `stages[agreementId][next].state == State.LOCKED`, an equality between a Solidity enum and one of its members. Enum storage can only hold a declared member, so the comparison is exact by construction and cannot alias the way an ether/balance equality can; no arithmetic is involved and no value is read from outside the contract. Changing it to `>=` or `!=` would express a different rule. The contract is not modified by this acceptance."
     }
   ]
 }

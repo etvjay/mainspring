@@ -46,7 +46,7 @@ docs/                 spec, architecture, ADRs
 pnpm install
 pnpm -w build
 pnpm -w typecheck
-pnpm -w test          # shared 10 + console 14 + backend 31 (4 Postgres tests skip without DATABASE_URL)
+pnpm -w test          # shared 42 + console 34 + backend 71 (4 Postgres tests skip without DATABASE_URL)
 pnpm -w lint          # biome over backend/packages, eslint over frontend
 pnpm -w contracts:test   # cd contracts && forge fmt --check && forge test -vvv
 ```
