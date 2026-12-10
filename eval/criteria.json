@@ -23,7 +23,7 @@
     { "id": "P11", "group": "protocol", "text": "Correct payment executes", "check": "balance delta equals stage amount", "auto": false },
     { "id": "P12", "group": "protocol", "text": "Arc emits an execution receipt", "check": "PaymentExecuted log present with matching eventId", "auto": true },
     { "id": "P13", "group": "protocol", "text": "Receipt recorded back on Walrus", "check": "receipt blobId exists and references the event", "auto": true },
-    { "id": "P14", "group": "protocol", "text": "Agreement advances to the next stage", "check": "next stage OPEN after settlement", "auto": true },
+    { "id": "P14", "group": "protocol", "text": "Settlement advances the next stage, and a rejection reopens the rejected one", "check": "stage 1 OPEN after stage 0 settles with no payee openStage; a rejected stage returns to OPEN", "auto": true },
     { "id": "P15", "group": "protocol", "text": "Full cycle repeats successfully", "check": "second stage reaches terminal state", "auto": false },
     { "id": "P16", "group": "protocol", "text": "Invalid, replayed and out-of-order attestations rejected", "check": "negative suite: BadSignature/ReusedEvent/BadSequence/Expired", "auto": true },
     { "id": "P17", "group": "protocol", "text": "No periodic keeper in the normal path", "check": "no cron/setInterval in the request path; subscriber is event-driven", "auto": true },

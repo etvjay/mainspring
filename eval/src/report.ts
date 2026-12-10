@@ -125,6 +125,11 @@ function renderMarkdown(report: Report, criteria: Criterion[], ctx: Context, flo
         `escrow delta ${flow.escrowBalanceDelta} (6dp USDC). Schema: ${flow.policy ? `${flow.policy.stageCount} stages, ${flow.policy.termEpochs} epochs, flags ${flow.policy.flags}` : "n/a"}.`,
     );
     lines.push("");
+    // The product path is the sandbox agreement driven through the deployed API. It is not gated by
+    // this report, so it has to be stated: a swallowed failure here is the difference between "the
+    // console works" and "the console's verifier step is dead".
+    lines.push(`Product path (sandbox \`${ctx.deployment.sandbox}\`): ${flow.productPath}.`);
+    lines.push("");
   } else {
     lines.push("## Live run");
     lines.push("");
