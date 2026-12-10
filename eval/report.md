@@ -1,6 +1,6 @@
 # Mainspring — evaluation report
 
-Generated 2026-12-10T17:15:23.024Z from a fresh clone of `900dc1a1ede1` (Merge pull request #3 from etvjay/fix/attestation-event-id).
+Generated 2026-12-10T18:16:09.997Z from a fresh clone of `900dc1a1ed1c` (eval: score 900dc1a at 95.8%, and stop the injected wallet reusing a nonce).
 
 **Overall: 95.8%** — passing 32 of 33 criteria.
 
@@ -14,7 +14,7 @@ Generated 2026-12-10T17:15:23.024Z from a fresh clone of `900dc1a1ede1` (Merge p
 | Registry | 0xda9B33c3122f706EEc69c804ad920736C4499CBf |
 | API | https://mainspring.64-177-224-185.sslip.io |
 | Site | https://etvjay.github.io/mainspring/ |
-| Runtime | 421s |
+| Runtime | 467s |
 
 ## Score
 
@@ -34,9 +34,9 @@ protocol 100.0% x 40 = 40.00 + security 83.3% x 25 = 20.83 + experience 100.0% x
 
 ## Live run
 
-Agreement `0xce055435a54271a0a5a116bbb6250dcadee6b5bf29cace0493e162c713b5a543` registered in tx `0x7b173783f16463cb2ecfc610869e6f9aeb7f25c13d4359354de46e99d2d224d4`: stage 0 approved and withdrawn, stage 1 rejected, escrow delta 20000 (6dp USDC). Schema: 2 stages, 53 epochs, flags 1.
+Agreement `0x1dbd941740ef4e5680f64faea164fd666fba32673f4be6812043e64ffc9c77af` registered in tx `0x1ddbb00d0dc359484de4ab2d46d5f53db87f9a2f435875c8832700d9abcf2ca7`: stage 0 approved and withdrawn, stage 1 rejected, escrow delta 20000 (6dp USDC). Schema: 2 stages, 53 epochs, flags 1.
 
-Product path (sandbox `0x288d0091e4bfe886bdf27dd84f6e7873d0a534976fae5f2655e6ae9dc456e886`): sandbox product path: stage 0 SUBMITTED -> SETTLED.
+Product path (sandbox `0x7046186f0894ae6ad1a38e3045a2d4e573e6cec14d36fc49fb3ceaeea8b7fac0`): sandbox product path: stage 0 SUBMITTED -> SETTLED.
 
 ## Protocol — does it do what the spec says, provably?
 
@@ -44,10 +44,10 @@ Product path (sandbox `0x288d0091e4bfe886bdf27dd84f6e7873d0a534976fae5f2655e6ae9
 
 *Check:* e2e: register + sign with both roles
 *Duration:* 0.0s
-*Observed:* runner drafted an agreement through the API, registered it with the payer key (tx 0x7b173783f1…), and the verifier key signed the attestation that settled stage 0; adjudicated 2026-12-10T10:46:00Z by chain re-check over Arc RPC (eth_call + eth_getTransaction) against registry 0xda9B33c3, agreement 0xadeaeb…f1bb
+*Observed:* runner drafted an agreement through the API, registered it with the payer key (tx 0x1ddbb00d0d…), and the verifier key signed the attestation that settled stage 0; adjudicated 2026-12-10T10:46:00Z by chain re-check over Arc RPC (eth_call + eth_getTransaction) against registry 0xda9B33c3, agreement 0xadeaeb…f1bb
 
 ```
-Did two distinct parties create and authorize one agreement? Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a and read the parties card; then scan the agreement's events. Yes: Payer, payee and verifier addresses are all different, and the registration was signed by the payer while the attestation was signed by the verifier. Runner already observed: runner drafted an agreement through the API, registered it with the payer key (tx 0x7b173783f1…), and the verifier key signed the attestation that settled stage 0
+Did two distinct parties create and authorize one agreement? Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a and read the parties card; then scan the agreement's events. Yes: Payer, payee and verifier addresses are all different, and the registration was signed by the payer while the attestation was signed by the verifier. Runner already observed: runner drafted an agreement through the API, registered it with the payer key (tx 0x1ddbb00d0d…), and the verifier key signed the attestation that settled stage 0
 
 adjudication (chain re-check over Arc RPC (eth_call + eth_getTransaction) against registry 0xda9B33c3, agreement 0xadeaeb…f1bb, 2026-12-10T10:46:00Z): pass
 
@@ -66,25 +66,25 @@ adjudicated evidence: the verifier key signed the attestation: tx 0x0df9b1bbec07
 *Check:* seal encrypt with threshold >= 3
 *Ran:* `node --input-type=module -e '<SealClient.encrypt threshold=3>' (backend/)`
 *Duration:* 0.8s
-*Observed:* threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 609ms
+*Observed:* threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 550ms
 
 ```
-{"ok":true,"ms":609,"plaintext":35,"ciphertext":513}
+{"ok":true,"ms":550,"plaintext":35,"ciphertext":513}
 
 ```
 
 ### P3 — PASS · Ciphertext stored on Walrus and retrievable
 
 *Check:* blobId read back byte-identical via aggregator
-*Ran:* `GET https://aggregator.walrus-testnet.walrus.space/v1/blobs/3sceSXmekEv2j3MFCIY8KmIRRr5yM-efHL62UsR5cKY`
+*Ran:* `GET https://aggregator.walrus-testnet.walrus.space/v1/blobs/pJhYVhQSL4e3m2wBtyl-ifMRomrTZgCwDd7ife3Ew3o`
 *Duration:* 0.0s
-*Observed:* blob 3sceSXmekEv2j3… served 774B, identical across reads, AEAD-decryptable by the verifier
+*Observed:* blob pJhYVhQSL4e3m2… served 774B, identical across reads, AEAD-decryptable by the verifier
 
 ```
-blobId 3sceSXmekEv2j3MFCIY8KmIRRr5yM-efHL62UsR5cKY
+blobId pJhYVhQSL4e3m2wBtyl-ifMRomrTZgCwDd7ife3Ew3o
 aggregator HTTP ok: true
 bytes on aggregator: 774 (writer reported ciphertext 774)
-sha256 (two reads identical): 4dd7ec25f829b7ff9c2b41b1512128ed72dba000549eef65ed6b2554d9846c0f / true
+sha256 (two reads identical): 7fcd09ca07509773fe0a6f7a1b2bd61ca091c3a3ac32bc7ca0a4d7ef753299bd / true
 
 the stage that owns this blob settled: true (sandbox product path: stage 0 SUBMITTED -> SETTLED)
 
@@ -95,7 +95,7 @@ the stage that owns this blob settled: true (sandbox product path: stage 0 SUBMI
 *Check:* seal negative test returns NoAccessError
 *Ran:* `node --input-type=module -e '<SealClient.decrypt as random Sui identity>' (backend/)`
 *Duration:* 0.9s
-*Observed:* outsider 0x867a49d49c7577eecd288b1535c4abdfb0a89210b7fa6e69f39646382e461b8f refused: User does not have access to one or more of the requested keys
+*Observed:* outsider 0x9bcea155f1eb8ac06668bad25a34b2433fdf46229da89d1f3ac1fef06fc5ed96 refused: User does not have access to one or more of the requested keys
 
 ```
 {"decrypted":false,"outsider":"31[redacted]","error":"User does not have access to one or more of the requested keys"}
@@ -106,10 +106,10 @@ the stage that owns this blob settled: true (sandbox product path: stage 0 SUBMI
 
 *Check:* chain read: registry USDC balance / agreement funded
 *Duration:* 0.0s
-*Observed:* registry USDC balance 1055000 -> 1075000 (delta 20000) on registration; adjudicated 2026-12-10T10:46:00Z by chain re-check of USDC Transfer logs against registry 0xda9B33c3
+*Observed:* registry USDC balance 1315000 -> 1335000 (delta 20000) on registration; adjudicated 2026-12-10T10:46:00Z by chain re-check of USDC Transfer logs against registry 0xda9B33c3
 
 ```
-Did the client fund escrow on Arc before any evidence existed? Look: Open https://explorer.testnet.arc.io/address/0xda9B33c3122f706EEc69c804ad920736C4499CBf and look at the token transfers around the registration tx, or read registry USDC balance before/after. Yes: The registry's USDC balance rises by exactly the sum of stage amounts, in the same transaction that registers the agreement. Runner already observed: registry USDC balance 1055000 -> 1075000 (delta 20000) on registration
+Did the client fund escrow on Arc before any evidence existed? Look: Open https://explorer.testnet.arc.io/address/0xda9B33c3122f706EEc69c804ad920736C4499CBf and look at the token transfers around the registration tx, or read registry USDC balance before/after. Yes: The registry's USDC balance rises by exactly the sum of stage amounts, in the same transaction that registers the agreement. Runner already observed: registry USDC balance 1315000 -> 1335000 (delta 20000) on registration
 
 adjudication (chain re-check of USDC Transfer logs against registry 0xda9B33c3, 2026-12-10T10:46:00Z): pass
 
@@ -125,10 +125,10 @@ adjudicated evidence: escrow existed before any evidence: the transfer lands at 
 
 *Check:* submitEvidence tx + evidence commitment on chain
 *Duration:* 0.0s
-*Observed:* stage 0 went OPEN -> SUBMITTED with evidence hash 0x8202e06c20d4…; adjudicated 2026-12-10T10:46:00Z by chain re-check plus a Walrus aggregator fetch
+*Observed:* stage 0 went OPEN -> SUBMITTED with evidence hash 0x72d801482f89…; adjudicated 2026-12-10T10:46:00Z by chain re-check plus a Walrus aggregator fetch
 
 ```
-Did the contractor submit stage evidence, and did its commitment land on chain? Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a/stages/0 — the stage timeline shows an EvidenceSubmitted step with a tx link. Yes: The stage is SUBMITTED, the evidence hash on chain equals the manifest commitment, and the blob id is shown. Runner already observed: stage 0 went OPEN -> SUBMITTED with evidence hash 0x8202e06c20d4…
+Did the contractor submit stage evidence, and did its commitment land on chain? Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a/stages/0 — the stage timeline shows an EvidenceSubmitted step with a tx link. Yes: The stage is SUBMITTED, the evidence hash on chain equals the manifest commitment, and the blob id is shown. Runner already observed: stage 0 went OPEN -> SUBMITTED with evidence hash 0x72d801482f89…
 
 adjudication (chain re-check plus a Walrus aggregator fetch, 2026-12-10T10:46:00Z): pass
 
@@ -147,12 +147,12 @@ adjudicated evidence: the API index for that stage names the same blob: blobId i
 *Check:* subscriber observed BlobCertified/Arc log within 5s
 *Ran:* `viem webSocket watchContractEvent(EvidenceSubmitted) around a real submitEvidence tx`
 *Duration:* 0.0s
-*Observed:* push latency 385ms
+*Observed:* push latency 651ms
 
 ```
-EvidenceSubmitted pushed over wss://rpc.testnet.arc.io 385ms after the tx was sent
+EvidenceSubmitted pushed over wss://rpc.testnet.arc.io 651ms after the tx was sent
 
-API indexed the ExecutionReceipt 11823ms after attest (GET /api/receipts)
+API indexed the ExecutionReceipt 11700ms after attest (GET /api/receipts)
 
 ```
 
@@ -203,7 +203,7 @@ handoff domainSeparator        0x67b1dd4f84789823210f724cdba612f67573d5adeeb4b16
 *Observed:* valid settled; 5/5 invalid attestations rejected
 
 ```
-valid attestation tx 0x33d60b733429af742d1a785210a6963d93405d53b7e3b9752e5b4ef9b8461a07 -> stage state 4 (SETTLED)
+valid attestation tx 0xc059b99eb87b18d53e651a884e151e23f03651569a512fc541f6c36337d4d010 -> stage state 4 (SETTLED)
 
 replayed eventId: expected ReusedEvent, observed reverted (The contract function "attest" reverted with the following s)
 
@@ -241,14 +241,18 @@ adjudicated evidence: pendingWithdrawals(payee) went 100000 -> 0 across that wit
 *Check:* PaymentExecuted log present with matching eventId
 *Ran:* `eth_getLogs on the attestation block, decode ExecutionReceipt`
 *Duration:* 0.0s
-*Observed:* 3 ExecutionReceipt logs, eventIds match the signed attestations: true
+*Observed:* 3 ExecutionReceipt logs, eventIds match the signed attestations: true; signed id equals the derived id: true
 
 ```
-ExecutionReceipt eventId 0x0e786ba827f960bb86e57c702672b662e7cb494d609b20196b955204bcf92627 stage 0 action 1 in tx 0x33d60b733429af742d1a785210a6963d93405d53b7e3b9752e5b4ef9b8461a07
+ExecutionReceipt eventId 0x514e6541f298301c695da871fbce94276c1e739b20d0ec0951aebe01c776cb63 stage 0 action 1 in tx 0xc059b99eb87b18d53e651a884e151e23f03651569a512fc541f6c36337d4d010
 
-ExecutionReceipt eventId 0xa10b39a753c152e3baba6d62f797e7597e5135349d51c4bea3c1c667640be888 stage 0 action 1 in tx 0x25482dc0ca3acd19a84cead8109bed8fb0e04a4d83af1cc79569ff30a0ed34d9
+ExecutionReceipt eventId 0x68160b40902b9c8448b6f24ae09dd2c2578406d15bd17ee2f354c41e21efad67 stage 0 action 1 in tx 0x7c8947eb9146981fccbb3ed6329ed795a654b033bd8ddf68e6c94a5aa680e260
 
-ExecutionReceipt eventId 0xa6506cc00baacab6d62aac4da6e44595fddfc0a6ee36c32e096e3bd21a5006f1 stage 1 action 2 in tx 0x460b0f4f429286df58718e156a4614d1375f5a10a8df402ba6c054feb6613b5d
+ExecutionReceipt eventId 0xdb3f1f49785ff41622637304f2ba45f6da313dc7e10aaf4be86c06a30f7d2053 stage 1 action 2 in tx 0xbad2a17a790b432b5bf6d5f4f7fbd8c41231a4fd33c1dca40cf92177658c2c48
+
+stage 0: signed 0x68160b40902b9c8448b6f24ae09dd2c2578406d15bd17ee2f354c41e21efad67 / derived from logs 0x68160b40902b9c8448b6f24ae09dd2c2578406d15bd17ee2f354c41e21efad67 -> equal
+
+stage 1: signed 0xdb3f1f49785ff41622637304f2ba45f6da313dc7e10aaf4be86c06a30f7d2053 / derived from logs 0xdb3f1f49785ff41622637304f2ba45f6da313dc7e10aaf4be86c06a30f7d2053 -> equal
 
 ```
 
@@ -257,12 +261,12 @@ ExecutionReceipt eventId 0xa6506cc00baacab6d62aac4da6e44595fddfc0a6ee36c32e096e3
 *Check:* receipt blobId exists and references the event
 *Ran:* `SSE GET /api/events waiting for receipt-written, then GET aggregator/v1/blobs/<blobId>`
 *Duration:* 0.0s
-*Observed:* receipt blob KnFo0gq7hrxs9zwjIRo8svR4Euk6pyy-3Hs0sm5woyI readable and names 0x0e786ba827…
+*Observed:* receipt blob a5yy96RE87VvhW4QHU7GQD6D4hqzQ068cy6VgPnF0q4 readable and names 0x514e6541f2…
 
 ```
-receipt-written for eventId 0x0e786ba827f960bb86e57c702672b662e7cb494d609b20196b955204bcf92627 arrived after 11748ms
+receipt-written for eventId 0x514e6541f298301c695da871fbce94276c1e739b20d0ec0951aebe01c776cb63 arrived after 11615ms
 
-blobId KnFo0gq7hrxs9zwjIRo8svR4Euk6pyy-3Hs0sm5woyI; aggregator HTTP ok true; body references eventId true
+blobId a5yy96RE87VvhW4QHU7GQD6D4hqzQ068cy6VgPnF0q4; aggregator HTTP ok true; body references eventId true
 
 ```
 
@@ -307,7 +311,7 @@ adjudicated evidence: the E1 browser session also completed the full cycle end t
 
 *Check:* negative suite: BadSignature/ReusedEvent/BadSequence/Expired
 *Ran:* `eth_call attest() simulations against the deployed registry with forged payloads`
-*Duration:* 2.1s
+*Duration:* 2.0s
 *Observed:* 5/5 invalid attestations rejected live; 26 named-reason forge tests pass
 
 ```
@@ -362,9 +366,9 @@ Ran 3 tests for test/ReactiveEventRegistry.t.sol:ReactiveEventRegistryTest
 [PASS] testInvoicePolicySettlesSingleStageInFull() (gas: 611732)
 [PASS] testPolicyWithoutReleaseRecordsWithoutPaying() (gas: 545126)
 [PASS] testTwoPoliciesCoexistInOneDeployment() (gas: 1087452)
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.30ms (3.03ms CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 1.56ms (2.09ms CPU time)
 
-Ran 1 test suite in 6.49ms (2.30ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+Ran 1 test suite in 7.45ms (1.56ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
 
 live deployment agreement shapes (stageCount:flags): 2:1, 1:1
 
@@ -378,7 +382,7 @@ live shapes demonstrated: 2 of 3 (the suite covers all three; the live deploymen
 
 *Check:* slither --fail-high --fail-medium with documented baseline
 *Ran:* `make audit-slither`
-*Duration:* 11.5s
+*Duration:* 10.5s
 *Observed:* slither exit 0 (baseline applied), semgrep exit 0
 
 ```
@@ -436,17 +440,17 @@ ium",
 *Check:* gitleaks detect on full history
 *Ran:* `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact`
 *Duration:* 0.9s
-*Observed:* gitleaks clean across 105 commits
+*Observed:* gitleaks clean across 106 commits
 
 ```
-history depth: 105 commits
+history depth: 106 commits
 
 exit 0
 
-5:09PM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai
-5:09PM INF 98 commits scanned.
-5:09PM INF scanned ~4209718 bytes (4.21 MB) in 310ms
-5:09PM INF no leaks found
+6:10PM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai
+6:10PM INF 99 commits scanned.
+6:10PM INF scanned ~4276582 bytes (4.28 MB) in 326ms
+6:10PM INF no leaks found
 
 ```
 
@@ -494,7 +498,7 @@ exit 0
 
 *Check:* regression: decrypt as A then B on a shared instance must fail
 *Ran:* `node --experimental-transform-types -e '<SealRegistry two-principal isolation>' (backend/)`
-*Duration:* 0.5s
+*Duration:* 0.4s
 *Observed:* per-principal clients: distinct=true, same principal stable=true, SealClient exported=false
 
 ```
@@ -543,31 +547,31 @@ Does the product say plainly what is public on a public chain? Look: Open https:
 ```
 bundle /assets/index-BYGJrWEH.js sha256 9e45c3f6c4783bc59a54d81d84441cbcc955f3ea51171e6ee7b3e91846b5d795 (identical to a second download of the served build) site https://etvjay.github.io/mainspring/
 
-payer held 0.78783336376588868 USDC before the run and 0.58152305276588868 USDC after; payee 0.256415402211440138 -> 0.352549806211440138
+payer held 0.48172342976588868 USDC before the run and 0.27505401876588868 USDC after; payee 0.142664012211440138 -> 0.238798416211440138
 
 ok · book: fill the draft · 2 stages at 0.1 + 0.1 USDC; contractor 0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5; verifier 0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD [eval/artifacts/e1-1-draft.png]
 
-ok · book: draft created · HTTP 200; console moved to /app/agreements/0x01f6ec7377037e79d5e85e765d0ff6e50504e58e977a6ec608ba4335f334929c [eval/artifacts/e1-2-agreement.png]
+ok · book: draft created · HTTP 200; console moved to /app/agreements/0x18122d022a7f40ab9078a283012c6c4e990c7e2ae4ed6c94f27022c097510fdb [eval/artifacts/e1-2-agreement.png]
 
-ok · approve and register · agreements(0x01f6ec7377037e79d5e85e765d0ff6e50504e58e977a6ec608ba4335f334929c) -> payer 0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399, payee 0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5, verifier 0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD, stageCount 2, active true; register tx 0x3f532a9ab9969efa2750530902c18447111a107c322a64817f92988e15c0cc27 [eval/artifacts/e1-3-registered.png]
+ok · approve and register · agreements(0x18122d022a7f40ab9078a283012c6c4e990c7e2ae4ed6c94f27022c097510fdb) -> payer 0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399, payee 0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5, verifier 0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD, stageCount 2, active true; register tx 0xef1ade454bc18eedc71f698bd7d4f20a3783c6b4e500be30414f67b8bdb39fbe [eval/artifacts/e1-3-registered.png]
 
-ok · stage: contractor opens · stages(0x01f6ec73…, 0).state -> OPEN (2); tx 0xb7dd474fbf505c7148f9c8fbe977705d22424e712b8d86bc2c379f20b3419872 [eval/artifacts/e1-4-open.png]
+ok · stage: contractor opens · stages(0x18122d02…, 0).state -> OPEN (2); tx 0xd3ca8190514ddf1b075955ff51539818d87f9e8d9fc4a7ab79dad6e53f7a8ee2 [eval/artifacts/e1-4-open.png]
 
-ok · evidence: seal, attach and commit · stage SUBMITTED (3); evidenceHash 0x1a93b199bedf3b00…; evidenceExpiresAt 1800810620; submit tx 0x6bdc27b993281779d6ff1588444a794abcca58cf1d0f19433d792fedc37e1459 [eval/artifacts/e1-5-submitted.png]
+ok · evidence: seal, attach and commit · stage SUBMITTED (3); evidenceHash 0x1a93b199bedf3b00…; evidenceExpiresAt 1800814265; submit tx 0x4508c91e5659c49885e674f9544ade73cca3e17148611af6b89c3691af8b2744 [eval/artifacts/e1-5-submitted.png]
 
-ok · index: the service sees the submission · GET /api/agreements/0x01f6ec73… reports stage 0 SUBMITTED after 2094 ms
+ok · index: the service sees the submission · GET /api/agreements/0x18122d02… reports stage 0 SUBMITTED after 78 ms
 
-ok · verify: evaluate, sign, attest · eth_signTypedData_v4 used; stages(...).state -> SETTLED (4); attest tx 0x1e9b30a08e62fc8454714c1cd39a746be799419186183b6eceaed7550410a41c [eval/artifacts/e1-6-paid.png]
+ok · verify: evaluate, sign, attest · eth_signTypedData_v4 used; stages(...).state -> SETTLED (4); attest tx 0x6f1e3798acbe4f65117b2f48a194a5960ad3300a89cfc3d6f7c1035fe63168cc [eval/artifacts/e1-6-paid.png]
 
-ok · withdraw: contractor claims · pendingWithdrawals(payee) 100000 -> 0; withdraw tx 0x863d993a574665c4e4eb28a99eaf993b7b1fb4225a5d400aea0d6aad9c5f7b77 [eval/artifacts/e1-7-withdrawn.png]
+ok · withdraw: contractor claims · pendingWithdrawals(payee) 100000 -> 0; withdraw tx 0xe235fe5150bbd8f65786d474de6ceea5b196fef6344a0c00a10050364fae09ef [eval/artifacts/e1-7-withdrawn.png]
 
-ok · receipt · attestation tx 0x1e9b30a08e62fc8454714c1cd39a746be799419186183b6eceaed7550410a41c carries ExecutionReceipt eventId 0xbdeb3a60740f211893ff4b518c10cecf845dbdefe94af58569c5f91c8ef718c3; the agreement page shows that tx as a receipt [eval/artifacts/e1-8-receipt.png]
+ok · receipt · attestation tx 0x6f1e3798acbe4f65117b2f48a194a5960ad3300a89cfc3d6f7c1035fe63168cc carries ExecutionReceipt eventId 0x61926b6497f210b5c02c184b9cff34cc2982c14dc93ed696472aef8450affb24; the agreement page shows that tx as a receipt [eval/artifacts/e1-8-receipt.png]
 
-transactions: approve 0xb2aed58f5084782f0ecb1a843754b69492e6c800d6327b44e4f901d956fb233a, register 0x3f532a9ab9969efa2750530902c18447111a107c322a64817f92988e15c0cc27, open 0xb7dd474fbf505c7148f9c8fbe977705d22424e712b8d86bc2c379f20b3419872, submit 0x6bdc27b993281779d6ff1588444a794abcca58cf1d0f19433d792fedc37e1459, attest 0x1e9b30a08e62fc8454714c1cd39a746be799419186183b6eceaed7550410a41c, withdraw 0x863d993a574665c4e4eb28a99eaf993b7b1fb4225a5d400aea0d6aad9c5f7b77
+transactions: approve 0x41b12ae0a2a790c22c32ddf55a768de0d28d002f4409ee8e6c35bdf0471d0abc, register 0xef1ade454bc18eedc71f698bd7d4f20a3783c6b4e500be30414f67b8bdb39fbe, open 0xd3ca8190514ddf1b075955ff51539818d87f9e8d9fc4a7ab79dad6e53f7a8ee2, submit 0x4508c91e5659c49885e674f9544ade73cca3e17148611af6b89c3691af8b2744, attest 0x6f1e3798acbe4f65117b2f48a194a5960ad3300a89cfc3d6f7c1035fe63168cc, withdraw 0xe235fe5150bbd8f65786d474de6ceea5b196fef6344a0c00a10050364fae09ef
 
 wallet methods the console actually asked for: wallet_requestPermissions, eth_requestAccounts, eth_chainId, eth_sendTransaction, eth_accounts, eth_signTypedData_v4
 
-ExecutionReceipt for eventId 0xbdeb3a60740f211893ff4b518c10cecf845dbdefe94af58569c5f91c8ef718c3 in tx 0x1e9b30a08e62fc8454714c1cd39a746be799419186183b6eceaed7550410a41c (action 1); stage states 4
+ExecutionReceipt for eventId 0x61926b6497f210b5c02c184b9cff34cc2982c14dc93ed696472aef8450affb24 in tx 0x6f1e3798acbe4f65117b2f48a194a5960ad3300a89cfc3d6f7c1035fe63168cc (action 1); stage states 4
 
 ```
 
@@ -597,11 +601,11 @@ labelled · receipts (app/agreements/agr_2398/stages/1) · sample value "5,000.0
 
 *Check:* axe on all routes, no critical violations
 *Ran:* `pnpm --dir eval exec tsx src/browser/run-site.ts --mode a11y --base <published site>`
-*Duration:* 23.4s
+*Duration:* 24.0s
 *Observed:* 9 routes scanned, 0 critical (0 serious) violations
 
 ```
-site runtime-config read 2026-12-10T17:10:18.448Z: bundle=index-BYGJrWEH.js apiBase=https://mainspring.64-177-224-185.sslip.io sandbox=0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a
+site runtime-config read 2026-12-10T18:11:02.158Z: bundle=index-BYGJrWEH.js apiBase=https://mainspring.64-177-224-185.sslip.io sandbox=0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a
 
 …[truncated]
 4 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/agreements/new"]},{"route":"agreement","path":"app/agreements/661[redacted]","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/agreements/934[redacted]"]},{"route":"stage","path":"app/agreements/1044[redacted]/stages/0","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/agreements/1326[redacted]/stages/0"]},{"route":"evidence upload","path":"app/agreements/1455[redacted]/stages/0/evidence","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/agreements/1746[redacted]/stages/0/evidence"]},{"route":"verify","path":"app/agreements/1875[redacted]/stages/0/verify","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/agreements/2164[redacted]/stages/0/verify"]},{"route":"chain state","path":"app/chain","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/chain"]},{"route":"reviewers","path":"app/reviewers","critical":0,"serious":0,"violations":[],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://etvjay.github.io/mainspring/app/reviewers"]}]}
@@ -616,7 +620,7 @@ site runtime-config read 2026-12-10T17:10:18.448Z: bundle=index-BYGJrWEH.js apiB
 *Observed:* 18 route/viewport pairs; 0 overflow
 
 ```
-site runtime-config read 2026-12-10T17:10:18.448Z: bundle=index-BYGJrWEH.js apiBase=https://mainspring.64-177-224-185.sslip.io sandbox=0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a
+site runtime-config read 2026-12-10T18:11:02.158Z: bundle=index-BYGJrWEH.js apiBase=https://mainspring.64-177-224-185.sslip.io sandbox=0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a
 
 …[truncated]
 eErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"agreement","path":"app/agreements/3001[redacted]","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/agreement-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"stage","path":"app/agreements/3300[redacted]/stages/0","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/stage-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"evidence upload","path":"app/agreements/3614[redacted]/stages/0/evidence","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/evidence-upload-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"verify","path":"app/agreements/3938[redacted]/stages/0/verify","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/verify-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"chain state","path":"app/chain","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/chain-state-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"reviewers","path":"app/reviewers","width":1440,"overflowPx":0,"screenshot":"/workspace/score900/eval/runs/browser/reviewers-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]}]}
@@ -631,13 +635,13 @@ eErrors":["Failed to load resource: the server responded with a status of 404 ()
 *Observed:* blobId shown, expiry "Expires 24 Jan 2027", countdown "44d 23h 55m left"
 
 ```
-stage under test: agreement 0x01f6ec7377037e79d5e85e765d0ff6e50504e58e977a6ec608ba4335f334929c stage 0 (the stage E1 submitted evidence on)
+stage under test: agreement 0x18122d022a7f40ab9078a283012c6c4e990c7e2ae4ed6c94f27022c097510fdb stage 0 (the stage E1 submitted evidence on)
 
-chain stages(0x01f6ec…f334929c, 0) -> state 4, evidenceHash 0x1a93b199bedf3b00b47019e52ee2b7a08e8fbebdb433c72c2a59a6410ad683d5, evidenceExpiresAt 1800810620 (= 2027-01-24T17:10:20.000Z read as a timestamp)
+chain stages(0x18122d…97510fdb, 0) -> state 4, evidenceHash 0x1a93b199bedf3b00b47019e52ee2b7a08e8fbebdb433c72c2a59a6410ad683d5, evidenceExpiresAt 1800814265 (= 2027-01-24T18:11:05.000Z read as a timestamp)
 
-index for the same stage: blobId h3PKg7oY-GsAzI6XqcmqEIVzZeB_N7kmrECYBAYXmCw, evidenceHash 0x1a93b199bedf3b00b47019e52ee2b7a08e8fbebdb433c72c2a59a6410ad683d5, endEpoch 651
+index for the same stage: blobId z_Y_NjrWugYOyOEDSw40knvgRK24tHWNOWxt2dymN4k, evidenceHash 0x1a93b199bedf3b00b47019e52ee2b7a08e8fbebdb433c72c2a59a6410ad683d5, endEpoch 651
 
-on screen: blobId visible "h3PKg7oY-GsAzI6XqcmqEIVzZeB_N7kmrECYBAYXmCw"; "(no epoch line)"; countdown "44d 23h 55m left" [eval/artifacts/e5-stage.png]
+on screen: blobId visible "z_Y_NjrWugYOyOEDSw40knvgRK24tHWNOWxt2dymN4k"; "(no epoch line)"; countdown "44d 23h 55m left" [eval/artifacts/e5-stage.png]
 
 comparisons: blobId matches index true; index commitment matches chain true; displayed expiry vs chain agree
 
@@ -649,14 +653,14 @@ comparisons: blobId matches index true; index commitment matches chain true; dis
 
 *Check:* rm -rf node_modules dist && make gate
 *Ran:* `git clone /workspace/score900 <clean> && pnpm install --frozen-lockfile && make verify`
-*Duration:* 44.7s
-*Observed:* clean clone: pnpm install + make verify exit 0 (43 passed, 5 passed, 55 passed, 9 passed, 37 passed, 12 passed, 139 passed) in 36s; rebuilt asset index-CfgPM80x.js DIFFERS from the served bundle index-BYGJrWEH.js
+*Duration:* 51.6s
+*Observed:* clean clone: pnpm install + make verify exit 0 (43 passed, 5 passed, 55 passed, 9 passed, 37 passed, 12 passed, 139 passed) in 41s; rebuilt asset index-CfgPM80x.js DIFFERS from the served bundle index-BYGJrWEH.js
 
 ```
 git clone exit 0
 
 …[truncated]
-date, resolution step is skipped
+to date, resolution step is skipped
 Packages are hard linked from the content-addressable store to the virtual store.
   Content-addressable store is at: /home/user/.local/share/pnpm/store/v11
   Virtual store is at:             node_modules/.pnpm
@@ -677,7 +681,7 @@ devDependencies:
 + typescript-eslint 8.75.0
 + vitest 5.1.2
 
-Done in 976ms using pnpm v12.11.2
+Done in 1s using pnpm v12.11.2
 
 …[truncated]
  12.10 kB
@@ -694,7 +698,7 @@ frontend build: dist/assets/react-BuCNuszL.js                                   
 frontend build: dist/assets/index-BvriiuCE.js                                     398.20 kB │ gzip: 108.39 kB
 frontend build: dist/assets/wallet-bO1xXpFN.js                                    406.39 kB │ gzip: 124.80 kB
 frontend build: 
-frontend build: ✓ built in 430ms
+frontend build: ✓ built in 520ms
 frontend build: Done
 
 $ biome check backend packages scripts && pnpm --filter @mainspring/console lint
@@ -734,7 +738,7 @@ git-tracked: .nvmrc, .tool-versions, pnpm-lock.yaml
 
 *Check:* docker compose down -v && make migrate
 *Ran:* `cd infra && docker compose down -v && make db-up && make migrate`
-*Duration:* 3.9s
+*Duration:* 2.7s
 *Observed:* make migrate exit 0: cd .. && DATABASE_URL=postgres://milestone:milestone@localhost:5432/milestone pnpm --filter @mainspring/backend migrate
 {"applied":["001_init.sql","002_envelopes.sql"]}
 
@@ -746,8 +750,8 @@ docker compose -f docker-compose.yml up -d db
 waiting for postgres...
 postgres ready at postgres://milestone:milestone@localhost:5432/milestone
 
- Network infra_default Creating 
  Volume infra_db-data Creating 
+ Network infra_default Creating 
  Volume infra_db-data Created 
  Network infra_default Created 
  Container milestone-db Creating 
@@ -794,17 +798,17 @@ These are not auto-decidable. They are listed as needs-human in the score, never
 **1. P1 — Did two distinct parties create and authorize one agreement?**
 - Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a and read the parties card; then scan the agreement's events.
 - YES when: Payer, payee and verifier addresses are all different, and the registration was signed by the payer while the attestation was signed by the verifier.
-- Already observed by the runner: runner drafted an agreement through the API, registered it with the payer key (tx 0x7b173783f1…), and the verifier key signed the attestation that settled stage 0
+- Already observed by the runner: runner drafted an agreement through the API, registered it with the payer key (tx 0x1ddbb00d0d…), and the verifier key signed the attestation that settled stage 0
 
 **2. P5 — Did the client fund escrow on Arc before any evidence existed?**
 - Look: Open https://explorer.testnet.arc.io/address/0xda9B33c3122f706EEc69c804ad920736C4499CBf and look at the token transfers around the registration tx, or read registry USDC balance before/after.
 - YES when: The registry's USDC balance rises by exactly the sum of stage amounts, in the same transaction that registers the agreement.
-- Already observed by the runner: registry USDC balance 1055000 -> 1075000 (delta 20000) on registration
+- Already observed by the runner: registry USDC balance 1315000 -> 1335000 (delta 20000) on registration
 
 **3. P6 — Did the contractor submit stage evidence, and did its commitment land on chain?**
 - Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a/stages/0 — the stage timeline shows an EvidenceSubmitted step with a tx link.
 - YES when: The stage is SUBMITTED, the evidence hash on chain equals the manifest commitment, and the blob id is shown.
-- Already observed by the runner: stage 0 went OPEN -> SUBMITTED with evidence hash 0x8202e06c20d4…
+- Already observed by the runner: stage 0 went OPEN -> SUBMITTED with evidence hash 0x72d801482f89…
 
 **4. P8 — Did the authorized verifier decrypt the evidence and evaluate the policy?**
 - Look: Open https://etvjay.github.io/mainspring/agreements/0xedb50c65618275a672c96d87a4cbcc5f34ed31820f6a2edfb370a535ee5f4f9a/stages/0/verify and run the evaluation as the verifier.

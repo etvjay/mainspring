@@ -23,6 +23,9 @@ import {
   type PublicClient,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+// The id helpers the console and the recorder share. The harness must derive the same id they do,
+// never mint one of its own, or `attestedIdMismatches` reports a product defect that is ours.
+import { computeEventId, ENVELOPE_SCHEMA_VERSION } from "../../packages/shared/dist/envelope.js";
 import type { Context } from "./context.ts";
 import { poll, sleep } from "./util.ts";
 
@@ -229,6 +232,8 @@ export interface Flow {
   pendingAfterStage0: string | null;
   payeeNativeDeltaTxn1: string | null;
   receipts: Array<{ eventId: string; stage: number; action: number; tx: string }>;
+  /** Signed attestation id vs the id derived from the same agreement's logs: must agree. */
+  idConformance: Array<{ stage: number; signedId: string; derivedId: string; ok: boolean }>;
   logLatencyMs: number | null;
   apiReceiptLatencyMs: number | null;
   writeback: { eventId: string; blobId: string; latencyMs: number; aggregatorOk: boolean; referencesEvent: boolean } | null;
@@ -265,6 +270,7 @@ export async function runFlow(ctx: Context): Promise<Flow> {
     pendingAfterStage0: null,
     payeeNativeDeltaTxn1: null,
     receipts: [],
+    idConformance: [],
     logLatencyMs: null,
     apiReceiptLatencyMs: null,
     writeback: null,
@@ -479,15 +485,33 @@ export async function runFlow(ctx: Context): Promise<Flow> {
       if (stage === 1) flow.logLatencyMs = latency;
       const stateAfterSubmit = (await readStage(ctx, agreementId, stage)).state;
       const seq2 = await ctx.arc.readContract({ address: registry, abi: REGISTRY_ABI, functionName: "actionSequence", args: [agreementId] });
+      const actionSequence = seq2 + 1n;
+      const eventType = stage === 0 ? "MILESTONE_VERIFIED" : "MILESTONE_REJECTED";
+      // The id is not ours to invent: the recorder recomputes it from the receipt log over the
+      // committed fields and the head of the agreement's own history, so a made-up id makes the
+      // service report an id-conformance failure that reads exactly like a product defect. Derive it
+      // with the same shared helper the console uses, fed the head the service derives from chain.
+      const previousEventId = await derivedHistoryHead(ctx, agreementId, stage);
+      const eventId = computeEventId({
+        schemaVersion: ENVELOPE_SCHEMA_VERSION,
+        agreementId,
+        milestoneId: stage,
+        eventType,
+        actionSequence: Number(actionSequence),
+        evidenceCommitment: hash,
+        previousEventId,
+        policyHash: policyHash2,
+        policyVersion: 1,
+      });
       const att: AttestationPayload = {
-        eventId: keccak256(toHex(`eval-event-${agreementId}-${stage}`)),
+        eventId,
         agreementId,
         milestoneId: stage,
         action: stage === 0 ? 1 : 2,
         evidenceHash: hash,
         policyHash: policyHash2,
         policyVersion: 1,
-        actionSequence: seq2 + 1n,
+        actionSequence,
         deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
       };
       const sig = await verifier.signTypedData({
@@ -513,6 +537,11 @@ export async function runFlow(ctx: Context): Promise<Flow> {
         }
       }
       flow.stages.push({ stage, stateBefore, stateAfterOpen, stateAfterSubmit, stateAfterAttest, evidenceHash: hash, action: att.action, item: "", attestationEventId: att.eventId, attestTx: tx.hash, amount: amounts[stage]!.toString() });
+      const conformance = await conformAttestedId(ctx, agreementId, stage, att.eventId);
+      flow.idConformance.push({ stage, signedId: att.eventId, derivedId: conformance.derivedId, ok: conformance.ok });
+      if (!conformance.ok) {
+        console.error(`[flow] stage ${stage} id mismatch: signed ${att.eventId.slice(0, 12)} vs derived ${conformance.derivedId.slice(0, 12) || "(none)"}`);
+      }
       for (const log of tx.receipt.logs) {
         try {
           const decoded = decodeEventLog({ abi: REGISTRY_ABI, data: log.data, topics: log.topics });
@@ -610,6 +639,56 @@ export async function readAgreement(ctx: Context, id: Hex) {
   };
 }
 
+/**
+ * The head of an agreement's history as the service derives it from chain logs — the `previousEventId`
+ * an attestation must name. We ask the service rather than folding the logs here so the harness and
+ * the recorder derive from one implementation. Throws rather than inventing a head: a synthetic
+ * predecessor produces an id that looks conformant and is not.
+ */
+async function derivedHistoryHead(ctx: Context, agreementId: Hex, stage: number): Promise<Hex | null> {
+  const url = `${ctx.deployment.apiBase}/api/agreements/${agreementId}/events?sync=1`;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const response = await fetch(url).catch(() => null);
+    if (response?.ok) {
+      const body = (await response.json()) as {
+        head?: string | null;
+        count?: number;
+        events?: Array<{ eventType: string; milestoneId: number | null }>;
+      };
+      // The head must already contain this stage's submission: waiting only for a non-empty history
+      // accepts the creation envelope and hands back a predecessor that is one event too early,
+      // which produces a well-formed id that the recorder then disagrees with.
+      const submitted = (body.events ?? []).some(
+        (event) => event.eventType === "MILESTONE_SUBMITTED" && event.milestoneId === stage,
+      );
+      if (submitted) return (body.head ?? null) as Hex | null;
+    }
+    await sleep(2000);
+  }
+  throw new Error(`the service could not derive a previousEventId for ${agreementId} stage ${stage}: refusing to synthesise one`);
+}
+
+/** Did the id we signed survive into the history the service derives from the receipt? */
+async function conformAttestedId(ctx: Context, agreementId: Hex, stage: number, signedId: Hex): Promise<{ derivedId: string; ok: boolean }> {
+  const url = `${ctx.deployment.apiBase}/api/agreements/${agreementId}/events?sync=1`;
+  let derivedId = "";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await fetch(url).catch(() => null);
+    if (response?.ok) {
+      const body = (await response.json()) as { events?: Array<{ eventId: string; milestoneId: number | null; eventType: string }> };
+      const match = (body.events ?? []).find(
+        (event) => event.milestoneId === stage && (event.eventType === "MILESTONE_VERIFIED" || event.eventType === "MILESTONE_REJECTED"),
+      );
+      if (match) {
+        derivedId = match.eventId;
+        break;
+      }
+    }
+    await sleep(2000);
+  }
+  return { derivedId, ok: Boolean(derivedId) && derivedId.toLowerCase() === signedId.toLowerCase() };
+}
+
 export async function readStage(ctx: Context, id: Hex, stage: number) {
   const row = await ctx.arc.readContract({ address: ctx.deployment.registry, abi: REGISTRY_ABI, functionName: "stages", args: [id, stage] });
   return { state: Number(row[0]), amount: row[1], evidenceHash: row[2], evidenceExpiresAt: row[3] };
@@ -666,6 +745,7 @@ async function submitWithLogWatch(
   const data = encodeFunctionData({ abi: REGISTRY_ABI, functionName: "submitEvidence", args: [agreementId, stage, evidenceHash, expiry] });
   const client = createWalletClient({ account: payee, transport: http(ctx.deployment.rpc, { timeout: 60_000 }) });
   const ws = createPublicClient({ transport: webSocket(ctx.deployment.ws) });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const seen = new Promise<number>((resolve) => {
     const t0 = Date.now();
     const unwatch = ws.watchContractEvent({
@@ -678,12 +758,30 @@ async function submitWithLogWatch(
         unwatch();
       },
     });
-    setTimeout(() => resolve(-1), 25_000);
+    timer = setTimeout(() => resolve(-1), 25_000);
   });
-  const hash = await client.sendTransaction({ chain: undefined, to: registry, data, gas: 400_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
-  await (ctx.arc as PublicClient).waitForTransactionReceipt({ hash, timeout: 120_000 });
-  const latency = await seen;
-  return latency < 0 ? null : latency;
+  try {
+    const hash = await client.sendTransaction({ chain: undefined, to: registry, data, gas: 400_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
+    await (ctx.arc as PublicClient).waitForTransactionReceipt({ hash, timeout: 120_000 });
+    const latency = await seen;
+    return latency < 0 ? null : latency;
+  } finally {
+    // An open websocket keeps the event loop alive, so the process never exited after writing the
+    // report and every finished run looked hung until its shell timeout.
+    if (timer) clearTimeout(timer);
+    await closeSocket(ws);
+  }
+}
+
+/** Close a viem websocket transport's underlying socket, tolerating one that never opened. */
+async function closeSocket(client: PublicClient): Promise<void> {
+  try {
+    const transport = client.transport as unknown as { getSocket?: () => Promise<{ close: () => void } | null> };
+    const socket = await transport.getSocket?.();
+    socket?.close();
+  } catch {
+    /* already closed */
+  }
 }
 
 /** Subscribe to the API's SSE stream and wait for `receipt-written` for this eventId. */
@@ -691,6 +789,8 @@ function watchReceiptWriteback(apiBase: string, eventId: string, timeoutMs: numb
   const start = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Never leave this timer holding the loop open once the stream settles.
+  timer.unref?.();
   return (async () => {
     try {
       const res = await fetch(`${apiBase}/api/events`, { signal: controller.signal, headers: { accept: "text/event-stream" } });

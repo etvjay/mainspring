@@ -214,8 +214,16 @@ try {
       if (!flow.receipts.length) return { ...r, verdict: "blocked", reason: need("no attestation receipt").join("; ") };
       for (const receipt of flow.receipts) r.evidence.push(`ExecutionReceipt eventId ${receipt.eventId} stage ${receipt.stage} action ${receipt.action} in tx ${receipt.tx}`);
       const matches = flow.receipts.every((receipt) => flow.stages.some((s) => s.attestationEventId.toLowerCase() === receipt.eventId.toLowerCase()));
-      r.observed = `${flow.receipts.length} ExecutionReceipt logs, eventIds match the signed attestations: ${matches}`;
-      return { ...r, verdict: matches && flow.receipts.length >= 2 ? "pass" : "fail", reason: matches ? undefined : "receipt eventId does not match the attestation" };
+      // Chain agreement with itself: the id signed must equal the id the service derives from the
+      // same logs. Without this the harness can mint its own id, match the receipt it caused, and
+      // still leave the recorder reporting an id-conformance failure that is the harness's fault.
+      const derivedOk = flow.idConformance.length > 0 && flow.idConformance.every((entry) => entry.ok);
+      for (const entry of flow.idConformance) {
+        r.evidence.push(`stage ${entry.stage}: signed ${entry.signedId} / derived from logs ${entry.derivedId || "(none)"} -> ${entry.ok ? "equal" : "DIFFERENT"}`);
+      }
+      r.observed = `${flow.receipts.length} ExecutionReceipt logs, eventIds match the signed attestations: ${matches}; signed id equals the derived id: ${derivedOk}`;
+      const ok = matches && flow.receipts.length >= 2 && derivedOk;
+      return { ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : matches ? "the signed eventId disagrees with the id derived from the agreement's own logs" : "receipt eventId does not match the attestation" };
     }),
   );
 

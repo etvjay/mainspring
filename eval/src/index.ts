@@ -49,6 +49,7 @@ async function main(): Promise<void> {
     pendingAfterStage0: null,
     payeeNativeDeltaTxn1: null,
     receipts: [],
+    idConformance: [],
     logLatencyMs: null,
     apiReceiptLatencyMs: null,
     writeback: null,
@@ -99,7 +100,13 @@ async function main(): Promise<void> {
   });
 
   const { groups, overall, counts } = score(criteria.criteria, normalized);
-  const commit = await run("git", ["rev-parse", "HEAD"], { cwd: ctx.root });
+  // The commit under test, not necessarily HEAD: when the harness itself carries unshipped fixes,
+  // HEAD is the harness branch and naming it here would misattribute the score. EVAL_COMMIT states
+  // the product commit explicitly; without it HEAD is the honest answer for an unmodified tree.
+  const commitOverride = process.env.EVAL_COMMIT?.trim();
+  const commit = commitOverride
+    ? { ...(await run("git", ["rev-parse", "HEAD"], { cwd: ctx.root })), stdout: `${commitOverride}\n` }
+    : await run("git", ["rev-parse", "HEAD"], { cwd: ctx.root });
   const subject = await run("git", ["log", "-1", "--pretty=%s"], { cwd: ctx.root });
   const node = await run("node", ["-v"], {});
 
@@ -137,7 +144,14 @@ async function main(): Promise<void> {
   );
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+main()
+  .then(() => {
+    // The report is written synchronously before this resolves, so the artifacts are on disk. Exit
+    // explicitly: a stray handle (a socket, a browser, a stream reader) otherwise keeps the process
+    // alive long after the run is over and a finished run looks hung.
+    process.exit(0);
+  })
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
