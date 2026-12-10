@@ -1,3 +1,5 @@
+import type { DeclaredCitation, Rubric, SourcedEnvelope } from "./policy.ts";
+
 export type Hex = `0x${string}`;
 
 /** Stage states. The Milestone* names are historical: milestoneId is the stage identifier. */
@@ -57,7 +59,10 @@ export interface AgreementRecord {
   policyVersion: number;
   /** Whether an APPROVE releases the stage amount or only records verification. */
   releaseOnApproval: boolean;
+  /** The legacy single rule. Ignored when `rubric` is present. */
   rule: Rule;
+  /** The rubric compiled from the agreement's prose. Its hash is `policyHash`. */
+  rubric?: Rubric;
   seal: SealRef;
   /** DRAFT until the payer's registration transaction lands, then FUNDED until every stage settles. */
   status: "DRAFT" | "FUNDED" | "COMPLETE";
@@ -80,6 +85,13 @@ export interface EvidenceManifest {
   deliverables: string[];
   metrics: Record<string, number | string>;
   attachments?: string[];
+  /**
+   * Rubric evidence (docs/POLICY.md). Present only for a policy compiled from prose:
+   * one citation per named risk, and the external events the stage relies on. Both are claims the
+   * verifier re-checks; neither is trusted because it is in the manifest.
+   */
+  citations?: DeclaredCitation[];
+  sourcedEvents?: SourcedEnvelope[];
 }
 
 export interface Receipt {

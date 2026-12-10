@@ -31,7 +31,7 @@ frontend/             @mainspring/console — React 19 + Vite + Tailwind, signs 
   scripts/            seed, demo (two stages), demo:invoice (one stage), deploy-arc, migrate, check-domain
   test/               rules, store, guard unit tests + Postgres integration suite
 infra/                docker-compose Postgres + Makefile
-docs/                 spec, architecture, ADRs
+docs/                 spec, architecture, ADRs, POLICY.md (prose → signed rubric)
 ```
 
 ## Requirements
@@ -46,7 +46,7 @@ docs/                 spec, architecture, ADRs
 pnpm install
 pnpm -w build
 pnpm -w typecheck
-pnpm -w test          # shared 42 + console 34 + backend 71 (4 Postgres tests skip without DATABASE_URL)
+pnpm -w test          # shared 55 + console 34 + backend 94 (4 Postgres tests skip without DATABASE_URL)
 pnpm -w lint          # biome over backend/packages, eslint over frontend
 pnpm -w contracts:test   # cd contracts && forge fmt --check && forge test -vvv
 ```
@@ -114,18 +114,36 @@ make audit    # slither, semgrep, gitleaks, pnpm audit, licences, pins, coverage
 retention bounds from the live contract and compares them to the source constants, so a rebuild
 cannot drift from what is deployed without failing a test.
 
+## Policies: prose to a signed rubric
+
+A policy can be written as prose and compiled into a rubric of checkable clauses — `mechanical`
+(arithmetic), `sourced` (a signed external event), `judgement` (a verbatim quote per named risk) and
+`acceptance` (the parties' own sign-off). The rubric's canonical hash **is** the `policyHash` the
+registry stores, so a verifier can prove it settled the rubric the parties signed.
+
+```bash
+curl -X POST localhost:4000/api/policies/compile -H 'content-type: application/json' \
+  -d '{"agreement":"The client releases payment when v1.4.0 ships in etvjay/mainspring with a green workflow."}'
+```
+
+The compiler proposes; a grounding gate it cannot reach decides. A clause citing a sentence the
+agreement does not contain is refused, ambiguous prose produces a `clarify` question rather than a
+guess, and settlement is a deterministic function of the rubric and the evidence. Full taxonomy,
+trust boundaries and honest limits: [docs/POLICY.md](docs/POLICY.md).
+
 ## HTTP API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | liveness, subscriber cursors, lag, error count |
 | GET | `/api/agreements` | agreements with stage states |
-| POST | `/api/agreements/draft` | create the Seal policy and return the registration artifacts + `AgreementTerms` typed data; nothing is sent |
+| POST | `/api/policies/compile` | compile agreement prose into a policy rubric: clauses with the exact sentence each came from, `policyHash`, `clarify` for ambiguous prose, `refused` for ungrounded clauses. Nothing is signed |
+| POST | `/api/agreements/draft` | create the Seal policy and return the registration artifacts + `AgreementTerms` typed data; nothing is sent. Supply `rubric` to register a compiled policy: its hash becomes `policyHash` |
 | POST | `/api/agreements` | deprecated alias of `/draft` (same body, `legacy` flag in the response) |
 | GET | `/api/agreements/:id` | one agreement: policy, stages, evidence |
 | POST | `/api/evidence/upload` | seal → Walrus → return `{blobIds, evidenceHash, evidenceExpiresAt}` for the payee to commit |
 | POST | `/api/milestones/:id/commit` | record the payee's `submitEvidence` tx (`:id` = `<agreementId>:<stage>`) |
-| POST | `/api/agreements/:id/milestones/:m/evaluate` | decrypt → evaluate → return the verdict and the exact attestation payload |
+| POST | `/api/agreements/:id/milestones/:m/evaluate` | decrypt → evaluate → return per-clause verdicts, the sealed verdict document hash, and the exact attestation payload |
 | GET | `/api/walrus/clock` | Walrus epoch clock: epoch, bounds, seconds left, retention limits |
 | GET | `/api/receipts` | append-only receipt chain (head, count, entries) |
 | GET | `/api/receipts/:eventId` | one receipt by Arc eventId |

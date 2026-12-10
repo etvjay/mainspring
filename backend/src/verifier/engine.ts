@@ -1,10 +1,11 @@
-import { ACTION } from "@mainspring/shared";
+import { ACTION, type ClauseVerdict, type Rubric, type VerdictDocument, verdictDocumentHash } from "@mainspring/shared";
 import type { AgreementRecord, EvidenceManifest, RuleEvaluation } from "@mainspring/shared";
 import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 /** Verification engine: fetch → decrypt (per-principal) → evaluate → hand back a signable payload. */
 import { keccak256, toHex } from "viem";
 import type { ArcClient } from "../chain/arc.ts";
 import { deriveAttestationEventId, deriveHistory, headOf } from "../events/envelope-history.ts";
+import { type ProducerSecrets, evaluateRubric } from "../policy/evaluate.ts";
 import type { SealRegistry } from "../seal/principal.ts";
 import type { WalrusStore } from "../walrus/uploader.ts";
 import { evaluateRule } from "./rules.ts";
@@ -20,6 +21,12 @@ export interface EvaluateInput {
   /** Evidence commitment as the chain holds it; the index copy can lag a poll behind. */
   onChainEvidenceHash?: `0x${string}`;
   deadlineSeconds?: number;
+  /** The rubric compiled from prose, when the agreement has one. It replaces the legacy rule. */
+  rubric?: Rubric | null;
+  /** Producer id → HMAC secret, used to authenticate sourced events. */
+  producerSecrets?: ProducerSecrets;
+  /** Identifier of the compiler/model whose output shaped any judgement citation. */
+  model?: string;
 }
 
 /** Exactly the `EventAttestation` struct the registry hashes; the verifier signs this as-is. */
@@ -41,6 +48,13 @@ export interface EvaluateResult {
   action: number;
   rule: RuleEvaluation;
   manifest: EvidenceManifest;
+  /** Per-clause detail. Empty for a legacy single-rule agreement. */
+  clauses: ClauseVerdict[];
+  /**
+   * The sealed verdict document and its hash, present only for a rubric agreement. The chain record
+   * is still one attestation signature; this document is what that signature's evidence hash binds.
+   */
+  verdict?: { document: VerdictDocument; hash: `0x${string}`; model: string };
   /** Preimage for the verifier to sign with its own key. This service never signs it. */
   attestation: AttestationPayload;
   timings: { decryptAndEvaluateMs: number };
@@ -75,10 +89,48 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
     });
   }
 
-  const rule = evaluateRule(agreement.rule, manifest);
-  const action = rule.approved ? ACTION.APPROVE : ACTION.REJECT;
   // The chain is the authority for the policy the verifier signs against; the stored copy is a cache.
+  // Read before evaluation: a rubric that no longer hashes to the signed commitment is refused, not
+  // settled, which is the whole point of signing it in the first place.
   const onChain = await arc.policyOf(agreement.agreementId).catch(() => null);
+  const signedPolicyHash = (onChain?.hash ?? agreement.policyHash) as `0x${string}`;
+
+  // A rubric agreement settles clause by clause; a legacy agreement settles against its single rule.
+  // Both paths produce one boolean, so the chain record and the attestation shape never change.
+  let rule: RuleEvaluation;
+  let clauses: ClauseVerdict[] = [];
+  let verdict: EvaluateResult["verdict"];
+  if (input.rubric) {
+    const evaluation = evaluateRubric({
+      rubric: input.rubric,
+      evidence: { manifest: manifest as unknown as Record<string, unknown> },
+      secrets: input.producerSecrets ?? {},
+      expectedPolicyHash: signedPolicyHash,
+      model: input.model ?? "deterministic-stub/1",
+      agreementId: agreement.agreementId,
+      milestoneId,
+    });
+    clauses = evaluation.clauses;
+    verdict = {
+      document: evaluation.document,
+      hash: verdictDocumentHash(evaluation.document),
+      model: evaluation.document.model,
+    };
+    rule = {
+      approved: evaluation.approved,
+      conditions: evaluation.clauses.map((clause) => ({
+        field: clause.clauseId,
+        op: clause.kind,
+        expected: clause.threshold,
+        actual: clause.met,
+        ok: clause.verdict === "PASS",
+      })),
+      evaluatedAt: evaluation.document.evaluatedAt,
+    };
+  } else {
+    rule = evaluateRule(agreement.rule, manifest);
+  }
+  const action = rule.approved ? ACTION.APPROVE : ACTION.REJECT;
   const actionSequence = BigInt(await arc.nextSequence(agreement.agreementId));
   const deadline = BigInt(Math.floor(Date.now() / 1000) + (input.deadlineSeconds ?? 3600));
 
@@ -105,6 +157,8 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
     action,
     rule,
     manifest,
+    clauses,
+    ...(verdict ? { verdict } : {}),
     attestation: {
       eventId,
       agreementId: agreement.agreementId,

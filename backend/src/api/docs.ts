@@ -39,6 +39,12 @@ export const ROUTES: RouteDoc[] = [
       "decrypt the sealed evidence, run the policy rule, and return the verdict plus the exact EIP-712 attestation payload for the verifier to sign and send. No signature is produced here.",
   },
   {
+    method: "POST",
+    path: "/api/policies/compile",
+    description:
+      "compile agreement prose into a policy rubric {agreement, attachments?}: returns clauses with the exact sentence each came from, a policyHash equal to the value the registry stores, a clarify list for ambiguous prose, and a refused list for clauses it could not ground. Nothing is signed or registered; the rubric is a proposal the parties sign.",
+  },
+  {
     method: "GET",
     path: "/api/walrus/clock",
     description: "Walrus epoch clock: epoch, bounds, seconds left, retention limits",
