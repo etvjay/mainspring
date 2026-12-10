@@ -71,17 +71,23 @@ function attestationFor(
   action: 1 | 2,
 ) {
   const base = evaluation.attestation;
+  const eventId = attestationEventId({
+    agreementId,
+    stageId,
+    action,
+    evidenceHash: base.evidenceHash,
+    policyHash: base.policyHash,
+    policyVersion: base.policyVersion,
+    actionSequence: base.actionSequence,
+    previousEventId: evaluation.previousEventId,
+  });
+  // When the verifier takes the rule's own verdict the service already derived this id; a
+  // disagreement means the build and the service disagree about the preimage, so refuse to sign.
+  if (action === base.action && eventId !== base.eventId) {
+    throw new Error("the service attestation id does not match the canonical event id");
+  }
   return buildAttestationTypedData({
-    eventId: attestationEventId({
-      agreementId,
-      stageId,
-      action,
-      evidenceHash: base.evidenceHash,
-      policyHash: base.policyHash,
-      policyVersion: base.policyVersion,
-      actionSequence: base.actionSequence,
-      previousEventId: evaluation.previousEventId,
-    }),
+    eventId,
     agreementId,
     stageId,
     action,
