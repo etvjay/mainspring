@@ -1,0 +1,19 @@
+{
+  "name": "@mainspring/auto-verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unattended verifier: run the tests, commit the evidence, evaluate the policy, attest on Arc.",
+  "scripts": {
+    "verify": "node --experimental-transform-types --no-warnings cli.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@mainspring/shared": "workspace:*",
+    "@mysten/sui": "3.1.2",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -12,7 +12,6 @@ import {
   eip712Domain,
 } from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { Transaction } from "@mysten/sui/transactions";
 import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
@@ -23,6 +22,7 @@ import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifes
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
 import { installProcessGuards } from "./process-guards.ts";
+import { createSealPolicy } from "./seal/policy.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { Store } from "./store/index.ts";
 import { evaluateEvidence } from "./verifier/engine.ts";
@@ -106,30 +106,6 @@ const walrus = new WalrusStore(suiKeypair);
 const subscriber = new Subscriber({ arc, walrus, store });
 const actors = loadActors();
 
-async function createSealPolicy(commitment: Buffer, members: string[]): Promise<string> {
-  const tx = new Transaction();
-  tx.moveCall({
-    target: `${config.sui.packageId}::policy::new_policy`,
-    arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", members)],
-  });
-  tx.setGasBudget(80_000_000n);
-  const result = (await seal.suiClient.core.signAndExecuteTransaction({
-    transaction: tx,
-    signer: suiKeypair,
-    include: { effects: true, objectTypes: true },
-  })) as unknown as {
-    Transaction?: {
-      effects?: {
-        changedObjects?: Array<{ objectId: string; idOperation?: string; outputOwner?: { $kind?: string } }>;
-      };
-    };
-  };
-  const changed = result.Transaction?.effects?.changedObjects ?? [];
-  const created = changed.find((c) => c.outputOwner?.$kind === "Shared" || c.idOperation === "Created");
-  if (!created) throw new Error("could not determine EvidencePolicy object id");
-  return created.objectId;
-}
-
 const api = {
   registry,
   listAgreements: () => ({ agreements: store.listAgreements() }),
@@ -189,7 +165,7 @@ const api = {
     const agreementId = keccak256(toHex(`${String(body.title ?? "agreement")}:${Date.now()}`));
     const policyVersion = 1;
     const commitment = Buffer.from(keccak256(toHex(`${agreementId}:policy:v${policyVersion}`)).slice(2), "hex");
-    const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
+    const policyObjectId = await createSealPolicy(seal, suiKeypair, commitment, [payee, verifier]);
     const policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
 
     const total = amounts.reduce((sum, a) => sum + a, 0n);
