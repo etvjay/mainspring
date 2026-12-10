@@ -1,0 +1,7 @@
+{
+  "agreementId": "0x6c1d0c3a8fd4c1f0c0a4b0e0d0a0c0b0a0908070605040302010f0e0d0c0b0a",
+  "compiler": "deterministic-stub/1",
+  "model": null,
+  "rubricHash": "0xcc87f75554f9836549803a5a21db15a71a58990325028fb8fff844ac2cb22657",
+  "digestHash": "0x79b53ac6cd60ee5550b839d5c1882181a4029363db4fc6e68047feb0f00a21d1"
+}

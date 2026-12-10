@@ -126,10 +126,16 @@ curl -X POST localhost:4000/api/policies/compile -H 'content-type: application/j
   -d '{"agreement":"The client releases payment when v1.4.0 ships in etvjay/mainspring with a green workflow."}'
 ```
 
-The compiler proposes; a grounding gate it cannot reach decides. A clause citing a sentence the
-agreement does not contain is refused, ambiguous prose produces a `clarify` question rather than a
-guess, and settlement is a deterministic function of the rubric and the evidence. Full taxonomy,
-trust boundaries and honest limits: [docs/POLICY.md](docs/POLICY.md).
+The compiler proposes; a schema and grounding gate it cannot reach decide. A clause citing a sentence
+the agreement does not contain, reading a value the evidence cannot supply, or carrying a threshold
+its kind cannot settle is refused, and the compile returns no `policyHash`. Ambiguous prose produces
+a `clarify` question that quotes the phrase at issue rather than a guess. Supply an `agreementId` and
+the response also carries `rendered`: a markdown rubric a person can read and sign, plus a stable
+plain-text digest for the signature preimage. `/health` reports which compiler is active.
+
+The model is configured at runtime (`POLICY_COMPILER_API_KEY`, `POLICY_COMPILER_BASE_URL`,
+`POLICY_COMPILER_MODEL`); with no key the deterministic compiler runs and the API says so. Full
+taxonomy, schema, trust boundaries and honest limits: [docs/POLICY.md](docs/POLICY.md).
 
 ## HTTP API
 
@@ -137,7 +143,7 @@ trust boundaries and honest limits: [docs/POLICY.md](docs/POLICY.md).
 | --- | --- | --- |
 | GET | `/health` | liveness, subscriber cursors, lag, error count |
 | GET | `/api/agreements` | agreements with stage states |
-| POST | `/api/policies/compile` | compile agreement prose into a policy rubric: clauses with the exact sentence each came from, `policyHash`, `clarify` for ambiguous prose, `refused` for ungrounded clauses. Nothing is signed |
+| POST | `/api/policies/compile` | compile agreement prose into a policy rubric: clauses with the exact sentence each came from, `policyHash`, `clarify` for ambiguous prose, `refused` for clauses that fail the schema or grounding gate, and with `agreementId` a rendered markdown rubric plus its digest. Nothing is signed |
 | POST | `/api/agreements/draft` | create the Seal policy and return the registration artifacts + `AgreementTerms` typed data; nothing is sent. Supply `rubric` to register a compiled policy: its hash becomes `policyHash` |
 | POST | `/api/agreements` | deprecated alias of `/draft` (same body, `legacy` flag in the response) |
 | GET | `/api/agreements/:id` | one agreement: policy, stages, evidence |

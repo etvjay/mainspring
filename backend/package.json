@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:integration": "vitest run test/integration",
+    "compiler:prove": "node --experimental-transform-types --no-warnings scripts/prove-compiler.ts",
     "seed": "node --experimental-transform-types --no-warnings scripts/seed.ts",
     "demo": "node --experimental-transform-types --no-warnings scripts/demo.ts",
     "demo:invoice": "node --experimental-transform-types --no-warnings scripts/demo-invoice.ts",

@@ -42,7 +42,7 @@ export const ROUTES: RouteDoc[] = [
     method: "POST",
     path: "/api/policies/compile",
     description:
-      "compile agreement prose into a policy rubric {agreement, attachments?}: returns clauses with the exact sentence each came from, a policyHash equal to the value the registry stores, a clarify list for ambiguous prose, and a refused list for clauses it could not ground. Nothing is signed or registered; the rubric is a proposal the parties sign.",
+      "compile agreement prose into a policy rubric {agreement, attachments?, agreementId?}: returns clauses with the exact sentence each came from, a policyHash equal to the value the registry stores, a clarify list for ambiguous prose, and a refused list for clauses that failed the schema or grounding gate. With agreementId it also returns a rendered markdown rubric and its digest. Nothing is signed or registered; the rubric is a proposal the parties sign.",
   },
   {
     method: "GET",

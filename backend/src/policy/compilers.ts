@@ -9,13 +9,21 @@
  *     release tag, a list of risks, a numeric bar, an acceptance) and asks a clarifying question
  *     rather than guessing at any other sentence.
  *   - `OpenAiCompatibleCompiler` posts the agreement to an OpenAI-compatible chat endpoint and
- *     parses JSON out of the reply. It is only constructed when a key is configured, and its output
- *     goes through exactly the same grounding gate — a model that invents a sentence is refused.
+ *     parses JSON out of the reply. Its proposal is validated against the same schema as the stub's,
+ *     and a failed reply gets exactly one repair attempt with the validation errors quoted back.
+ *     A second failure is a refusal, never a best guess.
  *
  * Neither is trusted. `compileAgreement` decides what survives.
  */
 import type { CompileInput, CompilerProposal, PolicyCompiler, RawClarification, RawClause } from "./compile.ts";
-import { splitSentences } from "./compile.ts";
+import {
+  ACCEPTING_PARTIES,
+  MAX_JUDGEMENT_RISKS,
+  METRIC_FIELDS,
+  parseProposalJson,
+  validateProposal,
+} from "./schema.ts";
+import { splitSentences } from "./text.ts";
 
 /** Wording that is a promise without a check. A clause cannot be grounded in any of these. */
 const VAGUE_TERMS = [
@@ -50,45 +58,28 @@ export class DeterministicCompiler implements PolicyCompiler {
     const clarify: RawClarification[] = [];
     const unanswered: string[] = [];
 
+    const take = (clause: RawClause | null) => {
+      if (!clause) return false;
+      clauses.push({ ...clause, id: `c${clauses.length + 1}` });
+      return true;
+    };
+
     for (const sentence of sentences) {
       const text = sentence.text;
       const lower = text.toLowerCase();
       const vague = VAGUE_TERMS.find((term) => lower.includes(term));
 
-      const sourced = this.releaseClause(text);
-      if (sourced) {
-        clauses.push(sourced);
-        continue;
-      }
-
-      const judgement = this.risksClause(text);
-      if (judgement) {
-        clauses.push(judgement);
-        continue;
-      }
-
-      const deliverable = this.requiredFileClause(text);
-      if (deliverable) {
-        clauses.push(deliverable);
-        continue;
-      }
-
-      const mechanical = this.numericClause(text);
-      if (mechanical) {
-        clauses.push(mechanical);
-        continue;
-      }
-
-      const acceptance = this.acceptanceClause(text);
-      if (acceptance) {
-        clauses.push(acceptance);
-        continue;
-      }
+      if (take(this.releaseClause(text))) continue;
+      if (take(this.risksClause(text))) continue;
+      if (take(this.requiredFileClause(text))) continue;
+      if (take(this.numericClause(text))) continue;
+      if (take(this.acceptanceClause(text))) continue;
 
       if (vague) {
         clarify.push({
           sentence: text,
-          question: `"${vague}" is not something a machine can check. What measurable standard settles this?`,
+          phrase: vague,
+          question: `What measurable standard settles "${vague}", which is not something a machine can check?`,
           options: [
             "Name a number (e.g. a count or a percentage) the evidence must reach",
             "Name a document the evidence must include",
@@ -157,7 +148,7 @@ export class DeterministicCompiler implements PolicyCompiler {
       evidence: { fileTypes: [], eventTypes: [] },
       check: {
         question: `Does the evidence address each named risk: ${risks.join(", ")}?`,
-        bar: "One verbatim quote from the evidence for every named risk. A risk with no quote fails.",
+        bar: "One verbatim quote from the evidence for every named risk; a risk with no quote fails.",
         risks,
       },
     };
@@ -228,21 +219,59 @@ function metricFieldFor(noun: string): string | null {
 }
 
 /**
- * The prompt the model gets. It states the taxonomy and the grounding rule, and asks for JSON. A
- * model that ignores either is corrected by the gate, not by wording here.
+ * The prompt the model gets, in sections so each rule has one place to live:
+ *
+ *   1. the job and the one output format;
+ *   2. the clause taxonomy with the exact check shape and threshold bounds per kind;
+ *   3. grounding, which the gate will check verbatim;
+ *   4. the evidence vocabulary, so a check cannot name a value the manifest cannot carry;
+ *   5. ambiguity, which must become a question that quotes the offending phrase;
+ *   6. the writing discipline for every human-facing string;
+ *   7. the failure mode: ask, never invent.
+ *
+ * The schema text is built from the same constants the validator uses, so the prompt cannot drift
+ * into promising a field the gate rejects.
  */
-export const COMPILE_SYSTEM_PROMPT = `You compile agreement prose into a rubric of checkable clauses.
-Return JSON: {"clauses":[{"source":string,"kind":"mechanical"|"sourced"|"judgement"|"acceptance",
-"threshold":number,"evidence":{"fileTypes":string[],"eventTypes":string[]},"check":object}],
-"clarify":[{"sentence":string,"question":string}]}.
-Rules:
-- "source" must be a sentence copied verbatim from the agreement. If you cannot copy one, emit nothing.
-- mechanical: check = {"predicate":{"path":"metrics.x","op":">=","value":n}}.
-- sourced: check = {"eventType":string,"sourceId":string,"assert":[{"path":...,"op":...,"value":...}]}.
-- judgement: check = {"question":string,"bar":string,"risks":[string]}, threshold = risks.length.
-- acceptance: check = {"by":"client"|"payee"}.
-- If a sentence's meaning is not determinable, put it in "clarify" instead of a clause. Never guess.
-- Output JSON only.`;
+export const COMPILE_SYSTEM_PROMPT = `You compile an agreement's prose into a rubric of checkable clauses. You return JSON only.
+
+## 1. Output shape
+{"clauses":[{"id":"c1","source":string,"kind":"mechanical"|"sourced"|"judgement"|"acceptance","threshold":number,"evidence":{"fileTypes":string[],"eventTypes":string[]},"check":object}],"clarify":[{"sentence":string,"phrase":string,"question":string}]}
+Every clause field is required. Ids are c1, c2, ... in order and unique. No other fields are allowed.
+
+## 2. Clause kinds
+- mechanical: check = {"predicate":{"path":string,"op":"<"|"<="|"=="|"!="|">="|">"|"includes"|"exists"|"not-empty","value":string|number|boolean}}. threshold must be 1.
+- sourced: check = {"eventType":string,"sourceId":string,"assert":[{"path":claim name,"op":...,"value":...}]}. threshold must be 1, and evidence.eventTypes must list the eventType.
+- judgement: check = {"question":string,"bar":string,"risks":string[]}. threshold must equal the number of risks, at most ${MAX_JUDGEMENT_RISKS}.
+- acceptance: check = {"by":"${ACCEPTING_PARTIES.join('"|"')}"}. threshold must be 1.
+
+## 3. Grounding
+"source" must be one complete sentence copied verbatim from the agreement, including its punctuation. Do not paraphrase, trim, merge or split sentences. A source the agreement did not write is refused and the whole compile fails.
+
+## 4. Evidence vocabulary
+A mechanical predicate may read only: attachments, deliverables, or metrics.${METRIC_FIELDS.join(", metrics.")}. Any other path is refused.
+A sourced assertion may read only a flat claim name from the producer's event, such as repository, tag or workflowConclusion.
+Never name a file, a threshold, a repository, a tag or a producer the agreement did not state.
+
+## 5. Ambiguity
+When the prose admits more than one reading, emit a clarify item instead of a clause. Examples: "the report" names no document, "promptly" names no number, "green" names no check, "the client releases payment" names no condition.
+Each clarify item:
+- "sentence": the complete sentence copied verbatim.
+- "phrase": the exact words that caused the ambiguity, copied from that sentence.
+- "question": one question that quotes the phrase and asks for the missing fact.
+A rubric with any clarify item is not signable, so ask rather than guess.
+
+## 6. Writing
+Every question and every clause's question and bar follows these rules:
+- No hedging or filler: no "it is important to note", "please note", "basically", "clearly", "simply".
+- No vague qualifiers: no "reasonable", "satisfactory", "appropriate", "timely", "good faith", "best efforts".
+- Name the actor and the source: never "the system", "the parties", "the platform".
+- No em dashes.
+- One idea per sentence.
+- No marketing adjectives: no "seamless", "robust", "world-class", "powerful".
+- Do not invent a threshold, a file name, a source or a fact. If the agreement is silent, ask.
+
+## 7. Failure
+If a sentence cannot be compiled without guessing, ask a question about it. If you cannot quote a sentence, do not emit a clause for it. Output JSON only, with no prose before or after.`;
 
 export interface ModelCompilerOptions {
   baseUrl: string;
@@ -251,9 +280,24 @@ export interface ModelCompilerOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** What `/health` reports: which compiler a compile request will use. Never the key. */
+export interface CompilerStatus {
+  id: string;
+  kind: "deterministic" | "model";
+  model: string | null;
+}
+
+interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
 /**
  * An OpenAI-compatible chat compiler. Constructed only when a key exists; its proposals are still
  * gated by `compileAgreement`, so a hallucinated sentence is refused rather than signed.
+ *
+ * A reply that fails the schema gets one repair attempt with the validation errors quoted back.
+ * A reply that fails again is returned with `errors`, and the gate refuses the whole compile.
  */
 export class OpenAiCompatibleCompiler implements PolicyCompiler {
   readonly id: string;
@@ -265,11 +309,51 @@ export class OpenAiCompatibleCompiler implements PolicyCompiler {
   }
 
   async propose(input: CompileInput): Promise<CompilerProposal> {
-    const doFetch = this.options.fetchImpl ?? fetch;
+    const agreement = String(input.agreement ?? "");
+    const messages: ChatMessage[] = [
+      { role: "system", content: COMPILE_SYSTEM_PROMPT },
+      { role: "user", content: this.userContent(input) },
+    ];
+    let problems: string[] = [];
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reply = await this.complete(messages);
+      const parsed = parseProposalJson(reply);
+      if ("error" in parsed) {
+        problems = [parsed.error];
+      } else {
+        const proposal = coerceProposal(parsed.value);
+        problems = proposal.errors ?? validateProposal(proposal, agreement);
+        if (problems.length === 0) return proposal;
+      }
+
+      if (attempt === 0) {
+        messages.push(
+          { role: "assistant", content: reply },
+          {
+            role: "user",
+            content: `Your reply failed validation:\n- ${problems.join("\n- ")}\nReturn corrected JSON that fixes every problem. Do not add a clause, a source, a number or a file the agreement did not state.`,
+          },
+        );
+      }
+    }
+
+    return { clauses: [], clarify: [], errors: problems };
+  }
+
+  /** The agreement as the model sees it. Attachments are named and read only when they carry text. */
+  private userContent(input: CompileInput): string {
     const attachments = (input.attachments ?? [])
       .filter((attachment) => attachment.text)
       .map((attachment) => `--- ${attachment.name} ---\n${attachment.text}`)
       .join("\n\n");
+    return attachments
+      ? `${String(input.agreement ?? "")}\n\nAttachments:\n${attachments}`
+      : String(input.agreement ?? "");
+  }
+
+  private async complete(messages: ChatMessage[]): Promise<string> {
+    const doFetch = this.options.fetchImpl ?? fetch;
     const res = await doFetch(`${this.options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${this.options.apiKey}` },
@@ -277,42 +361,49 @@ export class OpenAiCompatibleCompiler implements PolicyCompiler {
         model: this.options.model,
         temperature: 0,
         response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: COMPILE_SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: attachments ? `${input.agreement}\n\nAttachments:\n${attachments}` : input.agreement,
-          },
-        ],
+        messages,
       }),
     });
+    if (res.status === 404) {
+      // The usual cause is a model id the endpoint does not serve, so name it rather than the URL.
+      throw new Error(`the endpoint does not serve model "${this.options.model}" (404); check POLICY_COMPILER_MODEL`);
+    }
     if (!res.ok) throw new Error(`policy compiler returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const content = body.choices?.[0]?.message?.content ?? "";
-    return parseProposal(content);
+    return body.choices?.[0]?.message?.content ?? "";
   }
 }
 
-/** Parses a model reply into proposals. Anything unparseable becomes a refusal at the gate, not a guess. */
-export function parseProposal(content: string): CompilerProposal {
-  const start = content.indexOf("{");
-  const end = content.lastIndexOf("}");
-  if (start < 0 || end <= start) return { clauses: [], clarify: [] };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content.slice(start, end + 1));
-  } catch {
-    return { clauses: [], clarify: [] };
+/** Narrows an untyped model reply into a proposal without trusting any of its fields. */
+function coerceProposal(value: unknown): CompilerProposal {
+  if (!value || typeof value !== "object") {
+    return { clauses: [], clarify: [], errors: ["the reply was not a JSON object"] };
   }
-  const record = (parsed ?? {}) as Record<string, unknown>;
-  const clauses = Array.isArray(record.clauses) ? (record.clauses as RawClause[]) : [];
-  const clarify = Array.isArray(record.clarify) ? (record.clarify as RawClarification[]) : [];
-  return { clauses, clarify };
+  const record = value as Record<string, unknown>;
+  const extra = Object.keys(record).filter((key) => !["clauses", "clarify", "unanswered"].includes(key));
+  const errors: string[] = [];
+  if (extra.length > 0) errors.push(`unknown top-level field(s) ${extra.join(", ")}`);
+  if (!Array.isArray(record.clauses)) errors.push("clauses must be an array");
+  if (record.clarify !== undefined && !Array.isArray(record.clarify)) errors.push("clarify must be an array");
+  if (record.unanswered !== undefined && !Array.isArray(record.unanswered)) errors.push("unanswered must be an array");
+  return {
+    clauses: Array.isArray(record.clauses) ? (record.clauses as RawClause[]) : [],
+    clarify: Array.isArray(record.clarify) ? (record.clarify as RawClarification[]) : [],
+    ...(errors.length > 0 ? { errors } : {}),
+  };
+}
+
+/** Lenient parser kept for callers that only need the clauses. Prefer `parseProposalJson`. */
+export function parseProposal(content: string): CompilerProposal {
+  const parsed = parseProposalJson(content);
+  if ("error" in parsed) return { clauses: [], clarify: [] };
+  const proposal = coerceProposal(parsed.value);
+  return { clauses: proposal.clauses, clarify: proposal.clarify };
 }
 
 /**
- * Chooses a compiler: the model when `POLICY_COMPILER_API_KEY` is set, the deterministic stub
- * otherwise. The chosen compiler's `id` lands in every verdict document.
+ * Chooses a compiler: the model when `POLICY_COMPILER_API_KEY` and `POLICY_COMPILER_MODEL` are set,
+ * the deterministic stub otherwise. The chosen compiler's `id` lands in every verdict document.
  */
 export function selectCompiler(env: NodeJS.ProcessEnv = process.env): PolicyCompiler {
   const apiKey = env.POLICY_COMPILER_API_KEY;
@@ -325,4 +416,13 @@ export function selectCompiler(env: NodeJS.ProcessEnv = process.env): PolicyComp
     });
   }
   return new DeterministicCompiler();
+}
+
+/** Describes the active compiler for `/health` without exposing the key or the base URL. */
+export function describeCompiler(env: NodeJS.ProcessEnv = process.env): CompilerStatus {
+  const compiler = selectCompiler(env);
+  if (compiler instanceof OpenAiCompatibleCompiler) {
+    return { id: compiler.id, kind: "model", model: env.POLICY_COMPILER_MODEL ?? null };
+  }
+  return { id: compiler.id, kind: "deterministic", model: null };
 }
