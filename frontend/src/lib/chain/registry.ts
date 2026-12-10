@@ -18,10 +18,12 @@ import { createWalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   ACTION,
+  ENVELOPE_SCHEMA_VERSION,
   FLAG_RELEASE_ON_APPROVAL,
   STAGE_STATE,
   STAGE_STATE_LABEL,
   attestationTypedData,
+  computeEventId,
   reactiveEventRegistryAbi,
   type RegistryAgreement,
   type RegistryAttestation,
@@ -489,7 +491,43 @@ export async function readRegistryMeta() {
 
 export { ACTION, STAGE_STATE, STAGE_STATE_LABEL };
 
+/**
+ * The event id the verifier commits to (spec v0.2 §5 rule 7): `computeEventId` over the
+ * canonical committed fields, the same preimage the recorder recomputes from the receipt log.
+ *
+ * `previousEventId` is the head of the agreement's chain-derived history, which only a reader of
+ * Arc can know — the console cannot mint this id from local state, so it takes the head the
+ * service derived from the chain and hashes it here rather than inventing an id.
+ */
+export function attestationEventId(input: {
+  agreementId: Hex;
+  stageId: number;
+  action: 1 | 2;
+  evidenceHash: Hex;
+  policyHash: Hex;
+  policyVersion: number;
+  actionSequence: bigint | number;
+  previousEventId: Hex | null;
+}): Hex {
+  return computeEventId({
+    schemaVersion: ENVELOPE_SCHEMA_VERSION,
+    agreementId: input.agreementId,
+    milestoneId: input.stageId,
+    eventType: input.action === 1 ? "MILESTONE_VERIFIED" : "MILESTONE_REJECTED",
+    actionSequence: Number(input.actionSequence),
+    evidenceCommitment: input.evidenceHash,
+    previousEventId: input.previousEventId,
+    policyHash: input.policyHash,
+    policyVersion: input.policyVersion,
+  });
+}
+
+/**
+ * Typed data for an attestation whose `eventId` was derived by `attestationEventId`. The id is
+ * taken verbatim: signing a locally-invented id is the defect this signature exists to prevent.
+ */
 export function buildAttestationTypedData(input: {
+  eventId: Hex;
   agreementId: Hex;
   stageId: number;
   action: 1 | 2;
@@ -501,11 +539,7 @@ export function buildAttestationTypedData(input: {
 }) {
   return attestationTypedData(
     {
-      eventId: keccak256(
-        toBytes(
-          `${input.agreementId}-${input.stageId}-${input.action}-${input.actionSequence}-${input.deadline}`,
-        ),
-      ),
+      eventId: input.eventId,
       agreementId: input.agreementId,
       milestoneId: input.stageId,
       action: input.action,

@@ -55,6 +55,12 @@ export interface EvaluateResult {
    * is still one attestation signature; this document is what that signature's evidence hash binds.
    */
   verdict?: { document: VerdictDocument; hash: `0x${string}`; model: string };
+  /**
+   * The head of the chain-derived history at evaluation time. The attestation id commits to it,
+   * so a signer that cannot read Arc (the console) must sign against this value rather than
+   * derive one from local state.
+   */
+  previousEventId: `0x${string}` | null;
   /** Preimage for the verifier to sign with its own key. This service never signs it. */
   attestation: AttestationPayload;
   timings: { decryptAndEvaluateMs: number };
@@ -140,13 +146,14 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
   const history = deriveHistory(await arc.agreementLogs(agreement.agreementId), {
     observedAt: new Date().toISOString(),
   });
+  const previousEventId = headOf(history.envelopes)?.eventId ?? null;
   const eventId = deriveAttestationEventId({
     agreementId: agreement.agreementId,
     milestoneId,
     eventType: rule.approved ? "MILESTONE_VERIFIED" : "MILESTONE_REJECTED",
     actionSequence,
     evidenceCommitment: committed as `0x${string}`,
-    previousEventId: headOf(history.envelopes)?.eventId ?? null,
+    previousEventId,
     policyHash: (onChain?.hash ?? agreement.policyHash) as `0x${string}`,
     policyVersion: onChain?.version ?? agreement.policyVersion,
   });
@@ -159,6 +166,7 @@ export async function evaluateEvidence(input: EvaluateInput): Promise<EvaluateRe
     manifest,
     clauses,
     ...(verdict ? { verdict } : {}),
+    previousEventId,
     attestation: {
       eventId,
       agreementId: agreement.agreementId,

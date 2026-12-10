@@ -354,6 +354,7 @@ class HttpApiClient implements ApiClient {
       approved: Boolean(raw.approved),
       action: raw.action === 2 ? 2 : 1,
       rule: raw.rule,
+      previousEventId: (raw.previousEventId as Hex | null) ?? null,
       attestation: {
         eventId: attestation.eventId as Hex,
         agreementId: attestation.agreementId as Hex,

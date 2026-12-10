@@ -177,6 +177,8 @@ export interface Evaluation {
   approved: boolean;
   action: 1 | 2;
   rule: unknown;
+  /** Head of the chain-derived event history; the attestation id commits to it. */
+  previousEventId: Hex | null;
   attestation: {
     eventId: Hex;
     agreementId: Hex;

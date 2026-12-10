@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { hashTypedData, type Hex } from "viem";
 import { useConnection, useSignTypedData } from "wagmi";
 import { api } from "@/lib/api";
-import type { Verdict } from "@/lib/api/types";
+import type { Evaluation, Verdict } from "@/lib/api/types";
 import { ARC, EIP712_DOMAIN, explorerTx, registryConfigured, walrusBlob } from "@/config";
 import { useAgreement, useWalrusClock } from "@/hooks/use-api";
 import { useNow } from "@/hooks/use-countdown";
@@ -30,11 +30,10 @@ import { ATTESTATION_TYPEHASH } from "@mainspring/shared";
 import {
   attestTx,
   attestationDeadline,
+  attestationEventId,
   buildAttestationTypedData,
   canAttest,
   hasLocalKey,
-  readPolicy,
-  readNextSequence,
   signAttestationLocally,
 } from "@/lib/chain/registry";
 import { useOnChainAgreement, useRegistryMeta, withChainState } from "@/hooks/use-onchain";
@@ -59,6 +58,40 @@ type Signed = {
   demo: boolean;
   attestation: ReturnType<typeof buildAttestationTypedData>["message"];
 };
+
+/**
+ * The exact payload the verifier signs. The event id is recomputed from the service's chain-derived
+ * head with the canonical `computeEventId` preimage, so the id the registry records is the one the
+ * recorder derives from the same receipt log. The console never invents an id of its own.
+ */
+function attestationFor(
+  evaluation: Evaluation,
+  agreementId: Hex,
+  stageId: number,
+  action: 1 | 2,
+) {
+  const base = evaluation.attestation;
+  return buildAttestationTypedData({
+    eventId: attestationEventId({
+      agreementId,
+      stageId,
+      action,
+      evidenceHash: base.evidenceHash,
+      policyHash: base.policyHash,
+      policyVersion: base.policyVersion,
+      actionSequence: base.actionSequence,
+      previousEventId: evaluation.previousEventId,
+    }),
+    agreementId,
+    stageId,
+    action,
+    evidenceHash: base.evidenceHash,
+    policyHash: base.policyHash,
+    policyVersion: base.policyVersion,
+    actionSequence: base.actionSequence,
+    deadline: attestationDeadline(),
+  });
+}
 
 export default function VerifyRoute() {
   const { agreementId = "", stageId = "" } = useParams();
@@ -108,26 +141,17 @@ export default function VerifyRoute() {
       return;
     }
     try {
-      const sequence = await readNextSequence(agreement.id as `0x${string}`);
-      // policyHash/policyVersion are not in the attest() calldata: the contract reads them from the
-      // stored agreement when it rebuilds the digest, so sign the stored pair and never a default.
-      const policy = await readPolicy(agreement.id as `0x${string}`);
-      if (/^0x0{64}$/.test(policy.policyHash)) {
+      // The service reads Arc, decrypts the evidence and derives the id the recorder will
+      // recompute. Sign that commitment; an id minted here cannot commit to the chain head.
+      const evaluation = await api.evaluateMilestone(stage.id);
+      const action: 1 | 2 = verdict === "APPROVE" ? 1 : 2;
+      if (/^0x0{64}$/.test(evaluation.attestation.policyHash)) {
         toast.error("No policy hash to sign against", {
           description: "The agreement is not registered on this registry, so there is nothing to attest.",
         });
         return;
       }
-      const typed = buildAttestationTypedData({
-        agreementId: agreement.id as `0x${string}`,
-        stageId: stage.index,
-        action: verdict === "APPROVE" ? 1 : 2,
-        evidenceHash: latest.evidenceCommitment,
-        policyHash: policy.policyHash,
-        policyVersion: policy.policyVersion,
-        actionSequence: sequence,
-        deadline: attestationDeadline(),
-      });
+      const typed = attestationFor(evaluation, agreement.id as Hex, stage.index, action);
       const digest = hashTypedData(typed);
       if (status === "connected" && address) {
         const signature = await signer.mutateAsync({
@@ -175,23 +199,9 @@ export default function VerifyRoute() {
         title: verdict === "APPROVE" ? "Sign attestation and settle" : "Sign rejection and settle",
         description: `${stage.title} · ${usdc(stage.amountUsdc)}`,
         execute: async () => {
-          const evaluation = await api.evaluateMilestone(stage.id);
+          let evaluation = await api.evaluateMilestone(stage.id);
           const action: 1 | 2 = verdict === "APPROVE" ? 1 : 2;
-          // The registry only accepts the *current* nextSequence. Re-read it at
-          // signing time and, if the node rejects the signature, retry once
-          // against a fresh read rather than shipping a BadSignature to a demo.
-          let sequence = await readNextSequence(agreement.id as `0x${string}`);
-          const policy = await readPolicy(agreement.id as `0x${string}`);
-          let typed = buildAttestationTypedData({
-            agreementId: agreement.id as `0x${string}`,
-            stageId: stage.index,
-            action,
-            evidenceHash: latest.evidenceCommitment,
-            policyHash: policy.policyHash,
-            policyVersion: policy.policyVersion,
-            actionSequence: sequence,
-            deadline: attestationDeadline(),
-          });
+          let typed = attestationFor(evaluation, agreement.id as Hex, stage.index, action);
           const sign = async (data: typeof typed) =>
             (await signAttestationLocally(verifierAccount, data)) ??
             ((await signer.mutateAsync({
@@ -203,20 +213,14 @@ export default function VerifyRoute() {
           let signature = await sign(typed);
           let accepted = await canAttest(typed.message, signature, verifierAccount);
           if (!accepted) {
-            sequence = await readNextSequence(agreement.id as `0x${string}`);
-            const retry = buildAttestationTypedData({
-              agreementId: agreement.id as `0x${string}`,
-              stageId: stage.index,
-              action,
-              evidenceHash: latest.evidenceCommitment,
-              policyHash: policy.policyHash,
-              policyVersion: policy.policyVersion,
-              actionSequence: sequence,
-              deadline: attestationDeadline(),
-            });
+            // The sequence moved between evaluation and signing, and the id commits to it, so ask
+            // the service for a fresh head and sequence rather than reusing a stale commitment.
+            evaluation = await api.evaluateMilestone(stage.id);
+            const retry = attestationFor(evaluation, agreement.id as Hex, stage.index, action);
             signature = await sign(retry);
             accepted = await canAttest(retry.message, signature, verifierAccount);
-            if (!accepted) throw new Error("The registry rejected the attestation signature even after re-reading the sequence.");
+            if (!accepted)
+              throw new Error("The registry rejected the attestation signature even after a fresh evaluation.");
             typed = retry;
           }
           const sent = await attestTx({ attestation: typed.message, signature, account: verifierAccount });
@@ -227,7 +231,6 @@ export default function VerifyRoute() {
             queryClient.invalidateQueries({ queryKey: ["receipts"] }),
             queryClient.invalidateQueries({ queryKey: ["pending-withdrawals"] }),
           ]);
-          void evaluation;
           return sent;
         },
       });
