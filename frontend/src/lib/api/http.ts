@@ -233,6 +233,13 @@ function mapReceipt(raw: Json, index: number): AgreementEvent {
   };
 }
 
+function requirePreviousEventId(raw: Json): Hex | null {
+  if (!("previousEventId" in raw)) {
+    throw new Error("the evaluate response has no previousEventId; deploy the API that derives the event id");
+  }
+  return (raw.previousEventId as Hex | null) ?? null;
+}
+
 class HttpApiClient implements ApiClient {
   readonly mode = "http" as const;
 
@@ -354,6 +361,8 @@ class HttpApiClient implements ApiClient {
       approved: Boolean(raw.approved),
       action: raw.action === 2 ? 2 : 1,
       rule: raw.rule,
+      // Fail closed: the id commits to the chain head. An API that omits it cannot be signed against.
+      previousEventId: requirePreviousEventId(raw),
       attestation: {
         eventId: attestation.eventId as Hex,
         agreementId: attestation.agreementId as Hex,

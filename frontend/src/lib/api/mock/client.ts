@@ -269,6 +269,7 @@ class MockApiClient implements ApiClient {
       approved: true,
       action: 1,
       rule: { all: [{ field: "metrics.testsPassing", op: ">=", value: 10 }] },
+      previousEventId: null,
       attestation: {
         eventId: randomHex(32),
         agreementId: keccak256(toBytes(milestone.agreementId)),
