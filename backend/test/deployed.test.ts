@@ -23,7 +23,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 const REGISTRY = (process.env.REGISTRY_ADDRESS ?? REGISTRY_ADDRESS_FROM_SHARED) as Hex;
-const ONCHAIN_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
+const ONCHAIN_DOMAIN_SEPARATOR = "0x67b1dd4f84789823210f724cdba612f67573d5adeeb4b16dae8feb92075b494b";
 
 const ABI = [
   {

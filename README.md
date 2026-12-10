@@ -12,9 +12,11 @@ settled in USDC on **Arc**, evidenced on **Walrus**, encrypted with **Seal**. Sp
 [docs/spec.md](docs/spec.md); flows and the protocol/application split are in
 [docs/architecture.md](docs/architecture.md).
 
-Deployed registry: **`ReactiveEventRegistry` at `0xe061688ea455d9b13801f7b52b99407d9514ad62`** on
-Arc testnet (chainId 5042002), EIP-712 domain `ReactiveEventProtocol` v1. Two-stage milestone
-split payments and a single-stage invoice have both settled against it.
+Deployed registry: **`ReactiveEventRegistry` at `0xda9B33c3122f706EEc69c804ad920736C4499CBf`** on
+Arc testnet (chainId 5042002), EIP-712 domain `ReactiveEventProtocol` v1. Two-stage milestone split
+payments and a single-stage invoice have both settled against it, and the spec §6 conformance
+(rejection reopens, payment opens the next stage, completion is observable) is proved on chain.
+Previous deployment: `0xe061688ea455d9b13801f7b52b99407d9514ad62` (v1.1).
 
 Milestone agreements are application #1 on the protocol, and the `milestoneId` field name is
 frozen in the attestation and manifest schemas: it means the stage identifier.

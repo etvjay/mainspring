@@ -42,6 +42,6 @@ returns as a reason string.
 sender and read `error.data`:
 
 ```bash
-cast call 0xe061688ea455d9b13801f7b52b99407d9514ad62 "openStage(bytes32,uint32)" \
+cast call 0xda9B33c3122f706EEc69c804ad920736C4499CBf "openStage(bytes32,uint32)" \
   0x7c29…6505 0 --from 0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5 --rpc-url https://rpc.testnet.arc.io
 ```

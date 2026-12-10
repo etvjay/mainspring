@@ -26,10 +26,10 @@ const WORKED_EXAMPLE: EventAttestation = {
   deadline: 1_796_800_000n,
 };
 
-const WORKED_DIGEST = "0xe7ff08e40d2df3e084beb76b647af3149418e282afe104f8f98bce05d1522b72";
+const WORKED_DIGEST = "0x06523d48318887d1e7b32aefb22cce00dc6d29824106c274c27512bed80420e5";
 const WORKED_STRUCT_HASH = "0x7f56eb26a00506968109e84318c6f90a78e7477b9ab41971fcdec872c2fa287a";
-/** handoffs/chain.json eip712.domainSeparator for the hardened deployment. */
-const DEPLOYED_DOMAIN_SEPARATOR = "0xe7384632236095ecfe1b0a25254ece8c3ae069960faf00d7defd3d882a4f31f5";
+/** handoffs/chain.json eip712.domainSeparator for the §6 conformance deployment. */
+const DEPLOYED_DOMAIN_SEPARATOR = "0x67b1dd4f84789823210f724cdba612f67573d5adeeb4b16dae8feb92075b494b";
 
 /** Independent of viem's hashTypedData: keccak(0x1901 ‖ separator ‖ structHash). */
 function contractDigest(

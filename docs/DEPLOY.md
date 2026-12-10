@@ -165,7 +165,7 @@ pnpm install --frozen-lockfile
 cd frontend
 VITE_BASE=/mainspring/ \
 VITE_API_MODE=http \
-VITE_ARC_REGISTRY_ADDRESS=0xe061688ea455d9b13801f7b52b99407d9514ad62 \
+VITE_ARC_REGISTRY_ADDRESS=0xda9B33c3122f706EEc69c804ad920736C4499CBf \
 VITE_SIMULATE_TX=false \
 pnpm build
 sha256sum dist/assets/index-*.js
