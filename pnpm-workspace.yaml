@@ -2,6 +2,7 @@ packages:
   - "backend"
   - "frontend"
   - "packages/*"
+  - "scripts/auto-verify"
 
 allowBuilds:
   '@biomejs/biome': true
