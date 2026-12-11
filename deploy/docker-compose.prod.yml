@@ -64,6 +64,9 @@ services:
       POLICY_COMPILER_API_KEY: ${POLICY_COMPILER_API_KEY:-}
       POLICY_COMPILER_MODEL: ${POLICY_COMPILER_MODEL:-}
       POLICY_COMPILER_BASE_URL: ${POLICY_COMPILER_BASE_URL:-https://api.openai.com/v1}
+      # Optional gas override for the one Sui transaction a draft sends. Empty keeps the measured default
+      # (0.02 SUI); anything at or below 2x the measured cost is ignored by the service.
+      DRAFT_GAS_BUDGET_MIST: ${DRAFT_GAS_BUDGET_MIST:-}
       # Labelling defaults for the console's draft form; no keys, addresses only.
       PAYER_ADDRESS: ${PAYER_ADDRESS:-}
       PAYEE_ADDRESS: ${PAYEE_ADDRESS:-}

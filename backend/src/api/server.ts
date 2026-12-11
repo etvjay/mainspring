@@ -46,10 +46,27 @@ export interface CompilerStatus {
   model: string | null;
 }
 
+/**
+ * What `/health` reports about the Sui writer's funding. The faucet needs a person now, so the numbers an
+ * operator needs are served rather than left to a 500 on the next draft.
+ */
+export interface WalletStatusReport {
+  address: string;
+  checkedAt: string;
+  sui: { mist: string; sui: string } | null;
+  wal: { units: string; wal: string } | null;
+  draftGasBudgetMist: string;
+  warnings: Array<{ code: string; message: string }>;
+  error?: string;
+  cached: boolean;
+}
+
 export interface ApiHandlers {
   registry: `0x${string}`;
   /** Present on the real service; a test handler may omit it and get `null` in /health. */
   compiler?(): CompilerStatus;
+  /** Present on the real service; a test handler may omit it and get `null` in /health. */
+  wallet?(): Promise<WalletStatusReport>;
   draftAgreement(body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
   uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
@@ -101,6 +118,29 @@ function match(pattern: string, path: string): Record<string, string> | null {
     else if (part !== actual) return null;
   }
   return params;
+}
+
+/**
+ * The wallet half of `/health`. A read that throws must not take liveness down with it, so the failure is
+ * reported as an unknown funding state instead of an exception.
+ */
+export async function walletReport(handlers: ApiHandlers): Promise<WalletStatusReport | null> {
+  if (!handlers.wallet) return null;
+  try {
+    return await handlers.wallet();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      address: "unknown",
+      checkedAt: new Date().toISOString(),
+      sui: null,
+      wal: null,
+      draftGasBudgetMist: "0",
+      warnings: [{ code: "BALANCES_UNAVAILABLE", message: `cannot read the Sui balances: ${message.split("\n")[0]}` }],
+      error: message.split("\n")[0] ?? message,
+      cached: false,
+    };
+  }
 }
 
 export function createApi(
@@ -306,6 +346,9 @@ export function createApi(
             registry: handlers.registry,
             // Which compiler /api/policies/compile will use: the model, or the deterministic stub.
             compiler: handlers.compiler?.() ?? null,
+            // SUI and WAL for the writer, plus any low-balance warning. A funding read that fails is
+            // reported here and never fails the health check itself.
+            wallet: await walletReport(handlers),
             subscriber: subscriber?.health() ?? null,
             // Bounded log reads, with the last range the endpoint refused: a too-wide window is a
             // chain-growth signal, and it must be readable here rather than inferred from a 500.
@@ -514,8 +557,9 @@ export function createApi(
         }
         send(res, 404, { error: "not found", path: url.pathname });
       } catch (error) {
-        const err = error as Error & { status?: number };
-        send(res, err.status ?? 500, { error: err.message });
+        // A typed failure carries its own numbers (`body`) so a client can act instead of parsing prose.
+        const err = error as Error & { status?: number; body?: Record<string, unknown> };
+        send(res, err.status ?? 500, { error: err.message, ...(err.body ?? {}) });
       }
     })();
   });

@@ -10,7 +10,7 @@ export const ROUTES: RouteDoc[] = [
     method: "GET",
     path: "/health",
     description:
-      "liveness plus subscriber cursors, lag and error count; `chainLogs` reports bounded log reads and the last block range the RPC refused, with its bounds",
+      "liveness plus subscriber cursors, lag and error count; `chainLogs` reports bounded log reads and the last block range the RPC refused, with its bounds; `wallet` reports the Sui writer's SUI and WAL with a low-balance warning",
   },
   { method: "GET", path: "/api/agreements", description: "list agreements with stage states" },
   {
