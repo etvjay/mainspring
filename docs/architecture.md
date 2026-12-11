@@ -40,7 +40,8 @@ sequenceDiagram
     API-->>C: {blobIds, evidenceHash, evidenceExpiresAt, expectedSigner = payee}
     C->>Arc: submitEvidence(agreementId, stageId, evidenceHash, evidenceExpiresAt)
     Arc-->>Arc: EvidenceSubmitted (actionSequence += 1)
-    C->>API: POST /api/milestones/:agreementId:stage/commit {txHash}
+    C->>API: POST /api/milestones/:milestoneId/commit {txHash}
+    Note over C,API: milestoneId is the "agreementId:stage" pair, URL-encoded
     API->>Arc: read the tx back, check sender == payee
     Note over API,Arc: the subscriber also indexes EvidenceSubmitted from logs,<br/>so the commit call is only a fast path
 ```
