@@ -1,0 +1,104 @@
+name: pages
+
+# Publishes the console (@mainspring/console) to GitHub Pages on every push to main.
+#
+# This is the automated path to https://etvjay.github.io/mainspring/. The manual equivalent is
+# frontend/scripts/deploy-pages.mjs, which pushes frontend/dist to the gh-pages branch; both keep the
+# /mainspring/ base path so the URL in the README and the docs stays valid.
+#
+# Requires the repository's Settings -> Pages -> Source to be "GitHub Actions".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time, and never cancel one that is already publishing.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/configure-pages@v6
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build for the /mainspring/ subpath
+        env:
+          # Vite inlines both values at build time, so they belong with the build, not with the upload.
+          VITE_BASE: /mainspring/
+          VITE_API_MODE: http
+        run: pnpm --filter @mainspring/console build
+
+      - name: Assemble the published artefact
+        env:
+          MAINSPRING_API_BASE: ${{ vars.MAINSPRING_API_BASE }}
+          MAINSPRING_PUBLIC_TOKEN: ${{ vars.MAINSPRING_PUBLIC_TOKEN }}
+          MAINSPRING_DEMO_TOKEN: ${{ vars.MAINSPRING_DEMO_TOKEN }}
+          MAINSPRING_DEMO_AGREEMENT_ID: ${{ vars.MAINSPRING_DEMO_AGREEMENT_ID }}
+        run: |
+          set -euo pipefail
+          dist=frontend/dist
+
+          # The console reads its API base and role tokens from runtime-config.json at runtime, and that
+          # file is gitignored, so a plain build would fall back to http://localhost:8787 and break the
+          # published site. Regenerate the row from the repository variables when they are set; otherwise
+          # carry the row that is currently published forward, so the site keeps the API and demo scope it
+          # has today. Only draft and sandbox-scoped tokens ever belong in this file — never a party or
+          # verifier token.
+          if [ -n "${MAINSPRING_API_BASE:-}" ]; then
+            node --input-type=module <<'JS' > "${dist}/runtime-config.json"
+          const keep = (key) => (process.env[key] ?? "").trim();
+          const row = { apiBase: keep("MAINSPRING_API_BASE") };
+          for (const [field, key] of [
+            ["publicToken", "MAINSPRING_PUBLIC_TOKEN"],
+            ["demoToken", "MAINSPRING_DEMO_TOKEN"],
+            ["demoAgreementId", "MAINSPRING_DEMO_AGREEMENT_ID"],
+          ]) {
+            if (keep(key)) row[field] = keep(key);
+          }
+          process.stdout.write(`${JSON.stringify(row, null, 2)}\n`);
+          JS
+          else
+            git fetch --depth=1 origin gh-pages
+            git show FETCH_HEAD:runtime-config.json > "${dist}/runtime-config.json"
+            echo "::notice::carried the published runtime-config.json forward; set vars.MAINSPRING_API_BASE to regenerate it"
+          fi
+
+          # Pages serves a static host: a deep link only survives if the host answers an unknown path with
+          # the app shell, and .nojekyll keeps the asset directory names intact.
+          cp "${dist}/index.html" "${dist}/404.html"
+          touch "${dist}/.nojekyll"
+          cat "${dist}/runtime-config.json"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/dist
+          # .nojekyll starts with a dot, so the archive has to opt in to hidden files.
+          include-hidden-files: true
+
+  deploy:
+    name: deploy to Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
