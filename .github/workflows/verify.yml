@@ -1,0 +1,119 @@
+name: verify
+
+# Closes the write side of the loop with no operator in it: this job runs the repository's tests,
+# commits the evidence they produced, evaluates the agreement's policy against it, and attests with
+# the verifier's key. A second run exits early because the stage is already terminal.
+#
+# Keys are repository secrets. Missing keys fail the job before anything is attempted, and no step
+# prints a key — the verifier only ever emits public addresses, hashes and transaction ids.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and evaluate only; do not sign, submit or upload
+        type: boolean
+        default: false
+      config:
+        description: Agreement descriptor
+        type: string
+        default: scripts/auto-verify/agreements/arc-testnet.json
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One attestation at a time: the registry enforces sequence numbers, but there is no reason to race it.
+  group: auto-verify
+  cancel-in-progress: false
+
+env:
+  FOUNDRY_PROFILE: default
+
+jobs:
+  verify:
+    name: tests -> evidence -> attestation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Require the verifier secrets (fail closed, print nothing)
+        env:
+          VERIFIER_KEY: ${{ secrets.MAINSPRING_VERIFIER_KEY }}
+          CONTRACTOR_KEY: ${{ secrets.MAINSPRING_CONTRACTOR_KEY }}
+          SUI_WRITER_KEY: ${{ secrets.MAINSPRING_SUI_WRITER_KEY }}
+        run: |
+          missing=""
+          [ -z "${VERIFIER_KEY}" ] && missing="${missing} MAINSPRING_VERIFIER_KEY"
+          [ -z "${CONTRACTOR_KEY}" ] && missing="${missing} MAINSPRING_CONTRACTOR_KEY"
+          [ -z "${SUI_WRITER_KEY}" ] && missing="${missing} MAINSPRING_SUI_WRITER_KEY"
+          if [ -n "${missing}" ]; then
+            echo "::error::missing required repository secrets:${missing}"
+            exit 1
+          fi
+          echo "required secrets present (values never printed)"
+
+      - name: Contract tests (foundry)
+        run: cd contracts && forge test --json > "${RUNNER_TEMP}/forge.json"
+
+      - name: JS tests (json reports)
+        run: |
+          pnpm --filter @mainspring/shared build
+          pnpm --filter @mainspring/backend exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-backend.json"
+          pnpm --filter @mainspring/shared exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-shared.json"
+          pnpm --filter @mainspring/console exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-console.json"
+
+      - name: Verify and attest
+        env:
+          MAINSPRING_VERIFIER_KEY: ${{ secrets.MAINSPRING_VERIFIER_KEY }}
+          MAINSPRING_CONTRACTOR_KEY: ${{ secrets.MAINSPRING_CONTRACTOR_KEY }}
+          MAINSPRING_SUI_WRITER_KEY: ${{ secrets.MAINSPRING_SUI_WRITER_KEY }}
+          MAINSPRING_WALRUS_UPLOAD: ${{ vars.MAINSPRING_WALRUS_UPLOAD || 'publisher' }}
+          WALRUS_PUBLISHER: ${{ vars.WALRUS_PUBLISHER || 'https://publisher.walrus-testnet.walrus.space' }}
+          ARC_RPC: ${{ vars.ARC_RPC || 'https://rpc.testnet.arc.io' }}
+          CONFIG: ${{ inputs.config || 'scripts/auto-verify/agreements/arc-testnet.json' }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          node --experimental-transform-types --no-warnings scripts/auto-verify/cli.ts \
+            --config "${CONFIG}" \
+            --forge-report "${RUNNER_TEMP}/forge.json" \
+            --vitest-report "${RUNNER_TEMP}/vitest-backend.json" \
+            --vitest-report "${RUNNER_TEMP}/vitest-shared.json" \
+            --vitest-report "${RUNNER_TEMP}/vitest-console.json" \
+            --out "${RUNNER_TEMP}/auto-verify-result.json" \
+            ${DRY_RUN}
+
+      - name: Step summary
+        if: always()
+        run: |
+          if [ -f "${RUNNER_TEMP}/auto-verify-result.json" ]; then
+            {
+              echo '```json'
+              cat "${RUNNER_TEMP}/auto-verify-result.json"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auto-verify-result
+          path: |
+            ${{ runner.temp }}/auto-verify-result.json
+            ${{ runner.temp }}/forge.json
+          if-no-files-found: ignore

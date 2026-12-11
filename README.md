@@ -174,6 +174,11 @@ Every signature belongs to the party whose decision it is. The service holds **n
 | Open a stage, submit evidence, withdraw | the payee's wallet | `POST /api/evidence/upload` seals the bytes and publishes the ciphertext to Walrus, returning the commitment to sign |
 | Attest approve/reject | the verifier's wallet | `POST /api/agreements/:id/milestones/:m/evaluate` decrypts, runs the rule and returns the exact `EventAttestation` payload and digest |
 
+The write side can also run with no operator at all: [`.github/workflows/verify.yml`](.github/workflows/verify.yml)
+runs the tests, commits their evidence and attests, with the keys held as repository secrets. Read
+[docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md) before trusting it — it states plainly which key
+is a single point of trust.
+
 The API learns what happened from chain logs (it indexes `AgreementRegistered`, `StageOpened`,
 `EvidenceSubmitted`, `ExecutionReceipt` and `Withdrawal`), so no route can produce a signature that the
 chain would not otherwise see. Removed for good, not token-gated: `/sign`, `/open`, `/verify`,
@@ -215,5 +220,8 @@ that attestation" is answerable after the fact.
 - **Policy is data** ([ADR 0006](docs/adr/0006-generic-registry-policy-data.md)): stage count,
   per-stage amounts and `FLAG_RELEASE_ON_APPROVAL` come from registration, so an SLA or invoice
   needs no redeploy.
+- **Unattended attestation**: runs from CI, idempotent on stage state, refused when the chain's policy
+  hash or version differs from the one the run declares. See
+  [docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md).
 - Testnet only. Keys live outside the repo (`DEPLOYER_KEY_FILE`, `SUI_KEY_FILE`) and
   `data/keys.json` is git-ignored.

@@ -369,6 +369,33 @@ export class ArcClient {
     }
   }
 
+  /** The parties and policy as registration data: who may attest, and which policy they attest under. */
+  async agreementOf(agreementId: `0x${string}`): Promise<{
+    payer: `0x${string}`;
+    payee: `0x${string}`;
+    verifier: `0x${string}`;
+    policyHash: `0x${string}`;
+    policyVersion: number;
+    stageCount: number;
+    active: boolean;
+  }> {
+    const agreement = (await this.pub.readContract({
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "agreements",
+      args: [agreementId],
+    })) as readonly unknown[];
+    return {
+      payer: agreement[0] as `0x${string}`,
+      payee: agreement[1] as `0x${string}`,
+      verifier: agreement[2] as `0x${string}`,
+      policyHash: agreement[3] as `0x${string}`,
+      policyVersion: Number(agreement[4]),
+      stageCount: Number(agreement[5]),
+      active: Boolean(agreement[10]),
+    };
+  }
+
   async policyOf(agreementId: `0x${string}`): Promise<{ hash: `0x${string}`; version: number }> {
     const agreement = (await this.pub.readContract({
       address: this.address,

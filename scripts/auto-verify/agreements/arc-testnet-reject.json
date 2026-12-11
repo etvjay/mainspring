@@ -1,0 +1,43 @@
+{
+  "name": "mainspring automated verifier (reject path)",
+  "network": {
+    "chainId": 5042002,
+    "registry": "0xe061688ea455d9b13801f7b52b99407d9514ad62"
+  },
+  "agreement": {
+    "id": "0x639f93f078d9445558727868abe1262c4a4e83da68fbd80ff12b0a6b41c8fea1",
+    "stage": 0,
+    "verifier": "0xf8B339cD19c96a14371Ae6469Ff4dEF49B6E970D",
+    "contractor": "0x20346CA16072E8CDC2b22054bbf9813e9d597f02"
+  },
+  "policy": {
+    "version": 1,
+    "hash": "0x86a597ece9f53c7be2542d82b916ddfd92ba36131a211b116808efd7153607b6",
+    "rule": {
+      "all": [
+        {
+          "field": "metrics.filesHashed",
+          "op": ">=",
+          "value": 100000
+        }
+      ]
+    }
+  },
+  "seal": {
+    "packageId": "0x9b5adb9c0d9ec20944014ebdf07eb7915a1471122c7a2c5b41574c2ce54e2af0",
+    "policyObjectId": "0xb2cb83f974cf9aaec04556393346f7ed3f4d798200033e1ceb3b301b8bde7969",
+    "commitment": "0x6935be2c93e181fd85210976c024ca53d90c5b21d1f39192162311973f2b88eb"
+  },
+  "retention": {
+    "termEpochs": 41,
+    "agreementEnd": 1797759125
+  },
+  "evidence": {
+    "paths": [
+      "backend/src",
+      "packages/shared/src",
+      "contracts/src",
+      "scripts/auto-verify"
+    ]
+  }
+}

@@ -14,7 +14,8 @@
       "contracts/cache",
       "data",
       "packages/shared/src/abis",
-      "frontend"
+      "frontend",
+      "scripts/auto-verify/agreements"
     ]
   },
   "formatter": {

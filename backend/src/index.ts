@@ -18,7 +18,6 @@ import {
   verifyEnvelope,
 } from "@mainspring/shared";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { Transaction } from "@mysten/sui/transactions";
 import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
@@ -32,16 +31,11 @@ import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } 
 import { type CompileResult, compileAgreement, refusedCompile } from "./policy/compile.ts";
 import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
+import { createSealPolicy } from "./seal/policy.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { SecretFileError, assertRegularSecretFile } from "./startup/secret-files.ts";
 import { Store } from "./store/index.ts";
-import {
-  SUI_COIN_TYPE,
-  WAL_COIN_TYPE,
-  assertSufficientGas,
-  draftGasBudget,
-  gasShortfallFromSdkError,
-} from "./sui/gas.ts";
+import { draftGasBudget } from "./sui/gas.ts";
 import { WalletStatus } from "./sui/wallet.ts";
 import { evaluateEvidence } from "./verifier/engine.ts";
 import { WalrusStore } from "./walrus/uploader.ts";
@@ -150,65 +144,6 @@ const suiKeypair = loadSuiKeypairOrDie();
 const walrus = new WalrusStore(suiKeypair);
 const subscriber = new Subscriber({ arc, walrus, store });
 const actors = loadActors();
-
-/**
- * Create the per-agreement Seal policy object, the one Sui transaction this service sends.
- *
- * Gas selection rejects a transaction whose budget exceeds the sender's balance regardless of what the
- * transaction costs, so the budget is near the measured cost (see `sui/gas.ts`) and a shortfall is
- * answered as a typed 503 with the address and the number to fund, not as a raw SDK string.
- */
-async function createSealPolicy(commitment: Buffer, members: string[]): Promise<string> {
-  const tx = new Transaction();
-  tx.moveCall({
-    target: `${config.sui.packageId}::policy::new_policy`,
-    arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", members)],
-  });
-  const walletAddress = suiKeypair.toSuiAddress();
-  const budget = draftGasBudget();
-  tx.setGasBudget(budget);
-  const balanceOf = async () => {
-    const { balance } = await seal.suiClient.core.getBalance({ owner: walletAddress, coinType: SUI_COIN_TYPE });
-    return BigInt(balance.balance);
-  };
-  // Fail with the funding numbers before the SDK fails with a sentence.
-  let balanceMist = 0n;
-  try {
-    balanceMist = await balanceOf();
-  } catch {
-    /* an unreadable balance is not a reason to block a draft; the SDK check below still applies */
-  }
-  if (balanceMist > 0n) assertSufficientGas({ address: walletAddress, balanceMist, budgetMist: budget });
-  type Executed = {
-    Transaction?: {
-      effects?: {
-        changedObjects?: Array<{ objectId: string; idOperation?: string; outputOwner?: { $kind?: string } }>;
-      };
-    };
-  };
-  let executed: Executed;
-  try {
-    executed = (await seal.suiClient.core.signAndExecuteTransaction({
-      transaction: tx,
-      signer: suiKeypair,
-      include: { effects: true, objectTypes: true },
-    })) as unknown as Executed;
-  } catch (error) {
-    // The balance read can be older than the spend, and the SDK's own gas selection is authoritative.
-    const observed = balanceMist > 0n ? balanceMist : await balanceOf().catch(() => 0n);
-    const shortfall = gasShortfallFromSdkError(error, {
-      address: walletAddress,
-      balanceMist: observed,
-      budgetMist: budget,
-    });
-    if (shortfall) throw shortfall;
-    throw error;
-  }
-  const changed = executed.Transaction?.effects?.changedObjects ?? [];
-  const created = changed.find((c) => c.outputOwner?.$kind === "Shared" || c.idOperation === "Created");
-  if (!created) throw new Error("could not determine EvidencePolicy object id");
-  return created.objectId;
-}
 
 /**
  * SUI and WAL for the writer. The faucet has no programmatic path any more, so a dry wallet is a human
@@ -346,7 +281,7 @@ const api = {
     // policy object first. The demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
     const total = amounts.reduce((sum, a) => sum + a, 0n);
     assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(payer as `0x${string}`) });
-    const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
+    const policyObjectId = await createSealPolicy(seal, suiKeypair, commitment, [payee, verifier]);
 
     const milestone = (id: number): MilestoneRecord => ({
       id,

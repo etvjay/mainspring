@@ -11,13 +11,15 @@ export function buildManifest(input: {
   /** Rubric evidence: the citations and external events a compiled policy settles against. */
   citations?: DeclaredCitation[];
   sourcedEvents?: SourcedEnvelope[];
+  /** Defaults to now; a CI run pins the commit timestamp so the same commit hashes identically. */
+  submittedAt?: string;
 }): EvidenceManifest {
   return {
     version: 1,
     agreementId: input.agreementId,
     milestoneId: input.milestoneId,
     submittedBy: input.submittedBy,
-    submittedAt: new Date().toISOString(),
+    submittedAt: input.submittedAt ?? new Date().toISOString(),
     deliverables: input.deliverables,
     metrics: input.metrics ?? {},
     attachments: input.attachments ?? [],
