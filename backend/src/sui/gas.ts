@@ -23,8 +23,9 @@ export const MIN_DRAFT_GAS_BUDGET_MIST = 2n * MEASURED_DRAFT_GAS_MIST;
 export const DEFAULT_DRAFT_GAS_BUDGET_MIST = 20_000_000n;
 
 export function draftGasBudget(configured = process.env.DRAFT_GAS_BUDGET_MIST): bigint {
-  if (!configured) return DEFAULT_DRAFT_GAS_BUDGET_MIST;
-  const parsed = /^\d+$/.test(configured.trim()) ? BigInt(configured.trim()) : 0n;
+  const trimmed = configured?.trim() ?? "";
+  if (!trimmed || ![...trimmed].every(isDigit)) return DEFAULT_DRAFT_GAS_BUDGET_MIST;
+  const parsed = BigInt(trimmed);
   return parsed > MIN_DRAFT_GAS_BUDGET_MIST ? parsed : DEFAULT_DRAFT_GAS_BUDGET_MIST;
 }
 
@@ -106,14 +107,34 @@ export function gasShortfallFromSdkError(
   args: { address: string; balanceMist: bigint; budgetMist: bigint },
 ): InsufficientSuiGasError | null {
   const message = error instanceof Error ? error.message : String(error);
+  // Substring checks, not regexes: the message is SDK output and a regex over it is a parsing surface
+  // nothing here needs.
+  const lower = message.toLowerCase();
   const isGasSelection =
-    /Unable to perform gas selection/i.test(message) ||
-    /insufficient SUI balance/i.test(message) ||
-    /required budget/i.test(message);
+    lower.includes("unable to perform gas selection") ||
+    lower.includes("insufficient sui balance") ||
+    lower.includes("required budget");
   if (!isGasSelection) return null;
-  const required = /(?:required budget|required amount)[^\d]*(\d+)/i.exec(message)?.[1];
-  const budgetMist = required ? BigInt(required) : args.budgetMist;
+  const budgetMist = requiredBudgetFrom(message) ?? args.budgetMist;
   return new InsufficientSuiGasError({ ...args, budgetMist, cause: firstLine(message) });
+}
+
+/** The budget the node complained about, read as the digits after "required budget". */
+function requiredBudgetFrom(message: string): bigint | null {
+  for (const marker of ["required budget", "required amount"]) {
+    const at = message.toLowerCase().indexOf(marker);
+    if (at === -1) continue;
+    let start = at + marker.length;
+    while (start < message.length && !isDigit(message[start])) start++;
+    let end = start;
+    while (end < message.length && isDigit(message[end])) end++;
+    if (end > start) return BigInt(message.slice(start, end));
+  }
+  return null;
+}
+
+function isDigit(char: string | undefined): boolean {
+  return char !== undefined && char >= "0" && char <= "9";
 }
 
 function firstLine(message: string): string {
