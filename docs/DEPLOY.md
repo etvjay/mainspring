@@ -418,3 +418,36 @@ exist in that form. The operational rule that follows:
 Prices move; treat these as the shape, not a quote. All three paths keep Sui gas and Walrus storage
 separate from hosting: a receipt costs ~0.0183 WAL + ~0.0002 SUI, so a few USDC of SUI covers hundreds of
 judging runs.
+
+## Backups and monitoring (as deployed)
+
+Two jobs on the host, both installed under `/etc/cron.d` and both exercised, not just written.
+
+**Backup — `/usr/local/bin/mainspring-backup`, nightly 03:17 UTC.** Writes
+`/srv/backups/state-<stamp>.json.gz` and `/srv/backups/mainspring-<stamp>.sql.gz`, keeps 14 days.
+
+The JSON file is the one that matters right now, and that is a finding rather than a preference: the
+server constructs `new Store()` in `backend/src/index.ts` unconditionally, so `DATABASE_URL` being set
+does **not** move it onto `PgStore`. Every agreement, receipt, writeback and envelope lives in
+`/data/state.json`. Postgres has the right schema and zero rows. Both are dumped — the `pg_dump` so a
+restore path exists the day the server starts using `PgStore`, the JSON so today's data is actually
+recoverable. Verified by gunzipping the dump and re-parsing it: 44 agreements, 55 events, 55
+writebacks.
+
+**Watchdog — `/usr/local/bin/mainspring-watchdog`, every 5 minutes.** Alerts on: API unreachable or
+`ok != true`, any unhandled rejection or uncaught exception, `subscriber.errors > 0`,
+`chainLogs.failures > 0`, subscriber not running, an Arc cursor more than ~3000 blocks behind head, a
+container not `healthy`, and disk at or above 85%. Appends to `/var/log/mainspring-watchdog.log` and
+exits non-zero on an alert.
+
+Both failure modes were verified by feeding the checker synthetic `/health` payloads: subscriber
+errors and a stalled cursor each produce an `ALERT` line and exit 1, a healthy payload produces no line
+and exits 0.
+
+**What this does not do.** The watchdog runs on the box it watches, so it cannot notice the host being
+down. That needs an external uptime check, which is not installed: the honest state is "alerts on
+every condition except the host existing".
+
+**Disk.** The host runs at 82% with mainspring contributing ~5 MB; the pressure is other workloads on
+the same box (`/srv/shrincs-golf-droid` 8.6 GB, `/srv/commit-golf-droid` 8.0 GB). Docker build cache
+was pruned to make headroom. A re-run of `docker builder prune -af` is the recurring fix.
