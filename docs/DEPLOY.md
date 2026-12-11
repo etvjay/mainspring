@@ -38,9 +38,16 @@ Rules that keep it that way:
 - `API_TOKEN_DEMO` and `API_TOKEN_PUBLIC` are public **by design** — they ship inside the console bundle,
   so treat them as disposable and rotate by editing `.env` and restarting. Both are rate-limited and
   scoped (demo: one sandbox agreement; public: drafting only, 5 USDC cap).
-- Rotating the Sui key means a new writer address with no blob history: it needs SUI and WAL
-  (`requestSuiFromFaucetV3`, then `wal_exchange::exchange_all_for_wal`). One receipt costs
-  **18,319,392 WAL units (~0.0183 WAL)** and ~0.0002 SUI in gas.
+- Rotating the Sui key means a new writer address with no blob history: it needs SUI and WAL. **There is no
+  programmatic faucet any more** — `requestSuiFromFaucetV3` answers "CI compatibility is disabled" — so SUI
+  arrives through <https://faucet.sui.io/?network=testnet> and a captcha a person solves. Then swap SUI for
+  WAL inside the running container (`node ops/fund-writer.mjs 0.2`, below). One receipt costs
+  **18,319,392 WAL units (~0.0183 WAL)** and ~0.0002 SUI in gas; one draft costs **3,576,400 MIST
+  (~0.0036 SUI)**, measured over 50 consecutive drafts.
+- **Every secret path is asserted to be a regular file at startup.** A missing bind-mount source is not an
+  error to Docker: it creates an empty *directory* at the mount target, and the API then dies with
+  `EISDIR: illegal operation on a directory, read`. The process now refuses to start with the path, the
+  reason and the fix in one line (see the first-deploy section below).
 
 ## Path 1 — VPS with docker compose (most control, ~$5–15/month)
 
@@ -228,8 +235,27 @@ Four things that will happen and what to do, in the order you will meet them.
 empty wallet, then evidence uploads fail. Costs measured on this deployment: an evidence blob written for
 `termEpochs` (53) needs **~194 M WAL units plus ~0.002 SUI of gas**; a receipt blob (5 epochs, ~250 bytes)
 needs **18.3 M WAL + ~0.0002 SUI**. One evidence upload is about ten receipts — budget WAL by uploads, not by
-flows, and keep a day's worth ahead. Top up with `requestSuiFromFaucetV3` for SUI, then swap inside the
-running container:
+flows, and keep a day's worth ahead.
+
+**Funding is a person with a captcha, not a script.** The Sui faucet's programmatic path is gone:
+`requestSuiFromFaucetV3` now answers `CI compatibility is disabled`. SUI therefore comes from
+<https://faucet.sui.io/?network=testnet> typed in by a human, or from any other funded Sui address. That
+makes a dry wallet a scheduling problem, so `/health` reports it instead of leaving it to the next 500:
+
+```bash
+curl -fsS "$API/health" | jq .wallet
+# {"address":"0x325f…4c6c","sui":{"mist":"1768133945","sui":"1.768133945"},
+#  "wal":{"units":"2522866905","wal":"2.522866905"},"draftGasBudgetMist":"20000000",
+#  "warnings":[],"cached":false}
+```
+
+`warnings` carries `SUI_LOW` under 0.1 SUI (≈28 drafts of headroom), `WAL_LOW` under 200 M WAL units (one
+53-epoch evidence blob is ~194 M), and `BALANCES_UNAVAILABLE` when the RPC cannot be read — an unknown
+funding state is never reported as healthy. The same warning is written to the log at boot and every
+10 minutes, so `docker compose logs api | grep walletWarning` finds a drying wallet on a host nobody is
+watching. Balances are cached for 30 seconds so `/health` stays cheap.
+
+Then swap SUI for WAL inside the running container:
 
 ```bash
 docker compose -f deploy/docker-compose.prod.yml exec api node ops/fund-writer.mjs 0.2
@@ -241,6 +267,34 @@ The script exists because the obvious call does not work first time: `wal_exchan
 returns a `Coin<WAL>` that must be transferred back to the sender or the PTB fails resolution with
 `UnusedValueWithoutDrop`, and the shared `Exchange` object is non-generic — passing a type argument gives
 `VMVerificationOrDeserializationError`.
+
+**A draft pays Sui gas, and the budget is set near the measured cost.** Creating the per-agreement Seal
+policy object is the one Sui transaction the API sends for a draft. It was budgeted at 80,000,000 MIST
+(0.08 SUI) — 22x what it costs — and the node refuses to select gas when the budget exceeds the balance, so a
+writer holding 0.0608 SUI could not draft at all:
+
+```
+Unable to perform gas selection due to insufficient SUI balance … required budget 80000000
+```
+
+50 consecutive drafts from the writer each consumed **3,576,400 MIST** (1,000,000 computation at a 1000 MIST
+gas price, 2,576,400 storage, no rebate). The budget is now **20,000,000 MIST (0.02 SUI)**, 5.6x the measured
+cost: enough that a draft cannot fail on gas if the reference gas price rises ~19x, low enough that a
+thinly-funded writer can still draft. Override it with `DRAFT_GAS_BUDGET_MIST`; anything at or below 2x the
+measured cost (7,152,800 MIST) is refused and the default is used instead. When the balance is anyway short,
+the draft answers **503** with the numbers instead of a raw SDK string:
+
+```json
+{
+  "error": "the Sui writer 0x325f…4c6c holds 0.011 SUI but a draft needs a gas budget of 0.02 SUI (short by 0.009 SUI); fund it at https://faucet.sui.io/?network=testnet",
+  "code": "SUI_GAS_SHORTFALL",
+  "address": "0x325f…4c6c",
+  "balanceMist": "11000000",
+  "requiredMist": "20000000",
+  "shortfallMist": "9000000",
+  "fix": "send SUI to 0x325f…4c6c on Sui testnet (https://faucet.sui.io/?network=testnet); the faucet needs a person for its captcha"
+}
+```
 
 **Take the WAL coin type from a coin object, not from memory.** The balance query and the PTB both need the
 exact type string, and it differs per network:
@@ -276,9 +330,35 @@ and exit code 78 rather than starting a service that cannot write receipts:
 ```
 
 Fix: `sudo chown 1000:1000 FILE && sudo chmod 400 FILE`. On Render and Fly, write the key through the
-platform shell as the runtime user. Second most likely: TLS proxying that buffers, which kills the SSE feed
-the console keeps open — `deploy/Caddyfile` sets `flush_interval -1` and no read timeout on `/api/events`
-for exactly that reason; copy those two lines into any other proxy.
+platform shell as the runtime user.
+
+**The Sui key path is a directory, not a file.** Standing the stack up from a worktree that had no
+`deploy/secrets/` made Docker create `deploy/secrets/sui.key` as an empty directory on the host, mounted it
+at `/run/secrets/sui.key`, and the API died reading it:
+
+```
+EISDIR: illegal operation on a directory, read
+```
+
+Docker creates a bind-mount target when the source path does not exist, and a directory is what it creates.
+The service now checks `SUI_KEY_FILE` (and the fallback `DATA_DIR/keys.json` / `DATA_DIR/sui.key`) before
+reading it, and exits 1 with the path, the cause and the fix instead of an `EISDIR` stack:
+
+```
+/run/secrets/sui.key (SUI_KEY_FILE) is a directory, not a file, so the Sui key that writes evidence to
+Walrus and decrypts it for evaluation cannot be read. Docker creates an empty directory at a bind-mount
+target when the host path does not exist — an absent secret file, not a broken key. Fix: create the host
+file behind this mount (for the compose stack: sudo install -m 0400 -o 1000 -g 1000 ./secrets/sui.key
+deploy/secrets/sui.key), remove the empty directory inside the container with docker compose down, then
+start again
+```
+
+The guard lives in `backend/src/startup/secret-files.ts`; `backend/test/secret-files.test.ts` covers the
+directory, the missing file and a symlinked key.
+
+Second most likely: TLS proxying that buffers, which kills the SSE feed the console keeps open —
+`deploy/Caddyfile` sets `flush_interval -1` and no read timeout on `/api/events` for exactly that reason;
+copy those two lines into any other proxy.
 
 ## Evidence expiry is unix seconds, and the readers tolerate the old milliseconds
 

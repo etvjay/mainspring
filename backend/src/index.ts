@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   AGREEMENT_TERMS_TYPES,
   ARC_CHAIN,
@@ -33,7 +33,16 @@ import { type CompileResult, compileAgreement, refusedCompile } from "./policy/c
 import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
 import { SealRegistry } from "./seal/principal.ts";
+import { SecretFileError, assertRegularSecretFile } from "./startup/secret-files.ts";
 import { Store } from "./store/index.ts";
+import {
+  SUI_COIN_TYPE,
+  WAL_COIN_TYPE,
+  assertSufficientGas,
+  draftGasBudget,
+  gasShortfallFromSdkError,
+} from "./sui/gas.ts";
+import { WalletStatus } from "./sui/wallet.ts";
 import { evaluateEvidence } from "./verifier/engine.ts";
 import { WalrusStore } from "./walrus/uploader.ts";
 
@@ -50,6 +59,15 @@ const store = new Store();
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+/** A path that is a regular file (or a symlink to one); a directory here is the EISDIR trap, not data. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** Party addresses for labelling only; no key material is used by this process. */
@@ -89,60 +107,127 @@ function loadRegistry(): `0x${string}` {
   return REGISTRY_ADDRESS;
 }
 
-/** The Sui principal that writes to Walrus and holds the verifier's Seal decryption capability. */
+/**
+ * The Sui principal that writes to Walrus and holds the verifier's Seal decryption capability.
+ *
+ * The path is checked as a regular file first: a missing bind-mount source becomes an empty directory
+ * inside the container, and reading it fails with EISDIR, which names neither the file nor the cause.
+ */
 function loadSuiKeypair(): Ed25519Keypair {
-  if (process.env.SUI_KEY_FILE) {
-    const explicit = fromRoot(process.env.SUI_KEY_FILE);
-    if (!existsSync(explicit)) fail(`missing ${process.env.SUI_KEY_FILE} (SUI_KEY_FILE)`);
-    return Ed25519Keypair.fromSecretKey(readFileSync(explicit, "utf8").trim());
-  }
-  const keysFile = `${config.dataDir}/keys.json`;
-  const recorded = existsSync(keysFile)
-    ? (JSON.parse(readFileSync(keysFile, "utf8")) as { suiKeyFile?: string }).suiKeyFile
+  const recorded = isFile(`${config.dataDir}/keys.json`)
+    ? (JSON.parse(readFileSync(`${config.dataDir}/keys.json`, "utf8")) as { suiKeyFile?: string }).suiKeyFile
     : undefined;
-  const candidate = fromRoot(recorded ?? `${config.dataDir}/sui.key`);
-  if (!existsSync(candidate)) {
-    fail(`missing ${candidate}: set SUI_KEY_FILE to the Sui key that writes to Walrus and decrypts evidence`);
+  const candidate = process.env.SUI_KEY_FILE
+    ? { path: fromRoot(process.env.SUI_KEY_FILE), envVar: "SUI_KEY_FILE" }
+    : {
+        path: fromRoot(recorded ?? `${config.dataDir}/sui.key`),
+        envVar: recorded ? "keys.json:suiKeyFile" : "DATA_DIR/sui.key",
+      };
+  assertRegularSecretFile(candidate.path, {
+    envVar: candidate.envVar,
+    purpose: "Sui key that writes evidence to Walrus and decrypts it for evaluation",
+  });
+  return Ed25519Keypair.fromSecretKey(readFileSync(candidate.path, "utf8").trim());
+}
+
+/**
+ * A secret file that is not a file is fatal and must read as one plain line with a non-zero exit, not as a
+ * guarded uncaughtException: the process guard keeps long-lived work alive, and a boot failure is not that.
+ */
+function loadSuiKeypairOrDie(): Ed25519Keypair {
+  try {
+    return loadSuiKeypair();
+  } catch (error) {
+    if (error instanceof SecretFileError) fail(error.message);
+    fail(`cannot load the Sui key: ${error instanceof Error ? error.message : String(error)}`);
   }
-  return Ed25519Keypair.fromSecretKey(readFileSync(candidate, "utf8").trim());
 }
 
 const registry = loadRegistry();
 const arc = new ArcClient(registry);
 const seal = new SealRegistry();
-const suiKeypair = loadSuiKeypair();
+const suiKeypair = loadSuiKeypairOrDie();
 const walrus = new WalrusStore(suiKeypair);
 const subscriber = new Subscriber({ arc, walrus, store });
 const actors = loadActors();
 
+/**
+ * Create the per-agreement Seal policy object, the one Sui transaction this service sends.
+ *
+ * Gas selection rejects a transaction whose budget exceeds the sender's balance regardless of what the
+ * transaction costs, so the budget is near the measured cost (see `sui/gas.ts`) and a shortfall is
+ * answered as a typed 503 with the address and the number to fund, not as a raw SDK string.
+ */
 async function createSealPolicy(commitment: Buffer, members: string[]): Promise<string> {
   const tx = new Transaction();
   tx.moveCall({
     target: `${config.sui.packageId}::policy::new_policy`,
     arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", members)],
   });
-  tx.setGasBudget(80_000_000n);
-  const result = (await seal.suiClient.core.signAndExecuteTransaction({
-    transaction: tx,
-    signer: suiKeypair,
-    include: { effects: true, objectTypes: true },
-  })) as unknown as {
+  const walletAddress = suiKeypair.toSuiAddress();
+  const budget = draftGasBudget();
+  tx.setGasBudget(budget);
+  const balanceOf = async () => {
+    const { balance } = await seal.suiClient.core.getBalance({ owner: walletAddress, coinType: SUI_COIN_TYPE });
+    return BigInt(balance.balance);
+  };
+  // Fail with the funding numbers before the SDK fails with a sentence.
+  let balanceMist = 0n;
+  try {
+    balanceMist = await balanceOf();
+  } catch {
+    /* an unreadable balance is not a reason to block a draft; the SDK check below still applies */
+  }
+  if (balanceMist > 0n) assertSufficientGas({ address: walletAddress, balanceMist, budgetMist: budget });
+  type Executed = {
     Transaction?: {
       effects?: {
         changedObjects?: Array<{ objectId: string; idOperation?: string; outputOwner?: { $kind?: string } }>;
       };
     };
   };
-  const changed = result.Transaction?.effects?.changedObjects ?? [];
+  let executed: Executed;
+  try {
+    executed = (await seal.suiClient.core.signAndExecuteTransaction({
+      transaction: tx,
+      signer: suiKeypair,
+      include: { effects: true, objectTypes: true },
+    })) as unknown as Executed;
+  } catch (error) {
+    // The balance read can be older than the spend, and the SDK's own gas selection is authoritative.
+    const observed = balanceMist > 0n ? balanceMist : await balanceOf().catch(() => 0n);
+    const shortfall = gasShortfallFromSdkError(error, {
+      address: walletAddress,
+      balanceMist: observed,
+      budgetMist: budget,
+    });
+    if (shortfall) throw shortfall;
+    throw error;
+  }
+  const changed = executed.Transaction?.effects?.changedObjects ?? [];
   const created = changed.find((c) => c.outputOwner?.$kind === "Shared" || c.idOperation === "Created");
   if (!created) throw new Error("could not determine EvidencePolicy object id");
   return created.objectId;
 }
 
+/**
+ * SUI and WAL for the writer. The faucet has no programmatic path any more, so a dry wallet is a human
+ * task; reporting it in `/health` is what makes it visible before a judge's draft fails.
+ */
+const wallet = new WalletStatus({
+  address: suiKeypair.toSuiAddress(),
+  draftGasBudget,
+  balance: async (coinType) => {
+    const { balance } = await seal.suiClient.core.getBalance({ owner: suiKeypair.toSuiAddress(), coinType });
+    return BigInt(balance.balance);
+  },
+});
+
 const api = {
   registry,
   // Which compiler a compile request will use, so /health reports the active one rather than a guess.
   compiler: () => describeCompiler(),
+  wallet: () => wallet.get(),
   listAgreements: () => ({ agreements: store.listAgreements() }),
   getAgreement: (id: string) => store.getAgreement(id),
   // The writeback is part of a receipt's story: indexed on Arc, then written to Walrus. Exposing it lets a
@@ -236,8 +321,6 @@ const api = {
     const agreementId = keccak256(toHex(`${String(body.title ?? "agreement")}:${Date.now()}`));
     const policyVersion = 1;
     const commitment = Buffer.from(keccak256(toHex(`${agreementId}:policy:v${policyVersion}`)).slice(2), "hex");
-    const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
-
     // A policy compiled from prose carries its own commitment: the rubric's hash IS the registry's
     // policyHash, so the chain stores the freeze and a verifier can prove which rubric it settled.
     const suppliedRubric = body.rubric as Rubric | undefined;
@@ -259,9 +342,11 @@ const api = {
       policyHash = keccak256(toHex(`${config.sui.packageId}:v${policyVersion}`));
     }
 
+    // Spend guard before the Sui transaction: a draft that cannot be registered must not pay for a Seal
+    // policy object first. The demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
     const total = amounts.reduce((sum, a) => sum + a, 0n);
-    // Spend guard: the demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
     assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(payer as `0x${string}`) });
+    const policyObjectId = await createSealPolicy(commitment, [payee, verifier]);
 
     const milestone = (id: number): MilestoneRecord => ({
       id,
@@ -644,6 +729,10 @@ const api = {
 };
 
 subscriber.start();
+// Check the writer's funding at boot and every 10 minutes after: the warnings go to the log as well as
+// to /health, so a drying wallet shows up even when nobody is reading the endpoint.
+void wallet.refresh();
+setInterval(() => void wallet.refresh(), 10 * 60_000).unref();
 const { server } = createApi(api, subscriber, config.port, {
   apiTokens: {
     party: config.apiTokens.party,
