@@ -6,7 +6,7 @@ PNPM := pnpm
 FORGE := forge
 SEMGREP_CONFIGS := --config p/typescript --config p/secrets --config p/nodejsscan
 
-.PHONY: install verify contracts deploy-env audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
+.PHONY: install verify contracts policy deploy-env audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
 
 install:
 	$(PNPM) install --frozen-lockfile
@@ -19,6 +19,11 @@ verify: contracts deploy-env
 
 contracts:
 	cd contracts && $(FORGE) fmt --check && $(FORGE) test
+
+## The Seal policy source must keep compiling to the bytecode deployed on Sui testnet.
+policy:
+	cd packages/seal-policy && sui move test && sui move build
+	node scripts/check-seal-policy.mjs
 
 ## The optional policy compiler must be forwarded by the deploy file, not by a hand edit on the host.
 deploy-env:

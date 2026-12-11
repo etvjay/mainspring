@@ -21,3 +21,6 @@ api.log
 # Deployment kit: real values live on the host, never in git.
 deploy/.env
 deploy/secrets/
+
+# Move build output (packages/seal-policy)
+packages/seal-policy/build/
