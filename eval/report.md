@@ -1,5 +1,12 @@
 # Mainspring — evaluation report
 
+> **Stale.** This report was generated on 2026-12-09 against `main@10297c9` and the **superseded**
+> registry `0xe061688ea455d9b13801f7b52b99407d9514ad62`. `main` has moved a long way since — the
+> registry was redeployed at `0xda9B33c3122f706EEc69c804ad920736C4499CBf`, the event envelope and
+> deterministic ids landed, and the unattended attestation now runs in CI (see
+> `docs/AUTOMATED-VERIFIER.md`). The 83.8% below is a record of that head, not a statement about the
+> current tree. Re-run `eval/` against `main` before quoting a score.
+
 Generated 2026-12-09T15:30:42.530Z from a fresh clone of `daa976aca997` (eval: score the aligned tree (main 10297c9, bundle index-DCKPXs5d.js)).
 
 **Overall: 83.8%** — passing 29 of 33 criteria.
