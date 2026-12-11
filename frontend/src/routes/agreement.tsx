@@ -408,7 +408,15 @@ export default function AgreementRoute() {
                 <span className="text-muted-foreground">Evidence policy</span>
                 <span className="font-mono text-[10px] text-foreground">{agreement.policy.version}</span>
               </div>
-              <p className="pt-1 text-[10px] leading-relaxed text-[var(--muted-2)]">
+              <p className="border-t border-[var(--line)] pt-2 text-[10px] leading-relaxed text-[var(--muted-2)]">
+                Public on Arc: party addresses, stage amounts, the policy hash, the evidence commitment and
+                every deadline. Private: the manifest contents — the evidence itself is sealed with Seal and
+                readable only by a party the policy authorizes.{" "}
+                <Link to="/chain" className="text-foreground hover:text-[var(--gold)]">
+                  What an observer can see
+                </Link>
+              </p>
+              <p className="text-[10px] leading-relaxed text-[var(--muted-2)]">
                 Last movement {relativeTime(agreement.updatedAt, now)}.
               </p>
             </CardContent>

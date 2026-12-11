@@ -63,6 +63,20 @@
         "the published demo agreement 0x7c29844b97daf3b63738eb9819fe42b4e8826b008e39506eba841a08d7ee6505 reads stages(…,0) state 4 (PAID), amount 50000",
         "so the cycle reached the same terminal state on at least two agreements besides the one measured row by row, and the API lists 24 agreements in status COMPLETE with stages SETTLED"
       ]
+    },
+    "S6": {
+      "verdict": "pass",
+      "verifiedAt": "2026-12-12T00:40:00+01:00",
+      "by": "read at this commit of the built console rendered in a browser (/app/chain and /app/agreements/agr_2401) plus README.md §Verification and security gates, checked against the S6 criterion; this is an agent read, not a person's browser session",
+      "evidence": [
+        "chain-state.tsx, panel intro: \"Arc is a public EVM chain. Everything the registry writes is readable by anyone with a block explorer — Mainspring keeps evidence private by sealing it, not by hiding the transaction.\"",
+        "chain-state.tsx, Public list: \"Payer, payee, verifier and registry addresses, plus every sender and recipient on a USDC transfer.\" / \"Per-stage amounts and the escrow total, in USDC.\" / \"The policy hash and policy version each agreement settled under.\" / \"The evidence commitment — keccak256(manifest) — recorded per stage.\" / \"The action sequence (open, submit, attest, withdraw) and the order it ran in.\" / \"Timing: agreement end, evidence expiry, submitted-at, and every block timestamp.\" / \"Every transaction hash and event log.\"",
+        "chain-state.tsx, Private list: \"The manifest contents. Evidence is sealed with Seal and stored on Walrus as ciphertext, and only a party the policy authorizes can decrypt it.\"",
+        "chain-state.tsx, closing line: \"A commitment proves the evidence existed without publishing it. That is the entire privacy claim — the chain itself hides nothing.\"",
+        "agreement.tsx, Chain footprint card: \"Public on Arc: party addresses, stage amounts, the policy hash, the evidence commitment and every deadline. Private: the manifest contents — the evidence itself is sealed with Seal and readable only by a party the policy authorizes.\"",
+        "README.md §Verification and security gates: \"Arc is a public EVM chain and the registry hides nothing on it: anyone with a block explorer can read the payer, payee, verifier and registry addresses; the per-stage USDC amounts and every withdrawal; the policy hash and policy version; each evidence commitment (`keccak256(manifest)`); the action sequence; the deadlines; and every transaction hash.\"",
+        "rendered read 2026-12-12T00:34Z against `pnpm --filter @mainspring/console build` output: /app/chain renders the heading \"What is public on Arc\" above both lists, and an agreement page renders the Chain footprint sentence above its funding-tx link"
+      ]
     }
   }
 }
