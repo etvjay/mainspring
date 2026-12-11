@@ -114,6 +114,15 @@ make audit    # slither, semgrep, gitleaks, pnpm audit, licences, pins, coverage
 retention bounds from the live contract and compares them to the source constants, so a rebuild
 cannot drift from what is deployed without failing a test.
 
+**What is public on Arc.** Arc is a public EVM chain and the registry hides nothing on it: anyone with a
+block explorer can read the payer, payee, verifier and registry addresses; the per-stage USDC amounts
+and every withdrawal; the policy hash and policy version; each evidence commitment
+(`keccak256(manifest)`); the action sequence; the deadlines; and every transaction hash. What is private
+is the manifest's *contents* — evidence is sealed with Seal and stored on Walrus as ciphertext, and only
+a party the policy authorizes can decrypt it. The commitment proves the evidence existed without
+publishing it: that is the whole privacy claim, and the console states the same on `/chain` and on every
+agreement page.
+
 ## Policies: prose to a signed rubric
 
 A policy can be written as prose and compiled into a rubric of checkable clauses — `mechanical`

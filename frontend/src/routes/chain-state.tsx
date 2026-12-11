@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   CircleAlert,
+  Eye,
   ExternalLink,
   Link2,
   Loader2,
@@ -98,6 +99,58 @@ export default function ChainStateRoute() {
           </div>
         ))}
       </div>
+
+      <Card className="mb-4">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2">
+            <Eye className="size-3.5 text-muted-foreground" aria-hidden />
+            What is public on Arc
+          </CardTitle>
+          <p className="max-w-3xl text-[11px] leading-relaxed text-muted-foreground">
+            Arc is a public EVM chain. Everything the registry writes is readable by anyone with a block
+            explorer — Mainspring keeps evidence private by sealing it, not by hiding the transaction.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Badge variant="gold">Public — anyone with a block explorer</Badge>
+            <ul className="mt-2 space-y-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+              {[
+                "Payer, payee, verifier and registry addresses, plus every sender and recipient on a USDC transfer.",
+                "Per-stage amounts and the escrow total, in USDC.",
+                "The policy hash and policy version each agreement settled under.",
+                "The evidence commitment — keccak256(manifest) — recorded per stage.",
+                "The action sequence (open, submit, attest, withdraw) and the order it ran in.",
+                "Timing: agreement end, evidence expiry, submitted-at, and every block timestamp.",
+                "Every transaction hash and event log.",
+              ].map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span className="mt-[5px] size-1 shrink-0 rounded-full bg-[var(--gold)]" aria-hidden />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <Badge variant="violet">Private — only a party the policy authorizes</Badge>
+            <ul className="mt-2 space-y-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+              {[
+                "The manifest contents. Evidence is sealed with Seal and stored on Walrus as ciphertext, and only a party the policy authorizes can decrypt it.",
+                "Anything that never reached the chain: draft prose, party names, and the sealed files themselves.",
+              ].map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span className="mt-[5px] size-1 shrink-0 rounded-full bg-[var(--violet)]" aria-hidden />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-[10px] leading-relaxed text-[var(--muted-2)] sm:col-span-2">
+            A commitment proves the evidence existed without publishing it. That is the entire privacy claim —
+            the chain itself hides nothing.
+          </p>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
