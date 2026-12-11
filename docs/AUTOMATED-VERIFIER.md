@@ -15,12 +15,16 @@ Everything below was executed on Arc testnet and Walrus testnet; the transaction
 
 | Role | Address | Holds | May do |
 | --- | --- | --- | --- |
-| Verifier | `0xf8B339cD19c96a14371Ae6469Ff4dEF49B6E970D` | `MAINSPRING_VERIFIER_KEY` (Arc) | Sign `EventAttestation` for this agreement. Nothing else — it cannot commit evidence, open a stage, or move funds. |
-| Contractor | `0x20346CA16072E8CDC2b22054bbf9813e9d597f02` | `MAINSPRING_CONTRACTOR_KEY` (Arc) | Open the stage, commit the evidence commitment, withdraw a settled stage. |
+| Verifier | `0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD` | `MAINSPRING_VERIFIER_KEY` (Arc) | Sign `EventAttestation` for an agreement it is named on. Nothing else — it cannot commit evidence, open a stage, or move funds. |
+| Contractor | `0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5` | `MAINSPRING_CONTRACTOR_KEY` (Arc) | Open the stage, commit the evidence commitment, withdraw a settled stage. |
 
-The payer of the proof agreement is `0x4671d7f3925f28b723C45c5d2a454aaa226Da7D8` (not a workflow
-secret: it funded the escrow once, at registration). The registrar of the workflow is the contractor,
-because committing evidence is the contractor's act, not the verifier's.
+The payer of the CI attesting agreement is `0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399` (not a
+workflow secret: it funded the escrow once, at registration). The registrar of the workflow is the
+contractor, because committing evidence is the contractor's act, not the verifier's.
+
+These are the addresses in the live descriptor. Earlier rounds of this document named
+`0xf8B339…`/`0x20346CA…`, which belong to the superseded `0xe061…` deployment and were never the keys
+the repository secrets hold.
 
 Three identities share the job because the protocol splits them: the Seal reader decrypts (a Sui
 identity), the contractor commits, the verifier attests. A single key holding all three would make the
@@ -113,6 +117,15 @@ workflow can bolt on. Until then, treat the verifier address as a trusted oracle
 A second limitation: with `MAINSPRING_WALRUS_UPLOAD=publisher`, the publisher owns the Blob object, so
 retention is not ours to extend. With `sdk`, the writer key owns it but CI must hold WAL.
 
+**A third: settlement credits, it does not transfer.** `attest` with `ACTION_APPROVE` sets the stage
+`SETTLED` and, when `FLAG_RELEASE_ON_APPROVAL` is set, adds the stage amount to
+`pendingWithdrawals[payee]`. It moves no tokens. The payee calls `withdraw()` separately, and only that
+call executes `usdc.transfer`. This is deliberate — a pull-payment pattern, so a reverting or
+gas-hungry payee cannot block the attestation that everyone else is waiting on — but it means "the
+stage settled on its own" and "the payee got paid on its own" are different sentences. This workflow
+makes the first true and leaves the second to the payee. Automating it would mean a keeper holding the
+payee's key, which is a different trust decision, not a missing feature.
+
 ## Running it
 
 ```bash
@@ -137,9 +150,12 @@ The action is `rule.approved ? APPROVE : REJECT`; a failing rule produces a `REJ
 chain, not silence. The workflow exits 0 with `action: 2`, because recording the verdict *is* the job;
 the test step is what goes red when the code is wrong.
 
-## The testnet proof
+## The historical proof (superseded registry)
 
-Registry `0xe061688ea455d9b13801f7b52b99407d9514ad62` (chain 5042002). Two agreements, same keys.
+This section records the runs that established the pipeline locally against the **superseded**
+registry `0xe061688ea455d9b13801f7b52b99407d9514ad62`. Kept because the accept and reject paths were
+both proved here, and the transaction trail is the evidence. The live registry is
+`0xda9B33c3122f706EEc69c804ad920736C4499CBf` and the current proof is the unattended run above.
 
 **Agreement A** `0xd7833822befe585dd4f0920e8f067b73c8bd8275500ea78efbcbb06e8beecc3e` — two stages of
 0.05 USDC, rule `metrics.testsPassing >= 1`, `termEpochs` 41. Seal policy object
@@ -180,9 +196,30 @@ already SETTLED"`, `txs: []`, exit 0. The second run of Agreement B did the same
 Spend: 0.15 USDC of escrow (0.10 withdrawn back to the contractor, 0.05 still escrowed in the rejected
 agreement) plus ~0.08 USDC of gas across both agreements. Well inside the 1.0 USDC cap.
 
-## What still needs a real runner
+## The unattended run, on a real runner
 
-The workflow file itself was not executed on GitHub Actions from this machine: the YAML parses, the CLI it
-calls runs end to end against testnet, and the test commands are the ones the repo already uses, but the
-runner-specific parts are unverified — secret injection, `$RUNNER_TEMP` paths, the `inputs.*` expressions,
-the artifact upload, and the step summary. The first real `workflow_dispatch` is the test of those.
+The section that used to sit here said the workflow had never run on GitHub Actions. It has now run
+four times, and two of those were green.
+
+**The first real attestation with no operator.** PR #7 repointed the descriptor at a freshly
+provisioned agreement on the live registry, so the verifier named in the config is the address the
+repository secret holds. Merging it pushed to `main`, which fired `verify` with `dry_run` false.
+
+| | |
+| --- | --- |
+| run | `48877059641` on `c0ebfd3` |
+| agreement | `0xa760a78b39f70901b6a7de52293214c8ed23b17927078a376543246bbad1eef5` |
+| evidence → Walrus | blob `AkaBMDltHznLvPyRAd0cSWNYhWtenWkcXFjcFnR4BOs`, 12,122 B, expiry 1800566095 |
+| submitEvidence | `0xf339bbbf150f296c30ad7b08320cfdea56dd92934c720453d16b278e62a04648` |
+| evaluate | `approved: true`, `testsPassing: 324` |
+| attest | `0x848c83bd00464d311821df3ad79c93732b41677c5c2dacefbc2ecb30b884f5a2`, action 1, sequence 2 |
+| result | outcome `attested`, stage 0 `SETTLED`, `pendingWithdrawals[contractor]` = 0.01 USDC |
+
+No human invoked a key for that run. The subscriber then indexed the `ExecutionReceipt` at
+`21:15:16Z` — after the `21:15:14Z` attestation — and wrote receipt blob
+`pA9QI38TcA1T0dscsV60CqrpshVuVNbBvr2FFz1MCVI` (endEpoch 613), so the read side of the loop closed
+on its own too.
+
+**What is still not automated.** The trigger is `push: [main]`, not a schedule: there is no `cron`
+anywhere in this repository, so a commit starts a run rather than a clock. And settlement *credits*
+the contractor; the transfer needs a separate `withdraw()` call (see "The honest limitation" below).
