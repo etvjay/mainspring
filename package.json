@@ -22,7 +22,8 @@
     "demo": "pnpm --filter @mainspring/backend demo",
     "demo:invoice": "pnpm --filter @mainspring/backend demo:invoice",
     "deploy:arc": "pnpm --filter @mainspring/backend deploy:arc",
-    "dev:site": "pnpm --filter @mainspring/site dev"
+    "dev:site": "pnpm --dir web dev",
+    "build:site": "pnpm --dir web build"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",

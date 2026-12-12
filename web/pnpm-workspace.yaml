@@ -1,0 +1,5 @@
+# The site is its own workspace root: it installs with `cd web && pnpm install`, and the repository's
+# protocol workspace above it neither builds nor audits it.
+allowBuilds:
+  esbuild: true
+  sharp: true

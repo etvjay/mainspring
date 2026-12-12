@@ -82,6 +82,9 @@ cd web && pnpm install && pnpm build     # static dist/ — no server, no API, n
 pnpm dev:site                            # http://localhost:4321
 ```
 
+`web/` carries its own `pnpm-lock.yaml` and is its own workspace root, so the protocol's `pnpm -w`
+gates and its `pnpm audit` never see the site's dependency tree. CI builds it in the `site` job.
+
 ## Archived console
 
 `legacy/frontend/` holds the React 19 + Vite console that used to live at `frontend/`. It is kept for

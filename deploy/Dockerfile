@@ -19,12 +19,9 @@ ENV CI=1
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.check.json ./
 COPY backend/package.json backend/
-# The lockfile carries every workspace importer, so the site's manifest has to exist for a frozen
-# install; the filter keeps its Astro toolchain out of this image.
-COPY web/package.json web/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --filter @mainspring/backend...
+    pnpm install --frozen-lockfile
 COPY packages/shared packages/shared
 COPY backend backend
 RUN pnpm --filter @mainspring/shared build \

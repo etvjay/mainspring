@@ -2,7 +2,7 @@
 // toolchain) must be an exact version, and no manifest may float across major versions.
 import { readFileSync } from "node:fs";
 
-const MANIFESTS = ["package.json", "backend/package.json", "packages/shared/package.json"];
+const MANIFESTS = ["package.json", "backend/package.json", "packages/shared/package.json", "web/package.json"];
 const SECURITY_RELEVANT = [/^viem$/, /^@mysten\//, /^pg$/, /^typescript$/, /^@biomejs\//, /^vitest$/];
 
 const floats = (spec) => /^[*]$|^latest$|^>|^>=|^\|\|/.test(spec);

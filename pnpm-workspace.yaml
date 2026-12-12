@@ -1,6 +1,5 @@
 packages:
   - "backend"
-  - "web"
   - "packages/*"
   - "scripts/auto-verify"
 
