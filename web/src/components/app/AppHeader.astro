@@ -1,0 +1,43 @@
+---
+import { copy } from "../../content/copy";
+import { withBase } from "../../lib/url";
+import { ARC } from "../../content/settled";
+
+interface Props {
+  section?: "demo" | "record" | "lab" | "index";
+}
+
+const { section = "index" } = Astro.props;
+
+const nav = [
+  { id: "demo", label: "Demo", href: "/app/demo/" },
+  { id: "record", label: "Record", href: "/app/viewer/" },
+  { id: "lab", label: "Lab", href: "/app/lab/" },
+] as const;
+---
+
+<header class="app-header" data-header>
+  <div class="app-container app-header-grid">
+    <a class="app-wordmark" href={withBase("/")} aria-label={`${copy.header.wordmark} home`}>
+      {copy.header.wordmark}<sup aria-hidden="true">®</sup>
+    </a>
+
+    <nav class="app-nav" aria-label="App sections">
+      {
+        nav.map((item) => (
+          <a href={withBase(item.href)} aria-current={section === item.id ? "page" : undefined}>
+            {item.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <div class="app-header-side">
+      <p class="app-chain-tag">
+        <span class="app-chain-dot" aria-hidden="true"></span>
+        {ARC.chainName} · {ARC.chainId}
+      </p>
+      <a class="app-back" href={withBase("/")}>← Site</a>
+    </div>
+  </div>
+</header>

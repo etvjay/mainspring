@@ -1,5 +1,8 @@
 ---
 import { copy } from "../content/copy";
+import { withBase } from "../lib/url";
+
+const href = (value: string): string => (value.startsWith("#") ? value : withBase(value));
 ---
 
 <header class="site-header" data-header>
@@ -11,7 +14,7 @@ import { copy } from "../content/copy";
     <nav class="header-nav" aria-label="Sections">
       {
         copy.header.nav.map((item) => (
-          <a href={item.href}>{item.label}</a>
+          <a href={href(item.href)}>{item.label}</a>
         ))
       }
     </nav>

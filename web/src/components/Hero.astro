@@ -1,7 +1,9 @@
 ---
 import { copy } from "../content/copy";
+import { withBase } from "../lib/url";
 
 const { eyebrow, headline, subhead, cta } = copy.hero;
+const ctaHref = cta.href.startsWith("#") ? cta.href : withBase(cta.href);
 ---
 
 <section class="hero" id="top">
@@ -14,7 +16,7 @@ const { eyebrow, headline, subhead, cta } = copy.hero;
       </h1>
       <p class="hero-sub" data-animate="fade-up">{subhead}</p>
       <div class="hero-cta" data-animate="fade-up">
-        <a class="pill-cta" href={cta.href}>
+        <a class="pill-cta" href={ctaHref}>
           {cta.label}
           <span aria-hidden="true" class="arrow">→</span>
         </a>

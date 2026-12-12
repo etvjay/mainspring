@@ -1,0 +1,181 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { ARC, FLAGSHIP } from "../../content/settled";
+import { withBase } from "../../lib/url";
+
+const requests = [
+  {
+    n: "01",
+    title: "Compile the clause",
+    method: "POST /api/policies/compile",
+    copy: "Prose becomes a rubric. Every proposed check is grounded against a sentence in the agreement; anything it cannot ground is refused rather than guessed.",
+    body: `{
+  "agreement": "Mobile checkout must feel normal: no horizontal scroll, …"
+}`,
+  },
+  {
+    n: "02",
+    title: "Draft the terms",
+    method: "POST /api/agreements/draft",
+    copy: "Creates the per-agreement Seal policy object on Sui and returns the registration payload. This is the only step that spends a little of the service wallet's SUI.",
+    body: `{
+  "title": "Checkout rebuild, stage 1",
+  "amounts": ["0.02"],
+  "contractor": "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
+  "verifier":   "0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD",
+  "termEpochs": 1,
+  "agreementEndDays": 10
+}`,
+  },
+  {
+    n: "03",
+    title: "Register and escrow",
+    method: "payer's own transaction",
+    copy: "Not an API call. The payer signs registerAgreement(agreementId, payee, verifier, policy) and the USDC moves into the registry. Every settled stage below started with this transaction.",
+    body: `registerAgreement(
+  bytes32 agreementId,
+  address payee,
+  address verifier,
+  Policy  policy        // amounts[], termEpochs, agreementEnd
+)`,
+  },
+  {
+    n: "04",
+    title: "Seal and store the evidence",
+    method: "POST /api/evidence/upload",
+    copy: "Encrypts with Seal, writes the ciphertext to Walrus, returns the commitment and expiry the payee signs. On this deployment the storage write is failing.",
+    outage: true,
+    body: `{
+  "agreementId": "0x…",
+  "milestoneId": 0,
+  "deliverables": ["checkout-v4.zip"],
+  "metrics": { "lcp_ms": 2100 }
+}`,
+  },
+  {
+    n: "05",
+    title: "Commit the proof",
+    method: "POST /api/milestones/:id/commit",
+    copy: "After the payee's own submitEvidence transaction, this mirrors the chain's stage state into the index so the record reads consistently.",
+    body: `{
+  "milestoneId": "0x<agreementId>:0",
+  "txHash": "0x<the payee's submitEvidence transaction>"
+}`,
+  },
+];
+---
+
+<AppLayout
+  title="Write path lab — Mainspring"
+  description="The five requests that take a clause to a settled stage, wired to the live testnet service, with the storage write that is currently unavailable marked where it fails."
+  section="lab"
+>
+  <section class="app-section" data-lab>
+    <div class="app-container">
+      <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">Write path · testnet lab</p>
+      <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
+        Start an agreement, end to end.
+      </h1>
+      <p class="app-lede" data-animate-standalone data-animate="fade-up">
+        These are the five requests that carry a clause to a settled stage, pointed at the live service on
+        Arc testnet. This build ships no key and spends nothing: the panel reads the service for real, and
+        the only request it will send is one you unlock yourself.
+      </p>
+
+      <p class="callout callout--sim" style="max-width:46rem">
+        <span class="callout-tag">Testnet · no funds at risk</span>
+        Registering an agreement and submitting proof are the <strong>parties' own transactions</strong>, signed
+        in their wallets. Nothing on this page can move money on its own. The preflight reads below are live;
+        the request bodies are the exact shapes the service accepts.
+      </p>
+
+      <div class="lab-grid">
+        <div class="dot-plate">
+          {
+            requests.map((request) => (
+              <div class="req-step">
+                <div class="req-top">
+                  <span class="req-num">{request.n}</span>
+                  <span class="req-title">{request.title}</span>
+                  <span class="req-method">{request.method}</span>
+                </div>
+                <p class="req-copy">{request.copy}</p>
+                <pre class="req-body">{request.body}</pre>
+                {request.outage && (
+                  <p class="callout callout--outage" style="margin-top:0.75rem">
+                    <span class="callout-tag">Currently unavailable</span>
+                    The Walrus write is down on this deployment: the storage call returns{" "}
+                    <span class="mono">500 internal client error</span> and the receipt write-back is
+                    retrying against it. A click here would fail at the storage step, so this page shows the
+                    request instead of pretending it landed. The live error is in the panel →
+                  </p>
+                )}
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="lab-controls dot-plate">
+          <h3>Preflight</h3>
+          <p class="req-copy" style="margin-top:0.5rem">
+            Read the live service: registry, chain, compiler, juror, wallet and the storage error behind the
+            outage above.
+          </p>
+          <div class="lab-form">
+            <button class="btn btn--solid" type="button" data-preflight>Read the service</button>
+          </div>
+          <div class="lab-out" data-preflight-out>
+            <span class="muted">not read yet</span>
+          </div>
+
+          <hr class="app-rule" style="margin-block:1.25rem" />
+
+          <h3>Send a draft (optional)</h3>
+          <p class="req-copy" style="margin-top:0.5rem">
+            A party token unlocks the real draft call. It is kept in this tab's memory only, never stored,
+            never sent anywhere but the service. Sending it creates a Seal policy object and spends a little
+            SUI from the service wallet, so it is off unless you paste a token.
+          </p>
+          <form class="lab-form" data-draft>
+            <label>
+              Party token
+              <input type="password" name="token" autocomplete="off" placeholder="x-api-token (not stored)" />
+            </label>
+            <label>
+              Clause
+              <input
+                type="text"
+                name="clause"
+                value="Mobile checkout must feel normal: no horizontal scroll, form usable one-handed, LCP under 2.5s on 4G."
+              />
+            </label>
+            <button class="btn" type="submit" disabled data-draft-send>Send draft</button>
+          </form>
+          <div class="lab-out" data-draft-out>
+            <span class="muted">nothing sent</span>
+          </div>
+        </div>
+      </div>
+
+      <hr class="app-rule" />
+
+      <p class="app-lede" style="max-width:46rem">
+        A settled stage to compare against: agreement
+        <a class="field-link mono" href={`${withBase("/app/viewer/")}?id=${FLAGSHIP.id}`}>
+          {FLAGSHIP.id.slice(0, 10)}…{FLAGSHIP.id.slice(-6)}
+        </a>
+        on chain {ARC.chainId}, registry
+        <span class="mono">{ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</span>. The
+        <a class="field-link" href={withBase("/app/demo/")}>guided demo</a> walks the same five steps on that
+        finished agreement.
+      </p>
+    </div>
+  </section>
+
+  <script>
+    import { mountLab } from "../../scripts/app-lab";
+
+    const root = document.querySelector<HTMLElement>("[data-lab]");
+    if (root) mountLab(root);
+  </script>
+</AppLayout>
