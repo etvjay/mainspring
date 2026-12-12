@@ -1,0 +1,378 @@
+---
+import { copy } from "../content/copy";
+
+const { why, layers } = copy;
+---
+
+<section class="why" id="why" aria-labelledby="why-title">
+  <div class="container-page">
+    <div class="why-head">
+      <p class="section-chip" data-animate-standalone data-animate="fade-up">{why.eyebrow}</p>
+      <h2 class="why-title" id="why-title" data-animate-standalone data-animate="blur-reveal">
+        {why.heading}
+      </h2>
+      <p class="why-body" data-animate-standalone data-animate="fade-up">{why.body}</p>
+    </div>
+
+    <div class="compare-wrap" data-animate-standalone data-animate="fade-up">
+      <table class="compare">
+        <caption class="visually-hidden">
+          How ordinary escrow, plain smart-contract escrow and Mainspring differ.
+        </caption>
+        <colgroup>
+          <col class="col-label" />
+          <col /><col /><col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" class="compare-corner"><span class="visually-hidden">Attribute</span></th>
+            {
+              why.columns.map((column, i) => (
+                <th scope="col" class:list={["compare-col", { "is-self": i === why.columns.length - 1 }]}>
+                  <span class="compare-col-title">{column.title}</span>
+                  <span class="compare-col-meta">{column.meta}</span>
+                </th>
+              ))
+            }
+          </tr>
+        </thead>
+        <tbody>
+          {
+            why.rows.map((row) => (
+              <tr>
+                <th scope="row" class="compare-label">{row.label}</th>
+                {row.cells.map((cell, i) => (
+                  <td
+                    class:list={["compare-cell", { "is-self": i === row.cells.length - 1 }]}
+                    data-label={why.columns[i].title}
+                  >
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="layers" id="layers" aria-labelledby="layers-title">
+  <div class="container-page">
+    <div class="layers-head">
+      <p class="section-chip" data-animate-standalone data-animate="fade-up">{layers.eyebrow}</p>
+      <h2 class="layers-title" id="layers-title" data-animate-standalone data-animate="blur-reveal">
+        {layers.heading}
+      </h2>
+      <p class="layers-body" data-animate-standalone data-animate="fade-up">{layers.body}</p>
+    </div>
+
+    <ol class="layer-row" data-animate-chain data-animate-chain-stagger="0.08">
+      {
+        layers.items.map((item, i) => (
+          <li class="layer" data-animate="fade-up">
+            <span class="layer-n">{String(i + 1).padStart(2, "0")}</span>
+            <h3 class="layer-title">{item.title}</h3>
+            <p class="layer-meta">{item.meta}</p>
+            <p class="layer-body">{item.body}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</section>
+
+<style>
+  .why,
+  .layers {
+    padding-top: clamp(5rem, 12vw, 9rem);
+  }
+
+  .why-head,
+  .layers-head {
+    max-width: 40rem;
+  }
+
+  .section-chip {
+    display: inline-block;
+    font-family: var(--font-code);
+    font-size: 0.625rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+    background: var(--color-ink-150);
+    border-radius: 3px;
+    padding: 0.35rem 0.55rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .why-title,
+  .layers-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 2.9vw, 2.4rem);
+    font-weight: 460;
+    letter-spacing: -0.024em;
+    line-height: 1.1;
+    color: var(--color-tusk);
+    text-wrap: balance;
+  }
+
+  .why-body,
+  .layers-body {
+    margin-top: 1.25rem;
+    max-width: 34rem;
+    font-size: 0.875rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+    text-wrap: pretty;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- comparison ---- */
+  .compare-wrap {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
+  }
+
+  .compare {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .col-label {
+    width: 8rem;
+  }
+
+  .compare-corner {
+    padding: 0;
+  }
+
+  .compare thead th {
+    text-align: left;
+    vertical-align: bottom;
+    padding: 0 1.5rem 0.9rem 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .compare-col-title {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    font-weight: 460;
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+    color: var(--color-ink-500);
+  }
+
+  .compare-col-meta {
+    display: block;
+    margin-top: 0.4rem;
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+  }
+
+  .compare-col.is-self .compare-col-title {
+    color: var(--color-tusk);
+  }
+
+  .compare-col.is-self .compare-col-meta {
+    color: var(--color-ink-450);
+  }
+
+  .compare-label {
+    width: 8rem;
+    padding: 1rem 1rem 1rem 0;
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-align: left;
+    vertical-align: top;
+    color: var(--color-ink-400);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .compare-cell {
+    padding: 1rem 1.5rem 1rem 0;
+    font-size: 0.8125rem;
+    font-weight: 340;
+    line-height: 1.55;
+    vertical-align: top;
+    color: var(--color-ink-400);
+    border-bottom: 1px solid var(--hairline);
+    text-wrap: pretty;
+  }
+
+  .compare-cell.is-self {
+    color: var(--color-ink-450);
+    background: rgba(250, 248, 245, 0.028);
+    padding-left: 0.9rem;
+  }
+
+  .compare thead th.is-self {
+    background: rgba(250, 248, 245, 0.028);
+    padding-left: 0.9rem;
+  }
+
+  tbody tr:last-child .compare-cell,
+  tbody tr:last-child .compare-label {
+    border-bottom: 0;
+  }
+
+  @media (max-width: 860px) {
+    .compare,
+    .compare thead,
+    .compare tbody,
+    .compare tr,
+    .compare th,
+    .compare td {
+      display: block;
+      width: auto;
+    }
+
+    .compare colgroup,
+    .compare thead {
+      display: none;
+    }
+
+    .compare tr {
+      padding: 1rem 0 1.1rem;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .compare tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .compare-label {
+      width: auto;
+      padding: 0 0 0.6rem;
+      border-bottom: 0;
+      color: var(--color-ink-500);
+    }
+
+    .compare-cell {
+      padding: 0.35rem 0 0.55rem;
+      border-bottom: 0;
+      font-size: 0.8125rem;
+    }
+
+    .compare-cell::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 0.15rem;
+      font-family: var(--font-code);
+      font-size: 0.5rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--color-ink-400);
+    }
+
+    .compare-cell.is-self {
+      padding-left: 0.75rem;
+      background: transparent;
+      border-left: 1px solid var(--color-tusk);
+      margin-left: -1px;
+    }
+
+    .compare-cell.is-self::before {
+      color: var(--color-tusk);
+    }
+  }
+
+  /* ---- layers ---- */
+  .layer-row {
+    list-style: none;
+    margin: clamp(2.5rem, 5vw, 4rem) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 1.75rem;
+    row-gap: 0;
+  }
+
+  .layer {
+    position: relative;
+    padding: 1.15rem 0 1.65rem;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .layer::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: 2rem;
+    height: 1px;
+    background: var(--color-tusk);
+    opacity: 0.55;
+  }
+
+  .layer-n {
+    display: block;
+    font-family: var(--font-code);
+    font-size: 0.5rem;
+    letter-spacing: 0.12em;
+    color: var(--color-ink-400);
+  }
+
+  .layer-title {
+    margin-top: 0.45rem;
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    letter-spacing: -0.012em;
+    color: var(--color-tusk);
+  }
+
+  .layer-meta {
+    margin-top: 0.4rem;
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+  }
+
+  .layer-body {
+    margin-top: 0.8rem;
+    font-size: 0.8125rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 640px) {
+    .layer-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 900px) {
+    .layer-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 2rem;
+    }
+
+    .layer {
+      padding-bottom: 2rem;
+    }
+  }
+</style>
