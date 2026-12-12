@@ -34,14 +34,21 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - uses: actions/configure-pages@v6
-      - run: pnpm install --frozen-lockfile
+
+      # `web/` is its own pnpm workspace root (`web/pnpm-workspace.yaml` + `web/pnpm-lock.yaml`) and is
+      # deliberately outside the root workspace, so the site installs and builds from inside it.
+      - name: Install the site's dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
 
       - name: Build for the /mainspring/ subpath
+        working-directory: web
         env:
           SITE_URL: https://etvjay.github.io
           SITE_BASE: /mainspring/
-        run: pnpm --filter @mainspring/site build
+        run: pnpm build
 
       - name: Assemble the published artefact
         run: |
