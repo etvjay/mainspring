@@ -269,7 +269,7 @@ export const DEMO_STEPS: DemoStep[] = [
     from: { name: "Evidence", meta: "decrypted for the juror" },
     to: { name: "Verdict", meta: "a grade, with reasons" },
     packet: "graded verdict",
-    what: `The deliverable is judged against the clause, not against a binary. This stage came back at ${bpsPercent(FLAGSHIP.releaseBps)} delivered: the juror graded the work rather than calling it a pass or a failure.`,
+    what: "The deliverable is judged against the clause, not against a binary. This stage came back as a grade, so part of the escrow releases and the remainder returns to the payer, rather than calling the work a pass or a failure.",
     who: "The AI juror reads the evidence and returns a graded verdict, with every finding cited.",
     fields: (a) => [
       { label: "Release", value: `${usdc(a.releasedUnits)} to the payee`, kind: "amount", note: bpsPercent(a.releaseBps) },
