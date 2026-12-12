@@ -45,7 +45,7 @@ if (network === "mainnet" && !/^(1|true|yes)$/i.test(process.env.MORSE_ALLOW_MAI
 
 const slug = process.env.MORSE_PUBLICATION_SLUG ?? "mainspring";
 const name = process.env.MORSE_PUBLICATION_NAME ?? "Mainspring";
-const collection = process.env.MORSE_COLLECTION ?? "receipts";
+const collections = [process.env.MORSE_COLLECTION ?? "receipts", process.env.MORSE_EVIDENCE_COLLECTION ?? "evidence"];
 
 const keyPath = process.env.SUI_KEY_FILE ? fromRoot(process.env.SUI_KEY_FILE) : `${config.dataDir}/sui.key`;
 assertRegularSecretFile(keyPath, {
@@ -105,11 +105,12 @@ if (!publisherCapId) {
 }
 
 const fresh = await reader.getPublication(publicationId as PublicationId);
-if (!fresh.collections.some((c) => c.name === collection)) {
+for (const name of collections) {
+  if (fresh.collections.some((c) => c.name === name)) continue;
   await createCollection(adapter, morse, {
     publicationId: publicationId as never,
     publisherCapId: publisherCapId as never,
-    name: collection,
+    name,
     storageMode: StorageMode.Blob,
   });
 }
@@ -121,7 +122,7 @@ console.log(
       writer: holder,
       publicationId,
       publisherCapId,
-      collection,
+      collections,
       created: Boolean(created),
       stored: existing || explicitId ? "existing" : "created",
     },
@@ -133,4 +134,5 @@ console.log("\nAdd these to deploy/.env:\n");
 console.log(`MORSE_NETWORK=${network}`);
 console.log(`MORSE_PUBLICATION_ID=${publicationId}`);
 console.log(`MORSE_PUBLISHER_CAP_ID=${publisherCapId}`);
-console.log(`MORSE_COLLECTION=${collection}`);
+console.log(`MORSE_COLLECTION=${collections[0]}`);
+console.log(`MORSE_EVIDENCE_COLLECTION=${collections[1]}`);

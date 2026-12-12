@@ -436,14 +436,19 @@ publisher signs the registration and pays for it. A write that arrives that way 
 `via: "publisher"`. There is no public publisher on mainnet, so this is a demo-path setting, not a
 production one.
 
-## Receipts are stored through Morse
+## Content is stored through Morse
 
-Execution receipts are published as Morse entries (a publication → collection → entry) rather than bare
-Walrus blobs, and the record carries the entry id beside the blob id. Create the publication, publisher
-cap and collection with `make morse-provision`, then set `MORSE_PUBLICATION_ID` and
-`MORSE_PUBLISHER_CAP_ID` in `deploy/.env`. Leaving both empty keeps receipts on the raw Walrus path. The
-write still uses the relay settings above. See [MORSE-STORAGE.md](MORSE-STORAGE.md) for the env table, the
-failure behaviour, and the exact command that proves a live entry once Walrus testnet writes recover.
+The sealed evidence and the execution receipts are published as Morse entries (a publication →
+collection → entry) rather than bare Walrus blobs: evidence in the `evidence` collection, keyed
+`agreementId:stageId`; receipts in `receipts`, keyed by the Arc `eventId`. Each evidence response carries
+`via` and the Morse `entryId` beside the blob id; each receipt writeback carries the entry id beside the
+blob id.
+
+Create the publication, publisher cap and both collections with `make morse-provision`, then set
+`MORSE_PUBLICATION_ID` and `MORSE_PUBLISHER_CAP_ID` in `deploy/.env`. Leaving both empty keeps receipt
+writeback on the raw Walrus path and evidence on the raw blob path. The writes still use the relay
+settings above. See [MORSE-STORAGE.md](MORSE-STORAGE.md) for the env table, the failure behaviour, and the
+exact commands that prove a live entry once Walrus testnet writes recover.
 
 ## What it costs
 

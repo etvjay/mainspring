@@ -177,6 +177,7 @@ const api = {
     publicationId: config.morse.publicationId,
     publisherCap: Boolean(config.morse.publisherCapId),
     collection: config.morse.collection,
+    evidenceCollection: config.morse.evidenceCollection,
     fallbackRawWalrus: config.morse.fallbackRawWalrus,
   }),
   listAgreements: () => ({ agreements: store.listAgreements() }),
@@ -426,7 +427,43 @@ const api = {
       identity: agreement.seal.commitment,
       data: bytes,
     });
-    const written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
+    // The sealed evidence is the real content the challenge stores, so it goes through Morse as an entry
+    // in the evidence collection (raw ciphertext bytes, no second encryption). Without Morse configured
+    // it stays a raw Walrus blob. Either way the registry's commitment is the same evidenceHash.
+    let written: { blobId: string; blobObjectId: string; registeredEpoch: number; endEpoch: number };
+    let morsePublish: {
+      entryId: number;
+      revisionId: number;
+      collection: string;
+      publicationId: string;
+      txDigest: string;
+    } | null = null;
+    if (morse) {
+      const entry = await morse.publishEvidence({
+        agreementId: agreement.agreementId,
+        milestoneId,
+        bytes: ciphertext,
+        epochs: agreement.termEpochs,
+      });
+      // addEntryFromBytes reports the entry, not the blob's epochs; the expiry floor is computed from
+      // them, so read the Blob object back and fail loudly rather than guess.
+      const storage = await morse.blobStorage(entry.blobObjectId);
+      written = {
+        blobId: entry.blobId,
+        blobObjectId: entry.blobObjectId,
+        registeredEpoch: storage.registeredEpoch,
+        endEpoch: storage.endEpoch,
+      };
+      morsePublish = {
+        entryId: entry.entryId,
+        revisionId: entry.revisionId,
+        collection: entry.collection,
+        publicationId: entry.publicationId,
+        txDigest: entry.digest,
+      };
+    } else {
+      written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
+    }
 
     // The registry's field is uint64 unix SECONDS (EvidenceExpiryTooShort checks it against
     // block.timestamp and agreementEnd + DISPUTE_TAIL). Milliseconds would pass both checks and
@@ -467,6 +504,9 @@ const api = {
       evidenceHash,
       evidenceExpiresAt: Number(evidenceExpiresAt),
       manifest,
+      // Which content path stored the ciphertext, and the Morse entry when it went through Morse.
+      via: morse ? "morse" : "walrus",
+      morse: morsePublish,
       walrus: written,
       ciphertextBytes: ciphertext.length,
       plaintextBytes: bytes.length,

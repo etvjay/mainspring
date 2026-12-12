@@ -93,6 +93,7 @@ export const config = {
     publicationId: process.env.MORSE_PUBLICATION_ID ?? null,
     publisherCapId: process.env.MORSE_PUBLISHER_CAP_ID ?? null,
     collection: process.env.MORSE_COLLECTION ?? "receipts",
+    evidenceCollection: process.env.MORSE_EVIDENCE_COLLECTION ?? "evidence",
     /** The tip cap for the upload relay, in MIST. The relay charges a small tip per upload. */
     relayTipMaxMist: positiveInt(process.env.MORSE_RELAY_TIP_MAX_MIST, 100_000_000),
     /**

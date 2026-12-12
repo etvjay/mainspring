@@ -129,6 +129,59 @@ describe("MorseStore.write", () => {
   });
 });
 
+describe("MorseStore.publishEvidence", () => {
+  it("stores the sealed ciphertext bytes unchanged as a binary entry keyed by agreementId:stageId", async () => {
+    const { writer, requests } = fakeWriter();
+    const store = morseStore(writer);
+    const ciphertext = new Uint8Array([0, 1, 2, 250, 255]);
+
+    const written = await store.publishEvidence({
+      agreementId: "0xabc",
+      milestoneId: 2,
+      bytes: ciphertext,
+      epochs: 53,
+    });
+
+    const request = requests[0] as MorseEntryRequest;
+    expect(request.name).toBe("0xabc:2");
+    expect(request.contentType).toBe("application/octet-stream");
+    expect(request.collection).toBe("evidence");
+    expect(request.epochs).toBe(53);
+    // The bytes reach Morse as produced: no re-encoding, no second encryption.
+    expect(Array.from(request.bytes)).toEqual(Array.from(ciphertext));
+    expect(written.collection).toBe("evidence");
+    expect(written.blobId).toBe("walrus-blob-1");
+    expect(written.entryId).toBe(1);
+  });
+
+  it("reads the blob's storage window back from chain for the expiry guard", async () => {
+    let seen = "";
+    const store = new MorseStore(Ed25519Keypair.generate(), {
+      publicationId: "0xpublication",
+      publisherCapId: "0xpublishercap",
+      entryWriter: fakeWriter().writer,
+      readBlobStorage: async (id) => {
+        seen = id;
+        return { registeredEpoch: 610, endEpoch: 615 };
+      },
+    });
+
+    await expect(store.blobStorage("0xblob1")).resolves.toEqual({ registeredEpoch: 610, endEpoch: 615 });
+    expect(seen).toBe("0xblob1");
+  });
+
+  it("fails loudly when the blob reports no storage epochs", async () => {
+    const store = new MorseStore(Ed25519Keypair.generate(), {
+      publicationId: "0xpublication",
+      publisherCapId: "0xpublishercap",
+      entryWriter: fakeWriter().writer,
+      readBlobStorage: async () => ({ registeredEpoch: Number.NaN, endEpoch: Number.NaN }),
+    });
+
+    await expect(store.blobStorage("0xblob1")).rejects.toThrow(/no storage epochs/);
+  });
+});
+
 describe("receipt writeback through Morse", () => {
   it("writes through Morse by default and records the entry id beside the blob id", async () => {
     const store = new Store(mkdtempSync(join(tmpdir(), "morse-writeback-")));
