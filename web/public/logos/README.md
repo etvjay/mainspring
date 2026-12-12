@@ -12,6 +12,11 @@ collection. They are used here only to indicate that Mainspring integrates with 
 | `seal.svg` | Seal | https://sui.io (Seal mark) → `https://cdn.prod.website-files.com/68e8e0120513ba12c5cd12e0/6abcf01ed0c37880848d424e_seal-logo.svg` | Unmodified. |
 | `morse.svg` | Morse | https://morsecms.xyz header brand link (`aria-label="Morse home"`), inline SVG | Path and stroke copied verbatim; stroke colour set to `#faf8f5` instead of `currentColor`. |
 
+Seal is the one mark without a standalone vector on its own site: https://seal.mystenlabs.com
+publishes the mascot only inside wordmark lockups (`Seal Logo Lockup_Clouds.svg`, cream mascot on a
+near-black wordmark), plus a 32×32 PNG favicon. The vector above is the same mascot drawing, taken
+from the seal mark Sui publishes for it.
+
 The CDN hosts above (`cdn.prod.website-files.com`) are the Webflow asset buckets of the projects' own
 sites — the files are served by `arc.io` and `sui.io` themselves, not by an aggregator.
 
