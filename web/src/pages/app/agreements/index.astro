@@ -1,0 +1,49 @@
+---
+import InAppLayout from "../../../layouts/InAppLayout.astro";
+import { withBase } from "../../../lib/url";
+---
+
+<InAppLayout
+  page="Agreements"
+  subtitle="This browser · Arc testnet"
+  active="agreements"
+  title="Agreements"
+  description="The agreements created from this browser, with their escrow and settlement status."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Your record</span>
+      <h1 class="page-title">Every agreement you created here.</h1>
+      <p class="page-lede">
+        This list lives in this browser. Each row opens the live agreement view, which reads the run back
+        from the service rather than from this list.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn--solid" href={withBase("/app/create/")}>New agreement</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">Recent</h2>
+      <button type="button" class="btn btn--quiet" data-clear-recent>Clear this list</button>
+    </div>
+    <div data-agreements>
+      <div class="empty">
+        <p class="empty-title">Nothing yet</p>
+        <p class="empty-copy">
+          An agreement appears here after its run settles. The row keeps its title, escrow and split so
+          you can find it again without a wallet.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import { mountAgreements } from "../../../scripts/agreements-page";
+
+    const root = document.querySelector<HTMLElement>("[data-shell]");
+    if (root) mountAgreements(root);
+  </script>
+</InAppLayout>

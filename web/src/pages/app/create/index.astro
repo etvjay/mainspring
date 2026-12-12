@@ -1,0 +1,25 @@
+---
+import InAppLayout from "../../../layouts/InAppLayout.astro";
+import Wizard from "../../../components/app/Wizard.astro";
+---
+
+<InAppLayout
+  page="New agreement"
+  subtitle="Guided setup · Arc testnet"
+  active="create"
+  title="New agreement"
+  description="Choose a template, name the parties, write the clause, set the evidence rule and the escrow, then run it on Arc testnet."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Six steps</span>
+      <h1 class="page-title">Write an agreement, then run it.</h1>
+      <p class="page-lede">
+        Each step says what it does, who acts and where the result is written before it asks for
+        anything. Nothing is registered and no money moves until the last step.
+      </p>
+    </div>
+  </section>
+
+  <Wizard mode="create" />
+</InAppLayout>

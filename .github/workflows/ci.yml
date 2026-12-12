@@ -70,6 +70,9 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # The wizard's state machine, the demo playback and the agreement phases are pure modules with
+      # their own tests; run them in the job that owns the site.
+      - run: pnpm test
       - run: pnpm build
 
   audit:

@@ -1,0 +1,91 @@
+---
+import InAppLayout from "../../../../layouts/InAppLayout.astro";
+import { withBase } from "../../../../lib/url";
+import { RECORDED_RUN } from "../../../../content/watch-demo";
+
+const { agreementId, registry, chainId, explorer } = RECORDED_RUN;
+const settleTx = RECORDED_RUN.txs.settle ?? "";
+---
+
+<InAppLayout
+  page="Recorded demo"
+  subtitle="No wallet · read-only playback"
+  active="demo"
+  wide={true}
+  title="Recorded demo"
+  description="A real Arc testnet settlement played back phase by phase, with the payout, split and verdict hash from the committed record."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">One settlement · played back</span>
+      <h1 class="page-title">Clause to payout, on a real agreement.</h1>
+      <p class="page-lede">
+        Seven phases, one agreement that finished on Arc testnet. Play it, or step through with the rail.
+        Nothing here asks for a wallet.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn" href={withBase("/app/demo/participate/")}>Participate yourself →</a>
+    </div>
+  </section>
+
+  <div class="watch" data-watch data-agreement-id={agreementId}>
+    <div class="screen" data-screen data-playing="false">
+      <div class="screen-top">
+        <span class="screen-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="screen-title">recorded settlement · {agreementId.slice(0, 10)}…{agreementId.slice(-6)}</span>
+        <span class="chip" data-source-chip>reading the record</span>
+      </div>
+      <div class="screen-body" data-frame aria-live="polite"></div>
+    </div>
+
+    <aside class="watch-side">
+      <ol class="watch-rail" data-rail aria-label="Phases"></ol>
+
+      <div class="watch-controls">
+        <button type="button" class="btn btn--solid" data-play aria-pressed="false">Play</button>
+        <button type="button" class="btn" data-prev aria-label="Previous phase">←</button>
+        <button type="button" class="btn" data-next aria-label="Next phase">→</button>
+        <span class="count" data-count>1 of 7</span>
+      </div>
+
+      <div class="card" data-record>
+        <div class="card-head">
+          <h2 class="card-title">The record</h2>
+          <span class="chip" data-tone="sim">read-only</span>
+        </div>
+        <dl class="kv">
+          <dt>Agreement</dt>
+          <dd><span class="mono" title={agreementId}>{agreementId.slice(0, 10)}…{agreementId.slice(-6)}</span></dd>
+          <dt>Settlement</dt>
+          <dd><a class="mono-link" href={`${explorer}/tx/${settleTx}`} target="_blank" rel="noreferrer" title={settleTx}>{settleTx.slice(0, 10)}…{settleTx.slice(-6)}</a></dd>
+          <dt>Registry</dt>
+          <dd><a class="mono-link" href={`${explorer}/address/${registry}`} target="_blank" rel="noreferrer" title={registry}>{registry.slice(0, 8)}…{registry.slice(-4)}</a></dd>
+          <dt>Chain</dt>
+          <dd>{chainId}</dd>
+        </dl>
+        <p class="hint" style="margin-top:0.75rem" data-source-note>
+          The playback reads this run from the service when the service still holds it, and otherwise
+          uses the committed constants of the settlement above.
+        </p>
+      </div>
+    </aside>
+  </div>
+
+  <noscript>
+    <div class="banner" style="margin-top:1rem">
+      <span class="banner-title">The playback needs JavaScript</span>
+      <span>
+        The settlement itself is public: agreement {agreementId}, settlement transaction {settleTx} on
+        <a class="mono-link" href={explorer} target="_blank" rel="noreferrer">Arc testnet</a>.
+      </span>
+    </div>
+  </noscript>
+
+  <script>
+    import { mountWatch } from "../../../../scripts/watch-page";
+
+    const root = document.querySelector<HTMLElement>("[data-watch]");
+    if (root) void mountWatch(root);
+  </script>
+</InAppLayout>

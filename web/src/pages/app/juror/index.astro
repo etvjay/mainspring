@@ -1,0 +1,111 @@
+---
+import InAppLayout from "../../../layouts/InAppLayout.astro";
+import { withBase } from "../../../lib/url";
+import { ARC } from "../../../content/settled";
+---
+
+<InAppLayout
+  page="Juror"
+  subtitle="How the grade is reached"
+  active="juror"
+  title="Juror"
+  description="How the juror reads evidence against a clause, what it returns, and what it is not allowed to do."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Judgement, with citations</span>
+      <h1 class="page-title">The part code cannot grade.</h1>
+      <p class="page-lede">
+        Clauses are written the way people talk: done, good enough, on time. The juror reads the
+        evidence against those words and returns a share of the escrow, never a pass or a fail.
+      </p>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">What it does</h2>
+        <span class="chip" data-tone="sim">graded</span>
+      </div>
+      <p class="prose">
+        It receives the clause and the evidence the payee committed, and returns three things: a
+        decision, a release share in basis points, and a rationale where every finding quotes the line
+        it relied on.
+      </p>
+      <p class="prose">
+        A share of 8333 means 83.33% of the escrow is released and the rest returns to the payer. Partial
+        work earns a partial payout, which is the point: most real disputes are about degree.
+      </p>
+      <ul class="list-plain">
+        <li>The evidence it reads is the evidence whose hash was committed on Arc.</li>
+        <li>Every citation names the reference it read, so a person can check the reasoning.</li>
+        <li>It cannot see evidence that was never submitted.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">What it never does</h2>
+        <span class="chip" data-tone="warn">limits</span>
+      </div>
+      <p class="prose">
+        The juror does not sign and does not hold a key. It returns a grade to the service, and the
+        verifier signs that grade as an EIP-712 attestation. The registry acts only on the signature.
+      </p>
+      <p class="prose">
+        The verifier is a named, trusted oracle. That is the one place this flow asks you to trust an
+        address, and it is stated on every page that settles.
+      </p>
+      <ul class="list-plain">
+        <li>No juror output moves money on its own.</li>
+        <li>No grade can be reused for another agreement or another share.</li>
+        <li>The reasoning stays off chain; only its hash is signed.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top:1rem">
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">This deployment</h2>
+        <span class="chip" data-juror-state>reading</span>
+      </div>
+      <dl class="kv">
+        <dt>Model</dt>
+        <dd class="mono" data-juror-model>not read yet</dd>
+        <dt>Prompt version</dt>
+        <dd class="mono" data-juror-prompt>not read yet</dd>
+        <dt>Registry</dt>
+        <dd><a class="mono-link" href={`${ARC.explorer}/address/${ARC.registry}`} target="_blank" rel="noreferrer">{ARC.registry}</a></dd>
+        <dt>Chain</dt>
+        <dd class="mono">{ARC.chainId}</dd>
+      </dl>
+      <p class="hint" style="margin-top:0.75rem" data-juror-note>
+        Read from the service's health endpoint. If it cannot be reached, this card says so instead of
+        guessing.
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">See a verdict</h2>
+      </div>
+      <p class="prose">
+        The recorded demo shows a graded settlement end to end, including the release share and the
+        verdict hash the verifier signed.
+      </p>
+      <div class="step-nav">
+        <a class="btn btn--solid" href={withBase("/app/demo/watch/")}>Watch the settlement</a>
+        <a class="btn" href={withBase("/app/create/")}>Grade your own</a>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    import { mountJuror } from "../../../scripts/juror-page";
+
+    const root = document.querySelector<HTMLElement>("[data-shell]");
+    if (root) void mountJuror(root);
+  </script>
+</InAppLayout>

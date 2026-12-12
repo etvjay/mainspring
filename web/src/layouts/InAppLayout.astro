@@ -1,0 +1,55 @@
+---
+/**
+ * The in-app shell: a fixed sidebar, a top bar with the wallet, and one scrolling column of content.
+ * The site's tokens, type and dot plate carry over; only the frame is different.
+ */
+import Base from "./Base.astro";
+import ShellSidebar from "../components/app/ShellSidebar.astro";
+import ShellTopbar from "../components/app/ShellTopbar.astro";
+import "../styles/shell.css";
+import { ARC } from "../content/settled";
+
+interface Props {
+  title?: string;
+  description?: string;
+  /** Page context shown in the top bar. */
+  page: string;
+  subtitle?: string;
+  active?: "overview" | "agreements" | "demo" | "juror" | "settings" | "create" | "agreement";
+  wallet?: boolean;
+  /** Drop the inner max width for a page that lays out its own columns. */
+  wide?: boolean;
+}
+
+const { title, description, page, subtitle, active, wallet = true, wide = false } = Astro.props;
+---
+
+<Base title={title ? `${title} · Mainspring` : "Mainspring app"} description={description}>
+  <div class="shell" data-shell>
+    <ShellSidebar active={active} />
+
+    <div class="shell-main">
+      <ShellTopbar title={page} subtitle={subtitle} wallet={wallet} />
+
+      <main class="shell-content" id="content">
+        <div class:list={["shell-inner", wide && "shell-inner--wide"]}>
+          <slot />
+        </div>
+
+        <footer class="shell-foot">
+          <span>Mainspring · testnet software, no mainnet funds at risk</span>
+          <span class="mono">chain {ARC.chainId} · {ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</span>
+        </footer>
+      </main>
+    </div>
+
+    <div class="shell-scrim" data-drawer-scrim hidden></div>
+  </div>
+
+  <script>
+    import { mountShell } from "../scripts/shell";
+
+    const root = document.querySelector<HTMLElement>("[data-shell]");
+    if (root) mountShell(root);
+  </script>
+</Base>

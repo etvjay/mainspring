@@ -8,5 +8,7 @@ export default defineConfig({
   base,
   output: "static",
   build: { assets: "assets", inlineStylesheets: "auto" },
+  // The dev toolbar overlays the app's own controls while reviewing screenshots; the site never ships it.
+  devToolbar: { enabled: false },
   vite: { plugins: [tailwindcss()] },
 });

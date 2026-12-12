@@ -95,6 +95,13 @@ export interface ApiHandlers {
    * that has no demo keys, and then `/health` reports `demo.configured: false`.
    */
   demoRun?(body: Record<string, unknown>, meta: { ip: string }): Promise<unknown>;
+  /**
+   * The last demo runs the service kept, so a page can reload a run it started. Returns null when the
+   * id is not in the (bounded, in-memory) ledger; the route turns that into a 404 with its reason.
+   */
+  getDemoRun?(runId: string): unknown | null;
+  /** A recorded run looked up by the agreement it settled, for a deep link to the live agreement view. */
+  getDemoRunByAgreement?(agreementId: string): unknown | null;
   /** Whether the demo runner has keys, and which registry it targets. Never a key. */
   demoStatus?(): unknown;
   /**
@@ -351,6 +358,47 @@ export function createApi(
           throw Object.assign(new Error("this service has no demo runner wired"), { status: 503 });
         }
         return handlers.demoRun(body, { ip: ctx.ip });
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/demo/runs/:runId",
+      handler: (p) => {
+        if (!handlers.getDemoRun) {
+          throw Object.assign(new Error("this service does not keep a demo run ledger"), { status: 503 });
+        }
+        const runId = String(p.runId ?? "");
+        if (!/^demo_[0-9a-f]{12}$/i.test(runId)) {
+          throw Object.assign(new Error('a run id looks like "demo_" and twelve hex characters'), { status: 400 });
+        }
+        const run = handlers.getDemoRun(runId);
+        if (!run) {
+          throw Object.assign(new Error("that run is not in the recent ledger; runs are kept in memory for 24 hours"), {
+            status: 404,
+          });
+        }
+        return run;
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/demo/agreements/:agreementId",
+      handler: (p) => {
+        if (!handlers.getDemoRunByAgreement) {
+          throw Object.assign(new Error("this service does not keep a demo run ledger"), { status: 503 });
+        }
+        const agreementId = String(p.agreementId ?? "");
+        if (!/^0x[0-9a-fA-F]{64}$/.test(agreementId)) {
+          throw Object.assign(new Error("an agreement id is a 32 byte hex value"), { status: 400 });
+        }
+        const run = handlers.getDemoRunByAgreement(agreementId);
+        if (!run) {
+          throw Object.assign(
+            new Error("no recent demo run settled that agreement; only runs this service recorded are replayable"),
+            { status: 404 },
+          );
+        }
+        return run;
       },
     },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },

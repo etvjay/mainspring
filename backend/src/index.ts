@@ -25,7 +25,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
-import { type DemoRunInput, type DemoRunner, createDemoRunner } from "./demo/run.ts";
+import { createRunLedger } from "./demo/ledger.ts";
+import { type DemoRunInput, type DemoRunResult, type DemoRunner, createDemoRunner } from "./demo/run.ts";
 import { deriveAttestationEventId, deriveHistory, headOf } from "./events/envelope-history.ts";
 import { syncAgreementEnvelopes } from "./events/envelope-sync.ts";
 import { Subscriber } from "./events/subscriber.ts";
@@ -164,6 +165,8 @@ const arc = new ArcClient(registry);
 const demoRegistry = (process.env.DEMO_REGISTRY_ADDRESS || GRADED_REGISTRY_ADDRESS) as `0x${string}`;
 const demoArc = new ArcClient(demoRegistry);
 let demoRunner: DemoRunner | null | undefined;
+/** Recent runs, kept in memory only: the chain is the durable record, this is what the page reads back. */
+const runLedger = createRunLedger<DemoRunResult>();
 
 /** 32-byte hex only: a malformed key is refused before any library can quote it back in an error. */
 const isPrivateKey = (value: string | undefined): value is `0x${string}` =>
@@ -929,7 +932,23 @@ const api = {
         status: 503,
       });
     }
-    return runner.run(body as unknown as DemoRunInput, meta);
+    const result = await runner.run(body as unknown as DemoRunInput, meta);
+    // Recorded after the run finished, never before: an entry must describe a settlement that happened.
+    const kept = runLedger.record(result);
+    return {
+      ...result,
+      replay: kept
+        ? { run: `/api/demo/runs/${result.runId}`, agreement: `/api/demo/agreements/${result.agreementId}` }
+        : null,
+    };
+  },
+
+  getDemoRun(runId: string) {
+    return runLedger.byRunId(runId);
+  },
+
+  getDemoRunByAgreement(agreementId: string) {
+    return runLedger.byAgreementId(agreementId);
   },
 
   demoStatus() {
@@ -944,6 +963,8 @@ const api = {
       explorer: ARC_CHAIN.explorer,
       defaultReleaseUsdc: "0.02",
       maxReleaseUsdc: "0.05",
+      // How many recent runs a page can still replay. In memory, so a restart empties it.
+      recordedRuns: runLedger.size(),
       storage: "pending: Walrus testnet writes are unavailable, evidence travels inline",
     };
   },

@@ -1,0 +1,26 @@
+---
+import InAppLayout from "../../../layouts/InAppLayout.astro";
+import AgreementSurface from "../../../components/app/AgreementSurface.astro";
+---
+
+<InAppLayout
+  page="Agreement"
+  subtitle="Live record · Arc testnet"
+  active="agreement"
+  wide={true}
+  title="Agreement"
+  description="One agreement on Arc testnet, phase by phase: registration, escrow, evidence, the juror's grade, the verifier's signature and the settlement."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Step by step</span>
+      <h1 class="page-title">What happened, in order.</h1>
+      <p class="page-lede">
+        Each phase explains what it did, who acted and what was written where. Transactions link to the
+        Arc explorer. A phase that has not happened is marked, not filled in.
+      </p>
+    </div>
+  </section>
+
+  <AgreementSurface />
+</InAppLayout>

@@ -1,0 +1,67 @@
+---
+/**
+ * The static host serves this page for any path it has no file for, which on a static build is how
+ * /app/a/<agreement id> reaches the agreement view. When the path is not an agreement, it is an
+ * honest not found page.
+ */
+import InAppLayout from "../layouts/InAppLayout.astro";
+import { withBase } from "../lib/url";
+---
+
+<InAppLayout
+  page="Not found"
+  subtitle="Static site"
+  title="Not found"
+  description="The page was not found. Agreement links resolve to the live agreement view."
+>
+  <section class="page-head" data-not-found>
+    <div>
+      <span class="page-eyebrow">404</span>
+      <h1 class="page-title">That page does not exist.</h1>
+      <p class="page-lede">
+        The link may be old, or the agreement may not have been created here. Start again from the
+        overview, or open the recorded demo.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn--solid" href={withBase("/app/")}>Overview</a>
+      <a class="btn" href={withBase("/app/demo/watch/")}>Recorded demo</a>
+    </div>
+  </section>
+
+  <div class="agreement" data-agreement hidden>
+    <div class="agr" data-agr hidden>
+      <aside class="agr-rail" aria-label="Phases">
+        <div class="agr-rail-head">
+          <p class="agr-rail-title" data-agr-title>Agreement</p>
+          <p class="agr-rail-id" data-agr-id></p>
+        </div>
+        <div class="agr-rail-steps" data-agr-steps></div>
+        <p class="hint" style="margin-top:0.9rem" data-agr-source></p>
+      </aside>
+      <div class="stack">
+        <div class="card" data-agr-summary></div>
+        <div class="card" data-agr-panel></div>
+      </div>
+    </div>
+    <div class="card" data-agr-state></div>
+  </div>
+
+  <script>
+    import { agreementIdFromLocation } from "../lib/agreement-steps";
+    import { mountAgreement } from "../scripts/agreement-view";
+
+    const root = document.querySelector<HTMLElement>("[data-agreement]");
+    const notFound = document.querySelector<HTMLElement>("[data-not-found]");
+    const id = agreementIdFromLocation(location.pathname, location.search, import.meta.env.BASE_URL);
+    if (root && id) {
+      root.hidden = false;
+      if (notFound) notFound.hidden = true;
+      const title = document.querySelector<HTMLElement>("[data-top-title]");
+      if (title) title.textContent = "Agreement";
+      const sub = document.querySelector<HTMLElement>("[data-top-sub]");
+      if (sub) sub.textContent = "Live record · Arc testnet";
+      void mountAgreement(root);
+    }
+  </script>
+</InAppLayout>
