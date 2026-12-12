@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARC } from "../src/content/settled";
 import { ARC_WALLET_CHAIN, isArc, isUserRejection, parseAnnouncement, shortAddress } from "../src/lib/wallet";
+import { participationBlocked } from "../src/lib/wallet-store";
 
 describe("EIP-6963 discovery", () => {
   it("accepts an announcement with a uuid, a name and a provider", () => {
@@ -56,5 +57,25 @@ describe("wallet errors and labels", () => {
   it("shortens an address without hiding which end it is", () => {
     expect(shortAddress("0x9E478941762e6B7B3B1713EE391342bd144fF9b1")).toBe("0x9E47…F9b1");
     expect(shortAddress("0x1234")).toBe("0x1234");
+  });
+});
+
+describe("the participation gate", () => {
+  const base = { address: "0x9E478941762e6B7B3B1713EE391342bd144fF9b1", providerName: "Rabby", provider: null, message: null };
+
+  it("opens only for a wallet connected on Arc testnet", () => {
+    expect(participationBlocked({ ...base, status: "connected", chainId: 5042002 })).toBeNull();
+  });
+
+  it("names the wrong chain instead of pretending the wallet is missing", () => {
+    const blocked = participationBlocked({ ...base, status: "connected", chainId: 1 });
+    expect(blocked).toContain("chain 1");
+    expect(blocked).toContain("switch to Arc testnet");
+  });
+
+  it("asks for a wallet when none is connected", () => {
+    expect(participationBlocked({ ...base, address: null, status: "idle", chainId: null })).toContain(
+      "gated by a wallet on Arc testnet",
+    );
   });
 });

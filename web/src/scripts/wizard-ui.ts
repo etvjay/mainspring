@@ -9,7 +9,7 @@ import { type TemplateId, TEMPLATES } from "../content/templates";
 import { STEP_COPY } from "../content/wizard-copy";
 import { agreementPath } from "../lib/url";
 import { isArc } from "../lib/wallet";
-import { walletStore } from "../lib/wallet-store";
+import { participationBlocked, walletStore } from "../lib/wallet-store";
 import {
   MAX_AMOUNT_USDC,
   type WizardData,
@@ -518,15 +518,9 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
 
   const submit = async (): Promise<void> => {
     if (busy) return;
-    const wallet = walletStore.get();
-    if (mode === "participate" && (wallet.status !== "connected" || !isArc(wallet.chainId))) {
-      showRunState(
-        "warn",
-        "Connect a wallet on Arc testnet",
-        wallet.status === "connected"
-          ? `This wallet is on chain ${wallet.chainId ?? "?"}. Open the wallet control in the top bar and switch to Arc testnet.`
-          : "Participation is gated by a wallet on Arc testnet. Open the wallet control in the top bar to connect.",
-      );
+    const blocked = mode === "participate" ? participationBlocked(walletStore.get()) : null;
+    if (blocked) {
+      showRunState("warn", "Connect a wallet on Arc testnet", blocked);
       root.querySelector<HTMLElement>("[data-wallet-open]")?.click();
       return;
     }
