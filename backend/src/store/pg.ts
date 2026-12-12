@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { AgreementRecord, EventEnvelope, Receipt } from "@mainspring/shared";
 import { computeEventId, envelopeIdFields } from "@mainspring/shared";
 import pg from "pg";
-import { type Cursors, agreementStatus } from "./index.ts";
+import { type Cursors, type WritebackRecord, agreementStatus } from "./index.ts";
 
 export class PgStore {
   private readonly pool: pg.Pool;
@@ -107,14 +107,19 @@ export class PgStore {
     return (rowCount ?? 0) > 0;
   }
 
-  async setWriteback(
-    eventId: string,
-    value: { blobId: string; blobObjectId: string; endEpoch: number },
-  ): Promise<void> {
+  async setWriteback(eventId: string, value: WritebackRecord): Promise<void> {
     await this.pool.query(
-      `INSERT INTO writeback (event_id, blob_id, blob_object_id, end_epoch) VALUES ($1,$2,$3,$4)
+      `INSERT INTO writeback (event_id, blob_id, blob_object_id, end_epoch, via, morse)
+       VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (event_id) DO NOTHING`,
-      [eventId, value.blobId, value.blobObjectId, value.endEpoch],
+      [
+        eventId,
+        value.blobId,
+        value.blobObjectId,
+        value.endEpoch,
+        value.via ?? null,
+        value.morse ? JSON.stringify(value.morse) : null,
+      ],
     );
   }
 

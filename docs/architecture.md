@@ -10,8 +10,8 @@ split-payment **application** on top of it.
 | Escrow, stage state machine (`LOCKED → OPEN → SUBMITTED → SETTLED/REJECTED`) | protocol | `contracts/src/ReactiveEventRegistry.sol` |
 | Attestation envelope: EIP-712 `EventAttestation`, verifier authorization, `eventId` replay guard, `actionSequence`, deadline | protocol | contract `attest()` + `packages/shared/src/eip712.ts` |
 | Policy commitment (`policyHash`, `policyVersion`) carried in the signed payload | protocol | contract `registerAgreement()`, spec §7 |
-| Evidence envelope: commitment on chain, ciphertext on Walrus, Seal identity = agreement commitment, declared expiry ≥ end + 30 days | protocol | contract `submitEvidence()`, `backend/src/evidence/manifest.ts` |
-| Execution receipt + append-only writeback chain keyed on `eventId` | protocol | `backend/src/events/subscriber.ts`, `GET /api/receipts` |
+| Evidence envelope: commitment on chain, sealed ciphertext stored as a Morse entry on Walrus, Seal identity = agreement commitment, declared expiry ≥ end + 30 days | protocol | contract `submitEvidence()`, `backend/src/evidence/manifest.ts`, `backend/src/morse/store.ts` |
+| Execution receipt + append-only writeback chain keyed on `eventId`, stored as a Morse entry on Walrus (blob id + entry id) | protocol | `backend/src/events/subscriber.ts`, `backend/src/morse/store.ts`, `GET /api/receipts` |
 | Seal access policy (one package, one object per agreement, `seal_approve` asserts `id` and membership) | protocol | `packages/seal-policy/` — Sui Move, deployed at `0x9b5a…2af0` |
 | Stage count, per-stage amounts, whether approval releases money | **data** | registration `Policy` argument |
 | Two-milestone split payment, "tests passing ≥ 10" rule, deliverables list, demo copy | **application** | `backend/scripts/demo.ts`, `rule` field |
@@ -28,16 +28,17 @@ sequenceDiagram
     participant C as Payee (own key)
     participant API as Protocol service (no Arc key)
     participant Seal as Seal key servers
-    participant W as Walrus (upload relay)
+    participant W as Walrus via Morse (upload relay)
     participant Arc as ReactiveEventRegistry
 
     C->>API: POST /api/evidence/upload {agreementId, milestoneId, manifest}
     API->>API: evidenceHash = keccak256(manifest)
     API->>Seal: encrypt(data, packageId, id = agreement commitment)
     Seal-->>API: ciphertext (+480 B per MB measured)
-    API->>W: writeBlob(ciphertext, epochs = termEpochs)
-    W-->>API: blobId, Blob objectId, endEpoch
-    API-->>C: {blobIds, evidenceHash, evidenceExpiresAt, expectedSigner = payee}
+    API->>W: addEntryFromBytes(name = agreementId:stageId, bytes = ciphertext)
+    W-->>API: entryId, revisionId, blobId, Blob objectId
+    API->>API: getBlobObject(blobObjectId) -> registeredEpoch, endEpoch
+    API-->>C: {blobIds, evidenceHash, evidenceExpiresAt, morse, expectedSigner = payee}
     C->>Arc: submitEvidence(agreementId, stageId, evidenceHash, evidenceExpiresAt)
     Arc-->>Arc: EvidenceSubmitted (actionSequence += 1)
     C->>API: POST /api/milestones/:milestoneId/commit {txHash}

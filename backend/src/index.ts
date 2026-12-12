@@ -28,6 +28,7 @@ import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
+import { MorseStore, morseConfigured } from "./morse/store.ts";
 import { type CompileResult, compileAgreement, refusedCompile } from "./policy/compile.ts";
 import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
@@ -142,7 +143,13 @@ const arc = new ArcClient(registry);
 const seal = new SealRegistry();
 const suiKeypair = loadSuiKeypairOrDie();
 const walrus = new WalrusStore(suiKeypair);
-const subscriber = new Subscriber({ arc, walrus, store });
+// Morse is the default receipt writer: the audit trail is a Morse entry on Walrus, not a bare blob.
+// Without a publication and publisher cap it stays off, and the raw Walrus path keeps working.
+const morse = morseConfigured() ? new MorseStore(suiKeypair) : null;
+if (config.morse.publicationId && !config.morse.publisherCapId) {
+  console.warn("MORSE_PUBLICATION_ID is set but MORSE_PUBLISHER_CAP_ID is not; receipts stay on the raw Walrus path");
+}
+const subscriber = new Subscriber({ arc, morse, walrus, store });
 const actors = loadActors();
 
 /**
@@ -163,6 +170,16 @@ const api = {
   // Which compiler a compile request will use, so /health reports the active one rather than a guess.
   compiler: () => describeCompiler(),
   wallet: () => wallet.get(),
+  // Where receipts are published, so an operator reads the live path instead of inferring it from env.
+  morse: () => ({
+    enabled: morse !== null,
+    network: config.morse.network,
+    publicationId: config.morse.publicationId,
+    publisherCap: Boolean(config.morse.publisherCapId),
+    collection: config.morse.collection,
+    evidenceCollection: config.morse.evidenceCollection,
+    fallbackRawWalrus: config.morse.fallbackRawWalrus,
+  }),
   listAgreements: () => ({ agreements: store.listAgreements() }),
   getAgreement: (id: string) => store.getAgreement(id),
   // The writeback is part of a receipt's story: indexed on Arc, then written to Walrus. Exposing it lets a
@@ -410,7 +427,43 @@ const api = {
       identity: agreement.seal.commitment,
       data: bytes,
     });
-    const written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
+    // The sealed evidence is the real content the challenge stores, so it goes through Morse as an entry
+    // in the evidence collection (raw ciphertext bytes, no second encryption). Without Morse configured
+    // it stays a raw Walrus blob. Either way the registry's commitment is the same evidenceHash.
+    let written: { blobId: string; blobObjectId: string; registeredEpoch: number; endEpoch: number };
+    let morsePublish: {
+      entryId: number;
+      revisionId: number;
+      collection: string;
+      publicationId: string;
+      txDigest: string;
+    } | null = null;
+    if (morse) {
+      const entry = await morse.publishEvidence({
+        agreementId: agreement.agreementId,
+        milestoneId,
+        bytes: ciphertext,
+        epochs: agreement.termEpochs,
+      });
+      // addEntryFromBytes reports the entry, not the blob's epochs; the expiry floor is computed from
+      // them, so read the Blob object back and fail loudly rather than guess.
+      const storage = await morse.blobStorage(entry.blobObjectId);
+      written = {
+        blobId: entry.blobId,
+        blobObjectId: entry.blobObjectId,
+        registeredEpoch: storage.registeredEpoch,
+        endEpoch: storage.endEpoch,
+      };
+      morsePublish = {
+        entryId: entry.entryId,
+        revisionId: entry.revisionId,
+        collection: entry.collection,
+        publicationId: entry.publicationId,
+        txDigest: entry.digest,
+      };
+    } else {
+      written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
+    }
 
     // The registry's field is uint64 unix SECONDS (EvidenceExpiryTooShort checks it against
     // block.timestamp and agreementEnd + DISPUTE_TAIL). Milliseconds would pass both checks and
@@ -451,6 +504,9 @@ const api = {
       evidenceHash,
       evidenceExpiresAt: Number(evidenceExpiresAt),
       manifest,
+      // Which content path stored the ciphertext, and the Morse entry when it went through Morse.
+      via: morse ? "morse" : "walrus",
+      morse: morsePublish,
       walrus: written,
       ciphertextBytes: ciphertext.length,
       plaintextBytes: bytes.length,
@@ -686,6 +742,7 @@ server.listen(config.port, () => {
       listening: config.port,
       registry,
       walrusWriter: walrus.address,
+      morsePublication: morse?.publicationId ?? null,
       chainId: ARC_CHAIN.id,
       signs: false,
     }),

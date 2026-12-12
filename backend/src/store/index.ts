@@ -31,12 +31,36 @@ export interface Cursors {
   arc: { chainId: number; blockNumber: number; logIndex: number } | null;
 }
 
+/** Where a receipt's Morse entry lives: the publication, the collection, and the entry/revision ids. */
+export interface MorseWriteback {
+  entryId: number;
+  revisionId: number;
+  publicationId: string;
+  collection: string;
+  txDigest: string;
+  network: string;
+}
+
+/**
+ * A receipt's storage record. `blobId` is always the Walrus blob; `morse` names the entry that holds it
+ * when the write went through Morse, and `via` says which path produced the record so a fallback to the
+ * raw blob is visible rather than implied.
+ */
+export interface WritebackRecord {
+  blobId: string;
+  blobObjectId: string;
+  /** The blob's last stored epoch. `null` when the path that wrote it does not report one (a Morse entry). */
+  endEpoch: number | null;
+  via?: "walrus" | "morse";
+  morse?: MorseWriteback;
+}
+
 interface State {
   agreements: Record<string, AgreementRecord>;
   events: Array<Receipt & { prev: string | null; appendedAt: string }>;
   processedEventIds: string[];
   cursors: Cursors;
-  writeback: Record<string, { blobId: string; blobObjectId: string; endEpoch: number }>;
+  writeback: Record<string, WritebackRecord>;
   /** The protocol's event history (spec v0.2 §5), keyed by agreement, ordered by eventSequence. */
   envelopes: Record<string, EventEnvelope[]>;
   /** Compiled rubrics, keyed by their own hash — the same value the chain stores as policyHash. */
@@ -148,11 +172,11 @@ export class Store {
     return Boolean(this.state.writeback[`receipt:${eventId}`]);
   }
 
-  writeback(eventId: string): { blobId: string; blobObjectId: string; endEpoch: number } | null {
+  writeback(eventId: string): WritebackRecord | null {
     return this.state.writeback[`receipt:${eventId}`] ?? null;
   }
 
-  setWriteback(eventId: string, value: { blobId: string; blobObjectId: string; endEpoch: number }): void {
+  setWriteback(eventId: string, value: WritebackRecord): void {
     this.state.writeback[`receipt:${eventId}`] = value;
     this.persist();
   }
