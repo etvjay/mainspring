@@ -108,6 +108,7 @@ contract GradedSettlementTest is Test {
         return ReactiveEventRegistry.Attestation(eventId, agreementId, stageId, action, evidence, sequence, deadline);
     }
 
+    /// The plain `attest` payload: `EventAttestation`, no release fraction.
     function _signWith(uint256 key, ReactiveEventRegistry.Attestation memory att) internal view returns (bytes memory) {
         bytes32 structHash = keccak256(
             abi.encode(
@@ -123,6 +124,35 @@ contract GradedSettlementTest is Test {
                 att.deadline
             )
         );
+        return _sign(key, structHash);
+    }
+
+    /// The graded payload: `EventAttestationGraded`, which signs over the release fraction, so the
+    /// split cannot be chosen by whoever submits the transaction.
+    function _signGradedWith(uint256 key, ReactiveEventRegistry.Attestation memory att, uint16 releaseBps)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                registry.GRADED_ATTESTATION_TYPEHASH(),
+                att.eventId,
+                att.agreementId,
+                att.milestoneId,
+                att.action,
+                att.evidenceHash,
+                policyHash,
+                POLICY_VERSION,
+                att.actionSequence,
+                att.deadline,
+                releaseBps
+            )
+        );
+        return _sign(key, structHash);
+    }
+
+    function _sign(uint256 key, bytes32 structHash) internal view returns (bytes memory) {
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", registry.domainSeparator(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
         return abi.encodePacked(r, s, v);
@@ -154,7 +184,7 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att = _att(
             keccak256("evt-full"), 0, 1, evidence, registry.nextSequence(agreementId), uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 10_000);
 
         vm.expectEmit(true, true, true, true);
         emit StageReleased(agreementId, 0, STAGE, 0, 10_000);
@@ -180,7 +210,7 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att = _att(
             keccak256("evt-half"), 0, 1, evidence, registry.nextSequence(agreementId), uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectEmit(true, true, true, true);
         emit StageReleased(agreementId, 0, 500e6, 500e6, 5000);
@@ -216,7 +246,7 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att = _att(
             keccak256("evt-none"), 0, 1, evidence, registry.nextSequence(agreementId), uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 0);
 
         vm.expectEmit(true, true, true, true);
         emit StageReleased(agreementId, 0, 0, STAGE, 0);
@@ -278,7 +308,7 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att = ReactiveEventRegistry.Attestation(
             keccak256("evt-round"), id2, 0, 1, evidence, registry.nextSequence(id2), uint64(block.timestamp + 1 hours)
         );
-        registry.attestGraded(att, _signWith(verifierKey, att), 3333);
+        registry.attestGraded(att, _signGradedWith(verifierKey, att, 3333), 3333);
 
         uint256 expectedReleased = amount * 3333 / BPS; // 333_300
         assertEq(registry.pendingWithdrawals(payee), expectedReleased);
@@ -300,7 +330,7 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att = _att(
             keccak256("evt-bps"), 0, 1, evidence, registry.nextSequence(agreementId), uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 10_001);
 
         vm.expectRevert(ReactiveEventRegistry.BadReleaseBps.selector);
         registry.attestGraded(att, sig, 10_001);
@@ -329,7 +359,7 @@ contract GradedSettlementTest is Test {
             uint64(block.timestamp + 1 hours)
         );
 
-        bytes memory sig = _signWith(outsiderKey, att);
+        bytes memory sig = _signGradedWith(outsiderKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
         registry.attestGraded(att, sig, 5000);
@@ -351,7 +381,7 @@ contract GradedSettlementTest is Test {
             registry.nextSequence(agreementId),
             uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
         registry.attestGraded(att, sig, 5000);
         assertEq(registry.pendingWithdrawals(payee), 500e6);
 
@@ -375,7 +405,7 @@ contract GradedSettlementTest is Test {
             uint64(block.timestamp + 1 hours)
         );
 
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.StaleAttestation.selector);
         registry.attestGraded(att, sig, 5000);
@@ -395,7 +425,7 @@ contract GradedSettlementTest is Test {
             uint64(block.timestamp + 1 hours)
         );
 
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.BadSequence.selector);
         registry.attestGraded(att, sig, 5000);
@@ -410,7 +440,7 @@ contract GradedSettlementTest is Test {
             keccak256("evt-expiry"), 0, 1, evidence, registry.nextSequence(agreementId), uint64(block.timestamp - 1)
         );
 
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.Expired.selector);
         registry.attestGraded(att, sig, 5000);
@@ -431,7 +461,7 @@ contract GradedSettlementTest is Test {
             uint64(block.timestamp + 1 hours)
         );
 
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.BadState.selector);
         registry.attestGraded(att, sig, 5000);
@@ -445,10 +475,80 @@ contract GradedSettlementTest is Test {
         ReactiveEventRegistry.Attestation memory att =
             _att(keccak256("evt-locked"), 0, 1, keccak256("evidence-whenever"), 1, uint64(block.timestamp + 1 hours));
 
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
 
         vm.expectRevert(ReactiveEventRegistry.BadState.selector);
         registry.attestGraded(att, sig, 5000);
+    }
+
+    /* ---------------------------------------------------- the fraction is the verifier's, not the caller's */
+
+    /// A plain APPROVE signature says "this stage is done at whatever fraction the verifier judged".
+    /// It must not be spendable through `attestGraded`, or whoever sends the transaction picks the
+    /// split — 10_000 pays the whole stage, 0 refunds the whole stage.
+    function testRejectsAPlainApprovalSignatureInTheGradedPath() public {
+        _registerSingle();
+        bytes32 evidence = keccak256("evidence-plain-approval");
+        _submit(0, evidence);
+
+        ReactiveEventRegistry.Attestation memory att = _approveAtt(0, evidence, keccak256("evt-plain-approval"));
+        bytes memory plainSig = _signWith(verifierKey, att);
+
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attestGraded(att, plainSig, 10_000);
+
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attestGraded(att, plainSig, 0);
+
+        assertEq(registry.pendingWithdrawals(payee), 0, "the caller cannot pay the payee");
+        assertEq(registry.pendingWithdrawals(payer), 0, "the caller cannot refund the payer");
+        assertEq(uint8(_stageState(0)), uint8(ReactiveEventRegistry.State.SUBMITTED));
+
+        // The same signature is still valid for what it actually authorised.
+        registry.attest(att, plainSig);
+        assertEq(registry.pendingWithdrawals(payee), STAGE);
+    }
+
+    /// A graded signature is not a plain approval either: it cannot settle a stage in full via `attest`.
+    function testRejectsAGradedSignatureInThePlainAttestPath() public {
+        _registerSingle();
+        bytes32 evidence = keccak256("evidence-graded-only");
+        _submit(0, evidence);
+
+        ReactiveEventRegistry.Attestation memory att = _approveAtt(0, evidence, keccak256("evt-graded-only"));
+
+        bytes memory gradedSig = _signGradedWith(verifierKey, att, 4000);
+
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attest(att, gradedSig);
+
+        assertEq(registry.pendingWithdrawals(payee), 0);
+        assertEq(uint8(_stageState(0)), uint8(ReactiveEventRegistry.State.SUBMITTED));
+    }
+
+    /// The verifier signed 5000; submitting 7500 with that signature is a different digest.
+    function testRejectsAFractionTheVerifierDidNotSign() public {
+        _registerSingle();
+        bytes32 evidence = keccak256("evidence-tampered-bps");
+        _submit(0, evidence);
+
+        ReactiveEventRegistry.Attestation memory att = _approveAtt(0, evidence, keccak256("evt-tampered-bps"));
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
+
+        vm.expectRevert(ReactiveEventRegistry.BadSignature.selector);
+        registry.attestGraded(att, sig, 7500);
+
+        registry.attestGraded(att, sig, 5000);
+        assertEq(registry.pendingWithdrawals(payee), 500e6);
+    }
+
+    /// Both typehashes are pinned to their preimages, and they differ.
+    function testGradedTypehashIsPublishedAndDistinctFromThePlainOne() public view {
+        string memory gradedPreimage =
+            "EventAttestationGraded(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline,uint16 releaseBps)";
+        assertEq(keccak256(bytes(gradedPreimage)), registry.GRADED_ATTESTATION_TYPEHASH());
+        assertTrue(registry.GRADED_ATTESTATION_TYPEHASH() != registry.ATTESTATION_TYPEHASH());
+        assertEq(registry.ATTESTATION_TYPEHASH(), 0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984);
     }
 
     /* ---------------------------------------------------------------- multi-stage and parity */
@@ -461,7 +561,7 @@ contract GradedSettlementTest is Test {
         _submit(0, evidence);
 
         ReactiveEventRegistry.Attestation memory att = _approveAtt(0, evidence, keccak256("evt-record"));
-        registry.attestGraded(att, _signWith(verifierKey, att), 5000);
+        registry.attestGraded(att, _signGradedWith(verifierKey, att, 5000), 5000);
 
         assertEq(uint8(_stageState(0)), uint8(ReactiveEventRegistry.State.SETTLED));
         assertEq(registry.pendingWithdrawals(payee), 0);
@@ -505,7 +605,7 @@ contract GradedSettlementTest is Test {
             registry.nextSequence(agreementId),
             uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig = _signWith(verifierKey, att);
+        bytes memory sig = _signGradedWith(verifierKey, att, 5000);
         vm.expectEmit(true, true, true, true);
         emit StageReleased(agreementId, 0, 500e6, 500e6, 5000);
         registry.attestGraded(att, sig, 5000);
@@ -525,7 +625,7 @@ contract GradedSettlementTest is Test {
             registry.nextSequence(agreementId),
             uint64(block.timestamp + 1 hours)
         );
-        bytes memory sig1 = _signWith(verifierKey, att1);
+        bytes memory sig1 = _signGradedWith(verifierKey, att1, 5000);
 
         vm.expectEmit(true, false, false, true);
         emit AgreementCompleted(agreementId, uint64(block.timestamp));
@@ -556,7 +656,7 @@ contract GradedSettlementTest is Test {
 
         vm.expectEmit(true, true, true, true);
         emit ExecutionReceipt(agreementId, 0, keccak256("evt-receipt"), 1, evidence, 2, uint64(block.timestamp));
-        registry.attestGraded(att, _signWith(verifierKey, att), 8500);
+        registry.attestGraded(att, _signGradedWith(verifierKey, att, 8500), 8500);
 
         assertEq(registry.pendingWithdrawals(payee), 850e6, "the brief's 85% case");
         assertEq(registry.pendingWithdrawals(payer), 150e6);
