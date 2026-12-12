@@ -68,7 +68,7 @@ export const copy = {
   flow: {
     eyebrow: "How a stage settles",
     heading: "From clause to payout.",
-    body: "It starts when the clause is registered: the payer locks USDC, evidence is sealed and stored, a juror rules and a verifier signs, and Arc releases the agreed share — then the receipt is written back to Walrus, ready for the next stage.",
+    body: "It starts when the clause is registered: the payer locks USDC, evidence is sealed and stored, a juror rules and a verifier signs, and Arc releases the agreed share, then the receipt is written back to Walrus, ready for the next stage.",
     legend: [
       { kind: "actor", label: "Glass cube · actor and role" },
       { kind: "hop", label: "Beam · one hop, in order" },
@@ -99,7 +99,7 @@ export const copy = {
         short: "seal evidence",
         actor: "Seal · privacy",
         detail: "Evidence encrypted under the agreement policy",
-        caption: "Evidence is encrypted under the policy — only the parties it names can open it.",
+        caption: "Evidence is encrypted under the policy; only the parties it names can open it.",
       },
       {
         title: "Store on Walrus",
@@ -113,7 +113,7 @@ export const copy = {
         short: "submit proof",
         actor: "Protocol · orchestration",
         detail: "evidenceHash written · the subscriber sees it, no cron",
-        caption: "The protocol commits the evidence hash to Arc — no cron, no operator in the loop.",
+        caption: "The protocol commits the evidence hash to Arc with no cron and no operator in the loop.",
       },
       {
         title: "AI juror rules",
@@ -127,7 +127,7 @@ export const copy = {
         short: "verifier signs",
         actor: "Verifier · signature",
         detail: "releaseBps + verdictHash, signed EIP-712",
-        caption: "The verifier signs the verdict as an EIP-712 attestation — the one input Arc will act on.",
+        caption: "The verifier signs the verdict as an EIP-712 attestation, the one input Arc will act on.",
       },
       {
         title: "Arc settles + writes back",
