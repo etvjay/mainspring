@@ -233,11 +233,86 @@ export const copy = {
     ],
   },
 
-  vision: "Agreements are just the first shape Mainspring takes — SLAs, agent work and procurement run on the same primitive.",
+  vision: {
+    label: "Vision",
+    lead: "Agreements are just the first shape Mainspring takes.",
+    body: "Take any deal that ends in a decision and the same three parts are left: money held against a condition, evidence someone has to read, and a ruling on whether it holds up. Mainspring makes each part a primitive. A clause is registered and escrowed, the evidence is sealed and stored, a juror grades it, a verifier signs, and Arc releases the agreed share. Change the clause and the same five moves settle a milestone, an SLA, an agent's task or a purchase order.",
+    useCases: [
+      {
+        title: "Milestone agreements",
+        meta: "stages",
+        body: "A project splits into stages, each with its own escrow. As each deliverable's evidence passes the juror, that stage's share releases and its receipt opens the next one.",
+      },
+      {
+        title: "Service levels",
+        meta: "measured",
+        body: "The clause names a metric and a threshold: uptime, p95 latency, an error budget. The verifier attests the measurement and the juror turns it into the share released, so a bad month refunds on evidence instead of a ticket queue.",
+      },
+      {
+        title: "Agent work",
+        meta: "per task",
+        body: "Pay an agent per task from the same escrow. The brief is the clause, the output is the evidence, and the juror grades it against the brief before any USDC moves.",
+      },
+      {
+        title: "Procurement",
+        meta: "on inspection",
+        body: "Goods arrive, an inspector seals the report, and payment unlocks on that evidence. The fractions are set at registration, so a partial delivery releases a partial share.",
+      },
+    ],
+  },
 
   footer: {
     wordmark: "Mainspring",
+    meta: {
+      title: "Mainspring Protocol",
+      line: "Arc testnet, chain 5042002",
+      registry: "0x3ec867e583df3e69a266589c965570b0c29be500",
+      registryLabel: "Registry",
+    },
+    status: { label: "All systems normal", href: "https://mainspring.64-177-224-185.sslip.io/health" },
+    social: [
+      { label: "GitHub", href: "https://github.com/etvjay/mainspring" },
+      { label: "Status", href: "https://mainspring.64-177-224-185.sslip.io/health" },
+      { label: "Walrus docs", href: "https://docs.wal.app" },
+    ],
+    columns: [
+      {
+        title: "Protocol",
+        links: [
+          { label: "The protocol", href: "#protocol" },
+          { label: "Why not just escrow", href: "#why" },
+          { label: "What each layer brings", href: "#layers" },
+          { label: "Vision", href: "#vision" },
+        ],
+      },
+      {
+        title: "Evidence",
+        links: [
+          { label: "Walrus", href: "https://docs.wal.app" },
+          { label: "Seal", href: "https://seal.mystenlabs.com" },
+          { label: "Morse", href: "https://morsecms.xyz" },
+          { label: "Sui", href: "https://docs.sui.io" },
+        ],
+      },
+      {
+        title: "Settlement",
+        links: [
+          { label: "Arc", href: "https://arc.io" },
+          { label: "Arc explorer", href: "https://testnet.arcscan.app" },
+          { label: "Live juror", href: "https://mainspring.64-177-224-185.sslip.io/health" },
+        ],
+      },
+      {
+        title: "Company",
+        links: [
+          { label: "Source", href: "https://github.com/etvjay/mainspring" },
+          { label: "Issues", href: "https://github.com/etvjay/mainspring/issues" },
+          { label: "Published site", href: "https://etvjay.github.io/mainspring/" },
+        ],
+      },
+    ],
     note: "Escrow, evidence and adjudication on Arc × Walrus.",
     legal: "Testnet software. No mainnet funds are at risk.",
+    copyright: "2026 Mainspring. All rights reserved.",
   },
 } as const;
