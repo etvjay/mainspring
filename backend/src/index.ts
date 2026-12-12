@@ -159,7 +159,9 @@ const arc = new ArcClient(registry);
  * present. It targets the graded registry: the live v1.1 address has no `attestGraded`, and a runner
  * pointed at it would settle nothing after taking the escrow.
  */
-const demoRegistry = (process.env.DEMO_REGISTRY_ADDRESS ?? GRADED_REGISTRY_ADDRESS) as `0x${string}`;
+// Composed deployments forward this as an empty string when it is unset, so an empty value has to mean
+// "the compiled default" — the same way REGISTRY_ADDRESS is read below.
+const demoRegistry = (process.env.DEMO_REGISTRY_ADDRESS || GRADED_REGISTRY_ADDRESS) as `0x${string}`;
 const demoArc = new ArcClient(demoRegistry);
 let demoRunner: DemoRunner | null | undefined;
 
