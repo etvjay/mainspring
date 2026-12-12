@@ -7,6 +7,7 @@ import {
   type AgreementTerms,
   type EventEnvelope,
   type EvidenceManifest,
+  GRADED_REGISTRY_ADDRESS,
   type MilestoneRecord,
   REGISTRY_ADDRESS,
   type Rubric,
@@ -24,6 +25,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
+import { type DemoRunInput, type DemoRunner, createDemoRunner } from "./demo/run.ts";
 import { deriveAttestationEventId, deriveHistory, headOf } from "./events/envelope-history.ts";
 import { syncAgreementEnvelopes } from "./events/envelope-sync.ts";
 import { Subscriber } from "./events/subscriber.ts";
@@ -151,6 +153,56 @@ function loadSuiKeypairOrDie(): Ed25519Keypair {
 
 const registry = loadRegistry();
 const arc = new ArcClient(registry);
+
+/**
+ * The demo runner spends server-held testnet keys, so it is built lazily and only when all three are
+ * present. It targets the graded registry: the live v1.1 address has no `attestGraded`, and a runner
+ * pointed at it would settle nothing after taking the escrow.
+ */
+const demoRegistry = (process.env.DEMO_REGISTRY_ADDRESS ?? GRADED_REGISTRY_ADDRESS) as `0x${string}`;
+const demoArc = new ArcClient(demoRegistry);
+let demoRunner: DemoRunner | null | undefined;
+
+/** 32-byte hex only: a malformed key is refused before any library can quote it back in an error. */
+const isPrivateKey = (value: string | undefined): value is `0x${string}` =>
+  Boolean(value && /^0x[0-9a-fA-F]{64}$/.test(value));
+
+function demoKeypair(): { payer: `0x${string}`; payee: `0x${string}`; verifier: `0x${string}` } | null {
+  const payer = process.env.DEMO_PAYER_KEY;
+  const payee = process.env.DEMO_PAYEE_KEY;
+  const verifier = process.env.DEMO_VERIFIER_KEY;
+  if (!isPrivateKey(payer) || !isPrivateKey(payee) || !isPrivateKey(verifier)) return null;
+  return { payer, payee, verifier };
+}
+
+function demoRunnerFor(): DemoRunner | null {
+  if (demoRunner !== undefined) return demoRunner;
+  const keys = demoKeypair();
+  if (!keys) {
+    demoRunner = null;
+    return demoRunner;
+  }
+  try {
+    demoRunner = createDemoRunner(
+      {
+        chain: demoArc,
+        adjudicate: (input) => adjudicate(input, { model: requireJuror() }),
+        keys,
+        explorer: ARC_CHAIN.explorer,
+      },
+      {
+        runsPerIpPerHour: Number(process.env.DEMO_RUNS_PER_IP_HOUR ?? 4),
+        maxConcurrent: Number(process.env.DEMO_MAX_CONCURRENT ?? 2),
+        dailyRunCap: Number(process.env.DEMO_DAILY_CAP ?? 120),
+      },
+    );
+  } catch {
+    // Never echo the constructor's message: a key parser can quote the key it rejected.
+    console.error("the demo runner could not be constructed from DEMO_*_KEY; the demo is off until it can");
+    demoRunner = null;
+  }
+  return demoRunner;
+}
 const seal = new SealRegistry();
 const suiKeypair = loadSuiKeypairOrDie();
 const walrus = new WalrusStore(suiKeypair);
@@ -860,6 +912,37 @@ const api = {
       expectedSigner: agreement.verifier,
       sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
       ...(appeal ? { appeal } : {}),
+    };
+  },
+
+  /**
+   * The create-and-settle demo: a real graded settlement on Arc testnet in one request. Refuses
+   * anything but testnet, keeps the escrow tiny, and reports the storage leg as pending instead of
+   * pretending a Walrus write happened.
+   */
+  async demoRun(body: Record<string, unknown>, meta: { ip: string }) {
+    const runner = demoRunnerFor();
+    if (!runner) {
+      throw Object.assign(new Error("the demo runner needs DEMO_PAYER_KEY, DEMO_PAYEE_KEY and DEMO_VERIFIER_KEY"), {
+        status: 503,
+      });
+    }
+    return runner.run(body as unknown as DemoRunInput, meta);
+  },
+
+  demoStatus() {
+    const keys = demoKeypair();
+    return {
+      configured: Boolean(keys),
+      missingKeys: keys
+        ? []
+        : ["DEMO_PAYER_KEY", "DEMO_PAYEE_KEY", "DEMO_VERIFIER_KEY"].filter((name) => !process.env[name]),
+      chainId: ARC_CHAIN.id,
+      registry: demoRegistry,
+      explorer: ARC_CHAIN.explorer,
+      defaultReleaseUsdc: "0.02",
+      maxReleaseUsdc: "0.05",
+      storage: "pending: Walrus testnet writes are unavailable, evidence travels inline",
     };
   },
 

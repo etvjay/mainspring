@@ -90,6 +90,14 @@ export interface ApiHandlers {
   /** Which juror model will adjudicate, for `/health`. Never the key. */
   juror?(): JurorStatus;
   /**
+   * The in-app demo runner: registers a tiny one-stage agreement, submits inline evidence, adjudicates,
+   * signs the graded attestation and settles — all with server-held testnet keys. Absent on a service
+   * that has no demo keys, and then `/health` reports `demo.configured: false`.
+   */
+  demoRun?(body: Record<string, unknown>, meta: { ip: string }): Promise<unknown>;
+  /** Whether the demo runner has keys, and which registry it targets. Never a key. */
+  demoStatus?(): unknown;
+  /**
    * Compile agreement prose into a rubric. The compiler may be a model; its output is a proposal,
    * and nothing here signs or registers anything.
    */
@@ -246,10 +254,17 @@ export function createApi(
     demoAllowed?: boolean;
     /** The public token may call this route: drafting an agreement, nothing that moves money. */
     publicAllowed?: boolean;
+    /**
+     * Reachable with no token at all. Only the demo runner: it spends its own server-held, capped
+     * testnet escrow, and guards itself with a per-IP limit and a concurrency cap instead of a secret
+     * the browser would have to carry.
+     */
+    open?: boolean;
     handler: (
       params: Record<string, string>,
       body: Record<string, unknown>,
       query: URLSearchParams,
+      ctx: { ip: string },
     ) => Promise<unknown> | unknown;
   }> = [
     { method: "GET", path: "/api/agreements", handler: () => handlers.listAgreements() },
@@ -327,6 +342,17 @@ export function createApi(
       publicAllowed: true,
       handler: (_p, body) => handlers.compilePolicy(body),
     },
+    {
+      method: "POST",
+      path: "/api/demo/run",
+      open: true,
+      handler: (_p, body, _query, ctx) => {
+        if (!handlers.demoRun) {
+          throw Object.assign(new Error("this service has no demo runner wired"), { status: 503 });
+        }
+        return handlers.demoRun(body, { ip: ctx.ip });
+      },
+    },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },
     { method: "GET", path: "/api/receipts/:eventId", handler: (p) => handlers.getReceipt(p.eventId as string) },
@@ -358,7 +384,9 @@ export function createApi(
         }
         // Mutations need a token. Reads stay open. A party token drafts and uploads but never
         // attests; only the verifier token evaluates; the demo token is scoped to one agreement.
-        if (req.method !== "GET" && configured) {
+        // An open route (the demo runner) is exempt: it is public by design and guards itself.
+        const openRoute = req.method === "POST" && routes.some((route) => route.open && route.path === url.pathname);
+        if (req.method !== "GET" && configured && !openRoute) {
           const presentedToken = req.headers["x-api-token"];
           const tokenValue = Array.isArray(presentedToken) ? presentedToken[0] : presentedToken;
           const granted = rolesFor(presentedToken);
@@ -377,6 +405,8 @@ export function createApi(
             registry: handlers.registry,
             // Which compiler /api/policies/compile will use: the model, or the deterministic stub.
             compiler: handlers.compiler?.() ?? null,
+            // Whether the create-and-settle demo can run here, and on which registry. Never a key.
+            demo: handlers.demoStatus?.() ?? null,
             // The juror that /adjudicate will use: model id, prompt version, appeal model.
             juror: handlers.juror?.() ?? null,
             // SUI and WAL for the writer, plus any low-balance warning. A funding read that fails is
@@ -535,7 +565,7 @@ export function createApi(
                 console.log(
                   JSON.stringify({ at: new Date().toISOString(), public: true, ip, path: url.pathname, status: 200 }),
                 );
-                send(res, 200, await route.handler(params, body, url.searchParams));
+                send(res, 200, await route.handler(params, body, url.searchParams, { ip }));
                 return;
               }
               // The public demo token: one agreement, evidence routes only, rate limited per IP.
@@ -595,7 +625,7 @@ export function createApi(
               );
             }
           }
-          send(res, 200, await route.handler(params, body, url.searchParams));
+          send(res, 200, await route.handler(params, body, url.searchParams, { ip: ipOf(req) }));
           return;
         }
         send(res, 404, { error: "not found", path: url.pathname });

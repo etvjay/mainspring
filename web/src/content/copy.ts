@@ -25,7 +25,7 @@ export const copy = {
     headline: ["The deal is the contract.", "The judge is AI. The money is on-chain."],
     subhead:
       "Money moves on the conditions people actually write — subjective, conditional, private. Evidence is sealed on Walrus, settlement lands on Arc, and an AI juror, under a verifier's signature, rules the parts no code can judge.",
-    cta: { label: "See a live settlement", href: "/app/demo/" },
+    cta: { label: "Create an agreement", href: "/app/" },
   },
 
   proof: {

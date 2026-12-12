@@ -32,6 +32,8 @@ export interface ContractCall {
 export interface TxResult {
   hash: `0x${string}`;
   gasUsed: number;
+  /** The block the transaction landed in, so a caller can start log reads at the agreement's birth. */
+  blockNumber: number;
 }
 
 const chain = {
@@ -44,9 +46,14 @@ const chain = {
 export class ArcClient {
   readonly pub: PublicClient;
   readonly address: `0x${string}`;
+  /** The same address by its role, for callers that speak in registry terms. */
+  readonly registry: `0x${string}`;
+  readonly chainId: number = ARC_CHAIN.id;
+  readonly usdc: `0x${string}` = config.arc.usdc;
 
   constructor(registry: `0x${string}`) {
     this.address = registry;
+    this.registry = registry;
     this.pub = createPublicClient({ chain, transport: http(config.arc.rpc) }) as PublicClient;
   }
 
@@ -78,7 +85,7 @@ export class ArcClient {
     });
     const receipt = await this.pub.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new Error(`${call.functionName} reverted onchain (${hash})`);
-    return { hash, gasUsed: Number(receipt.gasUsed) };
+    return { hash, gasUsed: Number(receipt.gasUsed), blockNumber: Number(receipt.blockNumber) };
   }
 
   /**
@@ -465,4 +472,87 @@ export class ArcClient {
       args: [],
     });
   }
+
+  /** The registry's graded typehash, read so a caller can prove it is pointed at a graded deploy. */
+  async gradedTypehash(): Promise<`0x${string}`> {
+    return (await this.pub.readContract({
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "GRADED_ATTESTATION_TYPEHASH",
+      args: [],
+    })) as `0x${string}`;
+  }
+
+  /** ERC-20 approval of the registry to pull the escrow. Arc's native USDC is a 6-decimal ERC-20. */
+  approveUsdc(key: `0x${string}`, spender: `0x${string}`, amount: bigint): Promise<TxResult> {
+    return this.send(key, {
+      address: config.arc.usdc,
+      abi: ERC20_APPROVE_ABI,
+      functionName: "approve",
+      args: [spender, amount],
+    });
+  }
+
+  /**
+   * Settles a stage for a fraction. The tuple is the contract's **nine-field** `GradedAttestation`
+   * (no policyHash / policyVersion: the contract fills those from storage); the verifier's signature
+   * is over the eleven-field EIP-712 struct. Signing the nine-field tuple reverts.
+   */
+  attestGraded(
+    key: `0x${string}`,
+    att: {
+      eventId: `0x${string}`;
+      agreementId: `0x${string}`;
+      milestoneId: number;
+      action: number;
+      evidenceHash: `0x${string}`;
+      actionSequence: bigint;
+      deadline: bigint;
+      releaseBps: number;
+      verdictHash: `0x${string}`;
+    },
+    signature: `0x${string}`,
+  ): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "attestGraded",
+      args: [att, signature],
+    });
+  }
+
+  /** The frozen v1.1 attestation path, for a rejection (which reopens the stage instead of paying). */
+  attestSigned(
+    key: `0x${string}`,
+    att: {
+      eventId: `0x${string}`;
+      agreementId: `0x${string}`;
+      milestoneId: number;
+      action: number;
+      evidenceHash: `0x${string}`;
+      actionSequence: bigint;
+      deadline: bigint;
+    },
+    signature: `0x${string}`,
+  ): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "attest",
+      args: [att, signature],
+    });
+  }
 }
+
+const ERC20_APPROVE_ABI = [
+  {
+    name: "approve",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as unknown as Abi;

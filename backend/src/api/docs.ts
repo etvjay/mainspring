@@ -56,6 +56,12 @@ export const ROUTES: RouteDoc[] = [
       "compile agreement prose into a policy rubric {agreement, attachments?, agreementId?}: returns clauses with the exact sentence each came from, a policyHash equal to the value the registry stores, a clarify list for ambiguous prose, and a refused list for clauses that failed the schema or grounding gate. With agreementId it also returns a rendered markdown rubric and its digest. Nothing is signed or registered; the rubric is a proposal the parties sign.",
   },
   {
+    method: "POST",
+    path: "/api/demo/run",
+    description:
+      "run the whole create-and-settle demo on Arc testnet {clause, evidence, releaseAmountUsdc? (default 0.02, max 0.05)}: the service registers a one-stage agreement with its escrow, the payee opens and submits the evidence hash, the LLM juror grades it, the verifier signs the graded attestation and the registry settles the split. No token: rate limited per IP and capped in escrow and concurrency. The Walrus storage leg is reported `pending` because testnet writes are unavailable; the evidence travels inline and its hash is committed on Arc.",
+  },
+  {
     method: "GET",
     path: "/api/walrus/clock",
     description: "Walrus epoch clock: epoch, bounds, seconds left, retention limits",
