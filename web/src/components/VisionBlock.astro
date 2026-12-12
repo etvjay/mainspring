@@ -1,17 +1,39 @@
 ---
 import { copy } from "../content/copy";
+
+const { label, lead, body, useCases } = copy.vision;
 ---
 
-<section class="vision">
+<section class="vision" id="vision" aria-labelledby="vision-title">
   <div class="container-page vision-inner">
-    <p class="eyebrow vision-label">Vision</p>
-    <p class="vision-line" data-animate-standalone data-animate="fade-up">{copy.vision}</p>
+    <p class="section-chip vision-label" data-animate-standalone data-animate="fade-up">{label}</p>
+
+    <div class="vision-content" data-animate-chain data-animate-chain-stagger="0.12">
+      <h2 class="vision-lead" id="vision-title" data-animate="blur-reveal">{lead}</h2>
+      <p class="vision-body" data-animate="fade-up">{body}</p>
+
+      <ol class="vision-cases">
+        {
+          useCases.map((useCase, i) => (
+            <li class="vision-case" data-animate="fade-up">
+              <div class="case-head">
+                <span class="case-n">{String(i + 1).padStart(2, "0")}</span>
+                <h3 class="case-title">{useCase.title}</h3>
+                <span class="case-meta">{useCase.meta}</span>
+              </div>
+              <p class="case-body">{useCase.body}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
   </div>
 </section>
 
 <style>
   .vision {
     padding-top: clamp(6rem, 12vw, 9rem);
+    scroll-margin-top: 5rem;
   }
 
   .vision-inner {
@@ -22,19 +44,104 @@ import { copy } from "../content/copy";
     border-top: 1px solid var(--color-ink-150);
   }
 
-  .vision-label {
+  .section-chip {
+    justify-self: start;
+    align-self: start;
+    display: inline-block;
+    font-family: var(--font-code);
     font-size: 0.625rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+    background: var(--color-ink-150);
+    border-radius: 3px;
+    padding: 0.35rem 0.55rem;
   }
 
-  .vision-line {
-    max-width: 44rem;
+  .vision-lead {
+    max-width: 40rem;
     font-family: var(--font-display);
-    font-size: clamp(1.15rem, 1.9vw, 1.5rem);
-    font-weight: 420;
-    letter-spacing: -0.015em;
-    line-height: 1.35;
-    color: var(--color-ink-500);
+    font-size: clamp(1.75rem, 3vw, 2.4rem);
+    font-weight: 460;
+    letter-spacing: -0.024em;
+    line-height: 1.08;
+    color: var(--color-tusk);
     text-wrap: balance;
+  }
+
+  .vision-body {
+    margin-top: 1.5rem;
+    max-width: 38rem;
+    font-size: 0.9375rem;
+    font-weight: 340;
+    line-height: 1.65;
+    color: var(--color-ink-400);
+    text-wrap: pretty;
+  }
+
+  .vision-cases {
+    margin-top: clamp(2.5rem, 5vw, 3.5rem);
+    display: grid;
+    grid-template-columns: 1fr;
+    border-top: 1px solid var(--color-ink-150);
+  }
+
+  .vision-case {
+    padding-block: 1.5rem;
+    border-bottom: 1px solid var(--color-ink-150);
+  }
+
+  .case-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .case-n {
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.08em;
+    color: #75797d;
+  }
+
+  .case-title {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 520;
+    letter-spacing: -0.01em;
+    color: var(--color-tusk);
+  }
+
+  .case-meta {
+    margin-left: auto;
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #75797d;
+    white-space: nowrap;
+  }
+
+  .case-body {
+    margin-top: 0.6rem;
+    padding-left: 1.65rem;
+    max-width: 26rem;
+    font-size: 0.8125rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 760px) {
+    .vision-cases {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+    }
+
+    .vision-case:nth-child(-n + 2) {
+      border-top: 0;
+    }
   }
 
   @media (min-width: 900px) {

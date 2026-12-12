@@ -16,7 +16,15 @@ import Splitting from "splitting";
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
-type PresetName = "blur-reveal" | "fade-up" | "fade-down" | "fade-in" | "scale-in" | "slide-left" | "slide-right";
+type PresetName =
+  | "blur-reveal"
+  | "blur-rise"
+  | "fade-up"
+  | "fade-down"
+  | "fade-in"
+  | "scale-in"
+  | "slide-left"
+  | "slide-right";
 
 type Preset = {
   from: gsap.TweenVars;
@@ -35,6 +43,12 @@ const PRESETS: Record<PresetName, Preset> = {
     ease: "power2.out",
     stagger: 0.03,
     split: true,
+  },
+  "blur-rise": {
+    from: { opacity: 0, filter: "blur(24px)", y: 60 },
+    to: { opacity: 1, filter: "blur(0px)", y: 0 },
+    duration: 1.4,
+    ease: "power2.out",
   },
   "fade-up": { from: { opacity: 0, y: 30 }, to: { opacity: 1, y: 0 }, duration: 1, ease: "power2.out" },
   "fade-down": { from: { opacity: 0, y: -30 }, to: { opacity: 1, y: 0 }, duration: 1, ease: "power2.out" },
@@ -93,7 +107,7 @@ function addReveal(
     return position + duration + (chars.length - 1) * stagger;
   }
 
-  tl.fromTo(el, from, { ...to, duration, ease }, position);
+  tl.fromTo(el, from, { ...to, duration, ease, clearProps: "filter,will-change" }, position);
   return position + duration;
 }
 

@@ -1,32 +1,176 @@
 ---
 import { copy } from "../content/copy";
+
+const { wordmark, meta, status, social, columns, note, legal, copyright } = copy.footer;
+
+const icons: Record<string, string> = {
+  GitHub:
+    '<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" fill="currentColor" />',
+  Status: '<path d="M1 8h3.1L6.3 3l2.9 10 2.1-5H15" fill="none" stroke="currentColor" stroke-width="1.1" />',
+  "Walrus docs":
+    '<path d="M2.5 2.8h3.9a1.9 1.9 0 0 1 1.6.9 1.9 1.9 0 0 1 1.6-.9h3.9v9.4h-3.9a1.9 1.9 0 0 0-1.6.9 1.9 1.9 0 0 0-1.6-.9H2.5Z" fill="none" stroke="currentColor" stroke-width="1.1" />',
+};
 ---
 
 <footer class="site-footer">
-  <div class="container-page footer-grid">
-    <p class="footer-mark">
-      {copy.footer.wordmark}<sup aria-hidden="true">®</sup>
-    </p>
-    <p class="footer-note">{copy.footer.note}</p>
-    <p class="footer-legal">{copy.footer.legal}</p>
+  <div class="footer-mark-band" aria-hidden="true">
+    <div class="mark-wrap" data-animate-standalone data-animate="blur-rise" data-animate-trigger-start="top 98%">
+      <svg class="mark-svg" viewBox="0 0 1000 180" role="presentation" focusable="false">
+        <defs>
+          <linearGradient id="footer-chrome" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="180">
+            <stop offset="0" stop-color="#4b5156" />
+            <stop offset="0.078" stop-color="#a9aeb2" />
+            <stop offset="0.167" stop-color="#f7f5f1" />
+            <stop offset="0.311" stop-color="#8d9296" />
+            <stop offset="0.467" stop-color="#2b3035" />
+            <stop offset="0.578" stop-color="#14181b" />
+            <stop offset="0.667" stop-color="#585e63" />
+            <stop offset="0.8" stop-color="#e6e9ea" />
+            <stop offset="0.911" stop-color="#7e8489" />
+            <stop offset="1" stop-color="#33383d" />
+          </linearGradient>
+          <linearGradient id="footer-rim" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="180">
+            <stop offset="0" stop-color="#faf8f5" stop-opacity="0.55" />
+            <stop offset="0.178" stop-color="#faf8f5" stop-opacity="0.1" />
+            <stop offset="0.689" stop-color="#faf8f5" stop-opacity="0.12" />
+            <stop offset="1" stop-color="#faf8f5" stop-opacity="0.33" />
+          </linearGradient>
+          <filter id="footer-bloom" x="-15%" y="-40%" width="130%" height="180%">
+            <feGaussianBlur stdDeviation="14" />
+          </filter>
+        </defs>
+        <text
+          class="mark-text"
+          x="14"
+          y="170"
+          textLength="972"
+          lengthAdjust="spacingAndGlyphs"
+          fill="#12171b"
+          opacity="0.85"
+          filter="url(#footer-bloom)">{wordmark}</text
+        >
+        <text
+          class="mark-text"
+          x="14"
+          y="170"
+          textLength="972"
+          lengthAdjust="spacingAndGlyphs"
+          fill="url(#footer-chrome)"
+          stroke="url(#footer-rim)"
+          stroke-width="0.8"
+          paint-order="stroke fill">{wordmark}</text
+        >
+      </svg>
+    </div>
+  </div>
+
+  <div class="container-page footer-body">
+    <div class="footer-identity">
+      <p class="identity-title">{meta.title}</p>
+      <p class="identity-line">{meta.line}</p>
+      <p class="identity-registry">
+        <span class="identity-key">{meta.registryLabel}</span>
+        <span class="identity-value" title={meta.registry}>{meta.registry}</span>
+      </p>
+
+      <p class="footer-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <a href={status.href}>{status.label}</a>
+      </p>
+
+      <ul class="footer-social">
+        {
+          social.map((item) => (
+            <li>
+              <a href={item.href} aria-label={item.label} title={item.label}>
+                <svg
+                  viewBox="0 0 16 16"
+                  width="15"
+                  height="15"
+                  aria-hidden="true"
+                  set:html={icons[item.label]}
+                />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <nav class="footer-columns" aria-label="Footer">
+      {
+        columns.map((column) => (
+          <div class="footer-column">
+            <h2 class="column-title">{column.title}</h2>
+            <ul>
+              {column.links.map((link) => (
+                <li>
+                  <a href={link.href}>{link.label}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </nav>
+  </div>
+
+  <div class="container-page footer-base">
+    <p class="base-copy">© {copyright}</p>
+    <p class="base-note">{note}</p>
+    <p class="base-legal">{legal}</p>
   </div>
 </footer>
 
 <style>
   .site-footer {
-    margin-top: clamp(4rem, 9vw, 7rem);
-    padding-block: 2rem 2.5rem;
+    position: relative;
+    margin-top: clamp(5rem, 10vw, 8rem);
+    padding-top: clamp(4rem, 8vw, 6rem);
+    overflow: hidden;
   }
 
-  .footer-grid {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem 2rem;
-    justify-content: space-between;
+  /* ---- The wordmark: chrome type, full bleed, clipped at the foot of the band ---- */
+  .footer-mark-band {
+    position: relative;
+    padding-inline: var(--container-padding);
   }
 
-  .footer-mark {
+  .footer-mark-band::before {
+    content: "";
+    position: absolute;
+    inset: -30% 0 0;
+    background: radial-gradient(60% 80% at 50% 30%, rgba(208, 212, 214, 0.07), transparent 70%);
+    pointer-events: none;
+  }
+
+  .mark-wrap {
+    position: relative;
+    width: 100%;
+  }
+
+  .mark-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .mark-text {
+    font-family: var(--font-display);
+    font-size: 210px;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+  }
+
+  /* ---- Identity column + link columns ---- */
+  .footer-body {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3rem;
+    padding-top: clamp(3rem, 6vw, 4.5rem);
+  }
+
+  .identity-title {
     font-family: var(--font-display);
     font-size: 0.9375rem;
     font-weight: 500;
@@ -34,19 +178,153 @@ import { copy } from "../content/copy";
     color: var(--color-tusk);
   }
 
-  .footer-mark sup {
-    font-size: 0.5rem;
-    vertical-align: super;
-    color: var(--color-ink-400);
-  }
-
-  .footer-note {
+  .identity-line {
+    margin-top: 0.35rem;
     font-size: 0.8125rem;
     font-weight: 340;
     color: var(--color-ink-400);
   }
 
-  .footer-legal {
+  .identity-registry {
+    margin-top: 1rem;
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    line-height: 1.7;
+    color: var(--color-ink-300);
+  }
+
+  .identity-key {
+    display: block;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #75797d;
+  }
+
+  .identity-value {
+    display: block;
+    letter-spacing: 0.01em;
+    color: var(--color-ink-400);
+    word-break: break-all;
+  }
+
+  .footer-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1.75rem;
+    font-family: var(--font-code);
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-500);
+  }
+
+  .footer-status a {
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .footer-status a:hover {
+    color: var(--color-tusk);
+  }
+
+  .status-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-mint);
+    box-shadow: 0 0 10px rgba(152, 239, 228, 0.35);
+    animation: status-breathe 3.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes status-breathe {
+    from {
+      opacity: 0.55;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .footer-social {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+  }
+
+  .footer-social a {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    border: 1px solid var(--color-ink-200);
+    color: var(--color-ink-400);
+    transition:
+      color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .footer-social a:hover {
+    color: var(--color-tusk);
+    border-color: var(--color-ink-300);
+  }
+
+  .footer-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.25rem 1.5rem;
+  }
+
+  .column-title {
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-450);
+  }
+
+  .footer-column ul {
+    margin-top: 1rem;
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .footer-column a {
+    font-size: 0.8125rem;
+    font-weight: 340;
+    color: var(--color-ink-450);
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .footer-column a:hover {
+    color: var(--color-tusk);
+  }
+
+  /* ---- Base line ---- */
+  .footer-base {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1.5rem;
+    margin-top: clamp(3rem, 6vw, 4.5rem);
+    padding-block: 1.5rem clamp(2rem, 4vw, 2.5rem);
+    border-top: 1px solid var(--color-ink-150);
+  }
+
+  .base-copy,
+  .base-note {
+    font-size: 0.75rem;
+    font-weight: 340;
+    color: var(--color-ink-400);
+  }
+
+  .base-note {
+    color: var(--color-ink-300);
+  }
+
+  .base-legal {
+    margin-left: auto;
     font-family: var(--font-code);
     font-size: 0.625rem;
     letter-spacing: 0.05em;
@@ -54,11 +332,28 @@ import { copy } from "../content/copy";
     color: var(--color-ink-300);
   }
 
-  @media (max-width: 720px) {
-    .footer-grid {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.5rem;
+  @media (min-width: 760px) {
+    .footer-columns {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 900px) {
+    .footer-body {
+      grid-template-columns: 15rem minmax(0, 1fr);
+      gap: 2rem;
+    }
+  }
+
+  @media (max-width: 559px) {
+    .base-legal {
+      margin-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .status-dot {
+      animation: none;
     }
   }
 </style>
