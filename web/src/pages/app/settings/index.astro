@@ -1,0 +1,89 @@
+---
+import InAppLayout from "../../../layouts/InAppLayout.astro";
+import { withBase } from "../../../lib/url";
+import { ARC } from "../../../content/settled";
+---
+
+<InAppLayout
+  page="Settings"
+  subtitle="Placeholder · nothing to configure yet"
+  active="settings"
+  title="Settings"
+  description="Network, wallet and local data for the Mainspring app. Account settings are not built yet."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Placeholder</span>
+      <h1 class="page-title">There are no account settings yet.</h1>
+      <p class="page-lede">
+        The app has no accounts, no saved preferences and no server side profile. This page shows what
+        this deployment is pointed at, and where your local list of agreements lives.
+      </p>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Network</h2>
+        <span class="chip" data-tone="live">testnet only</span>
+      </div>
+      <dl class="kv">
+        <dt>Chain</dt>
+        <dd class="mono">{ARC.chainName} · {ARC.chainId}</dd>
+        <dt>Registry</dt>
+        <dd><a class="mono-link" href={`${ARC.explorer}/address/${ARC.registry}`} target="_blank" rel="noreferrer">{ARC.registry}</a></dd>
+        <dt>RPC</dt>
+        <dd class="mono">{ARC.rpc}</dd>
+        <dt>Explorer</dt>
+        <dd><a class="mono-link" href={ARC.explorer} target="_blank" rel="noreferrer">{ARC.explorer}</a></dd>
+      </dl>
+      <p class="hint" style="margin-top:0.75rem">
+        Arc mainnet is never used by this build. No mainnet funds are at risk anywhere in the app.
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Wallet</h2>
+      </div>
+      <p class="prose">
+        The wallet control sits in the top bar on every page. It connects to an injected EIP-1193 wallet,
+        shows the address and chain, and offers one switch when the wallet is on the wrong chain.
+      </p>
+      <p class="prose">
+        No address is stored on a server. The connection is remembered in this browser only, so closing
+        the tab and returning asks the wallet again without a prompt.
+      </p>
+    </section>
+  </div>
+
+  <div class="grid-2" style="margin-top:1rem">
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Local data</h2>
+      </div>
+      <p class="prose">
+        Your list of agreements is kept in this browser's storage. It holds the title, escrow and split
+        of runs you started, and can be cleared at any time.
+      </p>
+      <div class="step-nav">
+        <a class="btn" href={withBase("/app/agreements/")}>Open the agreements list</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Advanced tools</h2>
+      </div>
+      <p class="prose">
+        Two older in-app pages still work: a record lookup by agreement id, and a raw write path lab.
+        They are not part of the guided flow and are kept for operators.
+      </p>
+      <div class="step-nav">
+        <a class="btn" href={withBase("/app/viewer/")}>Record lookup</a>
+        <a class="btn" href={withBase("/app/lab/")}>Write path lab</a>
+      </div>
+    </section>
+  </div>
+</InAppLayout>

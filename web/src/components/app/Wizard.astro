@@ -1,0 +1,38 @@
+---
+/**
+ * The wizard markup. Every step is rendered by the script from the same state machine the tests use,
+ * so this component only provides the rail, the body and the run status line.
+ */
+interface Props {
+  mode: "create" | "participate";
+}
+
+const { mode } = Astro.props;
+---
+
+<section class="wizard" data-wizard data-mode={mode}>
+  <ol class="wiz-rail" data-wizard-rail aria-label="Steps"></ol>
+
+  <div class="wiz-body">
+    <div class="card" data-wizard-body></div>
+    <div class="banner" data-run-state role="status" hidden></div>
+  </div>
+</section>
+
+<noscript>
+  <div class="banner" data-tone="warn">
+    <span class="banner-title">This wizard needs JavaScript</span>
+    <span>
+      A guided flow that creates a real agreement sends a signed request, so it cannot run with scripts
+      off. The recorded demo at <a class="mono-link" href={`${import.meta.env.BASE_URL}app/demo/watch/`}>/app/demo/watch</a>
+      is a static page you can still read.
+    </span>
+  </div>
+</noscript>
+
+<script>
+  import { mountWizard } from "../../scripts/wizard-ui";
+
+  const root = document.querySelector<HTMLElement>("[data-wizard]");
+  if (root) mountWizard(root, (root.dataset.mode as "create" | "participate") ?? "create");
+</script>

@@ -1,0 +1,33 @@
+---
+/**
+ * The live agreement view. The same markup serves the first-class route at /app/a/ and the static
+ * host's fallback page, so a deep link to /app/a/<id> and a link with ?id= both land here.
+ */
+---
+
+<div class="agreement" data-agreement>
+  <div class="agr" data-agr hidden>
+    <aside class="agr-rail" aria-label="Phases">
+      <div class="agr-rail-head">
+        <p class="agr-rail-title" data-agr-title>Agreement</p>
+        <p class="agr-rail-id" data-agr-id></p>
+      </div>
+      <div class="agr-rail-steps" data-agr-steps></div>
+      <p class="hint" style="margin-top:0.9rem" data-agr-source></p>
+    </aside>
+
+    <div class="stack">
+      <div class="card" data-agr-summary></div>
+      <div class="card" data-agr-panel></div>
+    </div>
+  </div>
+
+  <div class="card" data-agr-state></div>
+</div>
+
+<script>
+  import { mountAgreement } from "../../scripts/agreement-view";
+
+  const root = document.querySelector<HTMLElement>("[data-agreement]");
+  if (root) void mountAgreement(root);
+</script>

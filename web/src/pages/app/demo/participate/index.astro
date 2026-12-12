@@ -1,0 +1,39 @@
+---
+import InAppLayout from "../../../../layouts/InAppLayout.astro";
+import Wizard from "../../../../components/app/Wizard.astro";
+import { withBase } from "../../../../lib/url";
+---
+
+<InAppLayout
+  page="Participate in a demo"
+  subtitle="Wallet required · Arc testnet"
+  active="demo"
+  title="Participate in a demo"
+  description="Connect a wallet on Arc testnet, choose a template and drive a real testnet settlement step by step."
+>
+  <section class="page-head">
+    <div>
+      <span class="page-eyebrow">Wallet on Arc testnet</span>
+      <h1 class="page-title">Drive the settlement yourself.</h1>
+      <p class="page-lede">
+        The same six steps as creating an agreement, run with a wallet connected so you can see where
+        you stand on chain. The juror grades your evidence and the escrow settles for real.
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn" href={withBase("/app/demo/watch/")}>Prefer to watch first?</a>
+    </div>
+  </section>
+
+  <div class="banner" data-tone="warn" style="margin-bottom:1rem">
+    <span class="banner-title">What your wallet does here</span>
+    <span>
+      Arc's registry records the account that sends the registration as the payer, so a visitor-signed
+      escrow would need your wallet to sign the registration itself. This build does not ask for that
+      signature: the demo's funded testnet wallets sign every transaction, your wallet proves which
+      chain you are on, and the agreement records your address as the payer.
+    </span>
+  </div>
+
+  <Wizard mode="participate" />
+</InAppLayout>

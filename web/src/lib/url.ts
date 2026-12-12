@@ -5,3 +5,8 @@ export function withBase(path: string): string {
   const root = base.replace(/\/+$/, "");
   return `${root}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+/** The live agreement view. The site is static, so this path resolves through the shell's 404 page. */
+export function agreementPath(id: string): string {
+  return withBase(`/app/a/${id.toLowerCase()}`);
+}
