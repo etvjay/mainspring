@@ -6,6 +6,7 @@ import {
   type AgreementRecord,
   type AgreementTerms,
   type EventEnvelope,
+  type EvidenceManifest,
   type MilestoneRecord,
   REGISTRY_ADDRESS,
   type Rubric,
@@ -23,11 +24,21 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
+import { deriveAttestationEventId, deriveHistory, headOf } from "./events/envelope-history.ts";
 import { syncAgreementEnvelopes } from "./events/envelope-sync.ts";
 import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
+import {
+  adjudicate,
+  appealModel,
+  describeJuror,
+  baseTypedData as frozenTypedData,
+  gradedAttestation,
+  gradedTypedData,
+  requireJuror,
+} from "./juror/index.ts";
 import { MorseStore, morseConfigured } from "./morse/store.ts";
 import { type CompileResult, compileAgreement, refusedCompile } from "./policy/compile.ts";
 import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
@@ -38,7 +49,7 @@ import { SecretFileError, assertRegularSecretFile } from "./startup/secret-files
 import { Store } from "./store/index.ts";
 import { draftGasBudget } from "./sui/gas.ts";
 import { WalletStatus } from "./sui/wallet.ts";
-import { evaluateEvidence } from "./verifier/engine.ts";
+import { evaluateEvidence, readEvidence } from "./verifier/engine.ts";
 import { WalrusStore } from "./walrus/uploader.ts";
 
 /**
@@ -165,10 +176,28 @@ const wallet = new WalletStatus({
   },
 });
 
+/**
+ * The evidence refs a milestone's committed manifest makes available to the juror.
+ *
+ * A ref whose value is a string is rendered server-side from the manifest, so the text is the bound
+ * content, not the caller's. A ref whose value is `null` is an attachment the manifest names but does
+ * not carry; its text must come from the caller and is labelled as supplied.
+ */
+function committedEvidenceRefs(manifest: EvidenceManifest): Map<string, string | null> {
+  const refs = new Map<string, string | null>();
+  refs.set("manifest", JSON.stringify(manifest, null, 2));
+  for (const [key, value] of Object.entries(manifest.metrics ?? {})) refs.set(`metric:${key}`, String(value));
+  (manifest.deliverables ?? []).forEach((text, index) => refs.set(`deliverable:${index}`, text));
+  for (const name of manifest.attachments ?? []) refs.set(`attachment:${name}`, null);
+  return refs;
+}
+
 const api = {
   registry,
   // Which compiler a compile request will use, so /health reports the active one rather than a guess.
   compiler: () => describeCompiler(),
+  // Which juror /adjudicate will use. A deployment with no juror model reports configured:false here.
+  juror: () => describeJuror(),
   wallet: () => wallet.get(),
   // Where receipts are published, so an operator reads the live path instead of inferring it from env.
   morse: () => ({
@@ -673,6 +702,164 @@ const api = {
       expectedSigner: agreement.verifier,
       typedData,
       sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+    };
+  },
+
+  /**
+   * Adjudicate one clause of a submitted milestone.
+   *
+   * The evidence the juror may quote is the milestone's committed manifest, decrypted and checked
+   * against its Arc commitment on the way in. A ref outside the manifest is refused at the door, so a
+   * caller cannot feed the juror text the agreement never bound — for `attachment:` refs the item's
+   * text is supplied by the caller (the v1 manifest carries names, not bodies) and is reported as
+   * `source: "supplied"` rather than passed off as manifest content.
+   *
+   * Nothing here signs: the verdict and the payload go back, and the verifier's key signs.
+   */
+  async adjudicate({ id, m }: { id: string; m: string }, body: Record<string, unknown>, options: { appeal: boolean }) {
+    const agreement = store.getAgreement(id);
+    const milestoneId = Number(m);
+    if (!Number.isInteger(milestoneId) || milestoneId < 0) {
+      throw Object.assign(new Error(`"${m}" is not a milestone id`), { status: 400 });
+    }
+    const { state, evidenceHash } = await arc.stageState(agreement.agreementId, milestoneId);
+    if (state !== 3) {
+      throw Object.assign(
+        new Error(`milestone is ${STAGE_STATE_LABEL[state] ?? state}, evidence must be submitted first`),
+        { status: 409 },
+      );
+    }
+    const milestone = agreement.milestones.find((entry) => entry.id === milestoneId);
+    if (!milestone?.blobId) throw Object.assign(new Error("milestone has no evidence blob"), { status: 409 });
+
+    const manifest = await readEvidence(
+      {
+        agreementId: agreement.agreementId,
+        milestoneId,
+        seal: agreement.seal,
+        blobId: milestone.blobId,
+        onChainEvidenceHash: evidenceHash as `0x${string}`,
+      },
+      { seal, walrus, suiAddress: suiKeypair.toSuiAddress(), suiKeypair },
+    );
+
+    const committed = committedEvidenceRefs(manifest);
+    const requested = Array.isArray(body.evidence) ? (body.evidence as Array<Record<string, unknown>>) : [];
+    if (requested.length === 0) {
+      throw Object.assign(new Error("evidence must name at least one ref from the committed manifest"), {
+        status: 400,
+      });
+    }
+    const evidence = requested.map((raw, index) => {
+      const ref = typeof raw?.ref === "string" ? raw.ref.trim() : "";
+      const available = committed.get(ref);
+      if (!ref || available === undefined) {
+        throw Object.assign(
+          new Error(
+            `evidence ref ${index + 1} ("${ref}") is not in the committed manifest; available: ${[...committed.keys()].join(", ")}`,
+          ),
+          { status: 422 },
+        );
+      }
+      // A manifest-derived ref uses the server's own text; an attachment's body is the caller's.
+      const supplied = typeof raw.text === "string" ? raw.text : undefined;
+      if (available === null && !supplied) {
+        throw Object.assign(
+          new Error(`evidence ref "${ref}" carries no text here: supply the item's text with the ref`),
+          { status: 422 },
+        );
+      }
+      return {
+        ref,
+        text: available ?? supplied,
+        source: available === null ? ("supplied" as const) : ("manifest" as const),
+        ...(typeof raw.mime === "string" ? { mime: raw.mime } : {}),
+        ...(typeof raw.url === "string" ? { url: raw.url } : {}),
+      };
+    });
+
+    const clause = typeof body.clause === "string" ? body.clause : "";
+    const input = {
+      clause,
+      evidence: evidence.map(({ ref, text, mime, url }) => ({
+        ref,
+        text: text ?? undefined,
+        ...(mime ? { mime } : {}),
+        ...(url ? { url } : {}),
+      })),
+      ...(typeof body.gradingScale === "string" ? { gradingScale: body.gradingScale } : {}),
+      ...(typeof body.context === "string" ? { context: body.context } : {}),
+    };
+
+    // The chain is the authority for the policy the verifier signs against.
+    const onChain = await arc.policyOf(agreement.agreementId).catch(() => null);
+    const policyHash = (onChain?.hash ?? agreement.policyHash) as `0x${string}`;
+    const policyVersion = onChain?.version ?? agreement.policyVersion;
+    const actionSequence = BigInt(await arc.nextSequence(agreement.agreementId));
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+    const history = deriveHistory(await arc.agreementLogs(agreement.agreementId), {
+      observedAt: new Date().toISOString(),
+    });
+    const previousEventId = headOf(history.envelopes)?.eventId ?? null;
+
+    const primary = await adjudicate(input, { model: requireJuror() });
+    const eventId = deriveAttestationEventId({
+      agreementId: agreement.agreementId,
+      milestoneId,
+      eventType: primary.verdict.decision === "reject" ? "MILESTONE_REJECTED" : "MILESTONE_VERIFIED",
+      actionSequence,
+      evidenceCommitment: evidenceHash as `0x${string}`,
+      previousEventId,
+      policyHash,
+      policyVersion,
+    });
+    const build = (adjudication: typeof primary) => {
+      const payload = gradedAttestation({
+        eventId,
+        agreementId: agreement.agreementId,
+        milestoneId,
+        evidenceHash: evidenceHash as `0x${string}`,
+        policyHash,
+        policyVersion,
+        actionSequence,
+        deadline,
+        verdict: adjudication.verdict,
+        verdictHash: adjudication.content.hash,
+      });
+      return {
+        verdict: adjudication.verdict,
+        grounding: adjudication.grounding,
+        content: adjudication.content,
+        attestationPayload: payload,
+        // What a graded registry verifies; releaseBps and verdictHash are inside the signature.
+        typedData: gradedTypedData(eip712Domain(registry), payload),
+        // The frozen v1.1 struct over the same base fields — signable against today's registry.
+        baseTypedData: frozenTypedData(eip712Domain(registry), payload),
+      };
+    };
+
+    const result = build(primary);
+    // The appeal is a hook: a second, stricter read (or a second model) returned beside the first.
+    // Nothing here decides which one settles; that is the arbitration this seam leaves unbuilt.
+    let appeal: (ReturnType<typeof build> & { disagrees: boolean }) | undefined;
+    if (options.appeal) {
+      const second = build(await adjudicate(input, { model: appealModel(), strict: true }));
+      appeal = {
+        ...second,
+        disagrees:
+          second.verdict.decision !== result.verdict.decision ||
+          second.verdict.releaseBps !== result.verdict.releaseBps,
+      };
+    }
+
+    return {
+      milestoneId,
+      evidence: evidence.map(({ ref, source }) => ({ ref, source })),
+      ...result,
+      previousEventId,
+      expectedSigner: agreement.verifier,
+      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+      ...(appeal ? { appeal } : {}),
     };
   },
 

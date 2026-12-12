@@ -103,6 +103,44 @@ export function evidenceHashOf(manifest: EvidenceManifest): `0x${string}` {
   return keccak256(toHex(JSON.stringify(manifest)));
 }
 
+/** The sealed evidence of one milestone, as it is read before any decision is taken on it. */
+export interface EvidenceRead {
+  agreementId: `0x${string}`;
+  milestoneId: number;
+  seal: SealRef;
+  blobId: string;
+  /** Evidence commitment as the chain holds it; a mismatch is refused, never reconciled. */
+  onChainEvidenceHash: `0x${string}`;
+}
+
+/**
+ * Fetch, decrypt and verify the committed evidence. Shared by the rule evaluator and the juror so
+ * both refuse the same ciphertext for the same reason: a manifest that does not hash to the Arc
+ * commitment is not evidence, whichever module asked for it.
+ */
+export async function readEvidence(
+  context: EvidenceRead,
+  deps: Pick<EvaluateDeps, "seal" | "walrus" | "suiAddress" | "suiKeypair">,
+): Promise<EvidenceManifest> {
+  if (!context.blobId) throw Object.assign(new Error("no evidence blob to read"), { status: 409 });
+  const ciphertext = await deps.walrus.readHttp(context.blobId);
+  const plain = await deps.seal.decrypt({
+    principalAddress: deps.suiAddress,
+    encryptedObject: ciphertext,
+    packageId: context.seal.packageId,
+    commitment: Buffer.from(context.seal.commitment.replace(/^0x/, ""), "hex"),
+    policyObjectId: context.seal.policyObjectId,
+    keypair: deps.suiKeypair,
+  });
+  const manifest = JSON.parse(new TextDecoder().decode(plain)) as EvidenceManifest;
+  if (evidenceHashOf(manifest).toLowerCase() !== context.onChainEvidenceHash.toLowerCase()) {
+    throw Object.assign(new Error("evidence hash mismatch: ciphertext does not match the Arc commitment"), {
+      status: 422,
+    });
+  }
+  return manifest;
+}
+
 /**
  * The one evaluation path: decrypt, check the commitment, settle the policy, derive the id from
  * chain history. The API calls this through `evaluateEvidence`; the automated verifier calls it
@@ -110,27 +148,20 @@ export function evidenceHashOf(manifest: EvidenceManifest): `0x${string}` {
  * disagree about what a milestone settles to.
  */
 export async function evaluateCiphertext(context: EvidenceContext, deps: EvaluateDeps): Promise<EvaluateResult> {
-  const { arc, seal, walrus, suiAddress, suiKeypair } = deps;
-  if (!context.blobId) throw Object.assign(new Error("no evidence blob to read"), { status: 409 });
+  const { arc } = deps;
   const committed = context.onChainEvidenceHash;
 
   const started = Date.now();
-  const ciphertext = await walrus.readHttp(context.blobId);
-  const plain = await seal.decrypt({
-    principalAddress: suiAddress,
-    encryptedObject: ciphertext,
-    packageId: context.seal.packageId,
-    commitment: Buffer.from(context.seal.commitment.replace(/^0x/, ""), "hex"),
-    policyObjectId: context.seal.policyObjectId,
-    keypair: suiKeypair,
-  });
-  const manifest = JSON.parse(new TextDecoder().decode(plain)) as EvidenceManifest;
-
-  if (evidenceHashOf(manifest).toLowerCase() !== committed.toLowerCase()) {
-    throw Object.assign(new Error("evidence hash mismatch: ciphertext does not match the Arc commitment"), {
-      status: 422,
-    });
-  }
+  const manifest = await readEvidence(
+    {
+      agreementId: context.agreementId,
+      milestoneId: context.milestoneId,
+      seal: context.seal,
+      blobId: context.blobId,
+      onChainEvidenceHash: committed,
+    },
+    deps,
+  );
 
   // The chain is the authority for the policy the verifier signs against; the stored copy is a cache.
   // Read before evaluation: a rubric that no longer hashes to the signed commitment is refused, not
