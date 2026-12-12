@@ -19,7 +19,6 @@ ENV CI=1
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig.check.json ./
 COPY backend/package.json backend/
-COPY frontend/package.json frontend/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile

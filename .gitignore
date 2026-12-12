@@ -14,8 +14,6 @@ data/keys.json
 data/deployment.json
 data/*.log
 
-# deploy-time secrets: never bundled, never committed
-frontend/public/runtime-config.json
 api.log
 
 # Deployment kit: real values live on the host, never in git.
@@ -24,3 +22,6 @@ deploy/secrets/
 
 # Move build output (packages/seal-policy)
 packages/seal-policy/build/
+
+# Astro build cache
+.astro/

@@ -1,0 +1,175 @@
+---
+import { copy } from "../content/copy";
+
+const { eyebrow, heading, caption, columns } = copy.protocol;
+
+const shapes: Record<string, string> = {
+  circle: '<circle cx="50" cy="50" r="34" />',
+  square: '<rect x="17" y="17" width="66" height="66" />',
+  triangle: '<path d="M50 16 86 82H14Z" />',
+  hexagon: '<path d="M50 14 81 32v36L50 86 19 68V32Z" />',
+};
+---
+
+<section class="protocol" id="protocol">
+  <div class="container-page">
+    <div class="protocol-head">
+      <p class="section-chip" data-animate-standalone data-animate="fade-up">{eyebrow}</p>
+      <h2 class="protocol-title" data-animate-standalone data-animate="blur-reveal">
+        <span class="line">{heading[0]}</span> <span class="line">{heading[1]}</span>
+      </h2>
+      <p class="protocol-caption" data-animate-standalone data-animate="fade-up">{caption}</p>
+    </div>
+
+    <div class="protocol-body" data-animate-chain data-animate-chain-stagger="0.12">
+      <div class="shape-band" data-parallax-scroll="0.03">
+        {
+          columns.map((column) => (
+            <svg class="shape" viewBox="0 0 100 100" aria-hidden="true">
+              <g fill="none" stroke="currentColor" stroke-width="1" set:html={shapes[column.shape]} />
+            </svg>
+          ))
+        }
+      </div>
+
+      <div class="feature-grid">
+        {
+          columns.map((column) => (
+            <article class="feature" data-animate="fade-up">
+              <h3>{column.title}</h3>
+              <p class="feature-meta">{column.meta}</p>
+              <p class="feature-body">{column.body}</p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .protocol {
+    padding-top: clamp(5rem, 12vw, 9rem);
+  }
+
+  .protocol-head {
+    max-width: 40rem;
+  }
+
+  .section-chip {
+    display: inline-block;
+    font-family: var(--font-code);
+    font-size: 0.625rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+    background: var(--color-ink-150);
+    border-radius: 3px;
+    padding: 0.35rem 0.55rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .protocol-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 2.9vw, 2.4rem);
+    font-weight: 460;
+    letter-spacing: -0.024em;
+    line-height: 1.1;
+    color: var(--color-tusk);
+  }
+
+  .protocol-title .line {
+    display: block;
+  }
+
+  .protocol-caption {
+    margin-top: 1.25rem;
+    max-width: 34rem;
+    font-size: 0.875rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+  }
+
+  .protocol-body {
+    margin-top: clamp(3rem, 6vw, 5rem);
+  }
+
+  .shape-band {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    height: 15rem;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #101314 0%, #0a0c0d 58%, rgba(0, 0, 0, 0) 100%);
+  }
+
+  .shape {
+    width: 5.5rem;
+    height: 5.5rem;
+    justify-self: center;
+    color: #565b5f;
+  }
+
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.75rem;
+    margin-top: 2rem;
+  }
+
+  .feature h3 {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 520;
+    letter-spacing: -0.01em;
+    color: var(--color-tusk);
+  }
+
+  .feature-meta {
+    margin-top: 0.35rem;
+    font-family: var(--font-code);
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #75797d;
+  }
+
+  .feature-body {
+    margin-top: 0.9rem;
+    font-size: 0.8125rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+  }
+
+  @media (max-width: 860px) {
+    .shape-band {
+      grid-template-columns: repeat(2, 1fr);
+      height: auto;
+      padding-block: 2rem;
+      row-gap: 1.5rem;
+    }
+
+    .feature-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 2rem 1.5rem;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .shape-band {
+      height: auto;
+      padding-block: 1.75rem;
+    }
+
+    .shape {
+      width: 4rem;
+      height: 4rem;
+    }
+
+    .feature-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

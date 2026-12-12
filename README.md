@@ -27,7 +27,8 @@ frozen in the attestation and manifest schemas: it means the stage identifier.
 contracts/            Foundry project, solc 0.8.28 pinned (ReactiveEventRegistry + 43 tests)
 packages/shared/      chain constants, EIP-712 types, events, generated ABIs, retention limits
 backend/              HTTP API, Arc/Seal/Walrus clients, verifier rules, stores, migrations
-frontend/             @mainspring/console — React 19 + Vite + Tailwind, signs every party write
+web/                  @mainspring/site — the Astro 5 + Tailwind v4 landing page (static, no API)
+legacy/frontend/      @mainspring/console, archived: the React console, no longer built or linted
   scripts/            seed, demo (two stages), demo:invoice (one stage), deploy-arc, migrate, check-domain
   test/               rules, store, guard unit tests + Postgres integration suite
 infra/                docker-compose Postgres + Makefile
@@ -46,8 +47,8 @@ docs/                 spec, architecture, ADRs, POLICY.md (prose → signed rubr
 pnpm install
 pnpm -w build
 pnpm -w typecheck
-pnpm -w test          # shared 55 + console 34 + backend 94 (4 Postgres tests skip without DATABASE_URL)
-pnpm -w lint          # biome over backend/packages, eslint over frontend
+pnpm -w test          # shared 55 + backend 94 (4 Postgres tests skip without DATABASE_URL)
+pnpm -w lint          # biome over backend/packages/scripts
 pnpm -w contracts:test   # cd contracts && forge fmt --check && forge test -vvv
 ```
 
@@ -69,22 +70,24 @@ pnpm demo:invoice         # one-shot invoice that settles in full, plus a record
 pnpm dev                  # API on :4000, GET /api/docs for the route table
 ```
 
-## Console
+## Site
 
-`frontend/` is `@mainspring/console`: a React 19 + Vite console for the protocol. It reads the API
-(GET is open) and signs every party transaction itself — `approve` + `registerAgreement` as the payer,
-`openStage`/`submitEvidence`/`withdraw` as the payee, and the `EventAttestation` as the verifier.
-The service never holds an Arc key.
+`web/` is `@mainspring/site`: the static landing page. Astro 5 with Tailwind v4 `@theme` tokens,
+GSAP 3.14 + ScrollTrigger, Splitting.js and Lenis 1.3 for the motion, and a 2D canvas dot-matrix
+hemisphere as the hero backdrop. Copy lives in `src/content/copy.ts`; the reveal engine is
+`src/scripts/motion.ts`.
 
 ```bash
-pnpm dev:console                       # http://localhost:5173
-node frontend/scripts/sync-runtime-config.mjs   # writes gitignored frontend/public/runtime-config.json
-pnpm --filter @mainspring/console build         # tsc -b && vite build
+cd web && pnpm install && pnpm build     # static dist/ — no server, no API, no keys
+pnpm dev:site                            # http://localhost:4321
 ```
 
-`VITE_API_MODE=mock` runs the offline demo with the same shapes; `http` talks to the backend. Role
-tokens are read at runtime from `frontend/public/runtime-config.json` (`partyToken`, `verifierToken`,
-`apiBase`) so a build can move between deployments without recompiling or embedding a secret.
+## Archived console
+
+`legacy/frontend/` holds the React 19 + Vite console that used to live at `frontend/`. It is kept for
+its history and its transaction-signing code, but it is out of the pnpm workspace, out of the biome and
+TypeScript configs, and out of CI — it no longer builds or lints. It reads the API (GET is open) and
+signs every party transaction itself; the service never holds an Arc key.
 
 ## Deploy the registry
 
@@ -120,8 +123,8 @@ and every withdrawal; the policy hash and policy version; each evidence commitme
 (`keccak256(manifest)`); the action sequence; the deadlines; and every transaction hash. What is private
 is the manifest's *contents* — evidence is sealed with Seal and stored on Walrus as ciphertext, and only
 a party the policy authorizes can decrypt it. The commitment proves the evidence existed without
-publishing it: that is the whole privacy claim, and the console states the same on `/chain` and on every
-agreement page.
+publishing it: that is the whole privacy claim, and the archived console states the same on `/chain` and
+on every agreement page.
 
 ## Policies: prose to a signed rubric
 
@@ -203,7 +206,7 @@ chain would not otherwise see. Removed for good, not token-gated: `/sign`, `/ope
 | `API_TOKEN` | development only: grants both real roles |
 
 `GET` requests are open. Wrong role: `403 {"error":"this route needs the verifier token"}`. Missing
-token: `401`. The demo token is public by design (the hosted console ships it so a judge can run the
+token: `401`. The demo token is public by design (the archived console shipped it so a judge could run the
 flow) and disposable: it cannot register, withdraw or reach a verifier route, it is pinned to one
 sandbox agreement, and every use logs a line with `"demo":true`. Two spend guards still run on the
 service side of a draft: escrow of at most 5 USDC per agreement and never more than the payer's

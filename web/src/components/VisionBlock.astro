@@ -1,0 +1,47 @@
+---
+import { copy } from "../content/copy";
+---
+
+<section class="vision">
+  <div class="container-page vision-inner">
+    <p class="eyebrow vision-label">Vision</p>
+    <p class="vision-line" data-animate-standalone data-animate="fade-up">{copy.vision}</p>
+  </div>
+</section>
+
+<style>
+  .vision {
+    padding-top: clamp(6rem, 12vw, 9rem);
+  }
+
+  .vision-inner {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    padding-top: 2.5rem;
+    border-top: 1px solid var(--color-ink-150);
+  }
+
+  .vision-label {
+    font-size: 0.625rem;
+  }
+
+  .vision-line {
+    max-width: 44rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 1.9vw, 1.5rem);
+    font-weight: 420;
+    letter-spacing: -0.015em;
+    line-height: 1.35;
+    color: var(--color-ink-500);
+    text-wrap: balance;
+  }
+
+  @media (min-width: 900px) {
+    .vision-inner {
+      grid-template-columns: 10rem 1fr;
+      gap: 2rem;
+      padding-top: 3rem;
+    }
+  }
+</style>

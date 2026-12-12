@@ -1,0 +1,105 @@
+---
+import { copy } from "../content/copy";
+---
+
+<header class="site-header" data-header>
+  <div class="container-page header-grid">
+    <a class="wordmark" href="#top" aria-label={`${copy.header.wordmark} home`}>
+      {copy.header.wordmark}<sup aria-hidden="true">®</sup>
+    </a>
+
+    <nav class="header-nav" aria-label="Sections">
+      {
+        copy.header.nav.map((item) => (
+          <a href={item.href}>{item.label}</a>
+        ))
+      }
+    </nav>
+
+    <p class="header-status eyebrow">{copy.header.status}</p>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: transparent;
+    transition:
+      background-color 0.3s ease-in-out,
+      backdrop-filter 0.3s ease-in-out,
+      border-color 0.3s ease-in-out;
+    border-bottom: 1px solid transparent;
+  }
+
+  .site-header.header-popup {
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(20px);
+    border-bottom-color: var(--color-ink-150);
+  }
+
+  .header-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 2rem;
+    padding-block: 1.15rem;
+  }
+
+  .wordmark {
+    justify-self: start;
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--color-tusk);
+  }
+
+  .wordmark sup {
+    font-size: 0.5rem;
+    vertical-align: super;
+    margin-left: 0.1em;
+    color: var(--color-ink-400);
+  }
+
+  .header-nav {
+    justify-self: center;
+    display: none;
+    gap: 1.75rem;
+    font-size: 0.8125rem;
+    font-weight: 380;
+    color: var(--color-ink-450);
+  }
+
+  .header-nav a {
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .header-nav a:hover {
+    color: var(--color-tusk);
+  }
+
+  .header-status {
+    justify-self: end;
+    font-size: 0.625rem;
+    color: var(--color-ink-400);
+    white-space: nowrap;
+  }
+
+  @media (min-width: 900px) {
+    .header-nav {
+      display: flex;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .header-status {
+      display: none;
+    }
+
+    .header-grid {
+      grid-template-columns: 1fr auto;
+    }
+  }
+</style>

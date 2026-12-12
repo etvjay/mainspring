@@ -14,7 +14,8 @@
       "contracts/cache",
       "data",
       "packages/shared/src/abis",
-      "frontend",
+      "legacy",
+      "web",
       "scripts/auto-verify/agreements"
     ]
   },

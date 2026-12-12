@@ -1,12 +1,13 @@
 packages:
   - "backend"
-  - "frontend"
+  - "web"
   - "packages/*"
   - "scripts/auto-verify"
 
 allowBuilds:
   '@biomejs/biome': true
   esbuild: true
+  sharp: true
 
 minimumReleaseAgeExclude:
   - "@mysten/seal@2.0.5"

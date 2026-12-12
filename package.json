@@ -9,7 +9,7 @@
     "node": ">=24.22.0"
   },
   "scripts": {
-    "lint": "biome check backend packages scripts && pnpm --filter @mainspring/console lint",
+    "lint": "biome check backend packages scripts",
     "format": "biome format --write .",
     "typecheck": "pnpm --filter @mainspring/shared build && pnpm -r --parallel typecheck && tsc -p tsconfig.check.json --noEmit",
     "test": "pnpm --filter @mainspring/shared build && pnpm -r test",
@@ -18,11 +18,11 @@
     "abis": "pnpm --filter @mainspring/shared generate:abis",
     "contracts:test": "cd contracts && forge fmt --check && forge test -vvv",
     "dev": "pnpm --filter @mainspring/backend dev",
-    "dev:console": "pnpm --filter @mainspring/console dev",
     "seed": "pnpm --filter @mainspring/backend seed",
     "demo": "pnpm --filter @mainspring/backend demo",
     "demo:invoice": "pnpm --filter @mainspring/backend demo:invoice",
-    "deploy:arc": "pnpm --filter @mainspring/backend deploy:arc"
+    "deploy:arc": "pnpm --filter @mainspring/backend deploy:arc",
+    "dev:site": "pnpm --filter @mainspring/site dev"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
