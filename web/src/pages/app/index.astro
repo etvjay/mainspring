@@ -1,0 +1,82 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { AGREEMENTS, ARC, FLAGSHIP, usdc, bpsPercent } from "../../content/settled";
+import { withBase } from "../../lib/url";
+
+const entries = [
+  {
+    n: "01",
+    title: "Guided settlement",
+    body: "Seven steps on a finished agreement: clause, escrow, seal, store, proof, verdict, settlement. Read-only, so it works even while the storage layer is down.",
+    href: "/app/demo/",
+    go: "Walk the settlement →",
+  },
+  {
+    n: "02",
+    title: "Agreement record",
+    body: "Paste any agreement id and read its parties, stages, evidence commitment, graded split and receipts, with every transaction linked to the Arc explorer.",
+    href: "/app/viewer/",
+    go: "Look up a record →",
+  },
+  {
+    n: "03",
+    title: "Write path lab",
+    body: "The five requests from clause to settled stage, pointed at the live service, with the storage write that is down marked where it fails.",
+    href: "/app/lab/",
+    go: "Open the lab →",
+  },
+];
+---
+
+<AppLayout
+  title="Mainspring app — read, settle, write"
+  description="Walk a real settlement, read any agreement from the Arc registry, and see the write path that starts one."
+  section="index"
+>
+  <section class="app-section">
+    <div class="app-container">
+      <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">In the app</p>
+      <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
+        The protocol, with the cases in it.
+      </h1>
+      <p class="app-lede" data-animate-standalone data-animate="fade-up">
+        Three ways in: a settlement you can step through, a record you can look up, and the request
+        sequence that starts a new one. The first two read a real completed agreement on Arc testnet; the
+        third reads the live service and tells you exactly where the write path stops today.
+      </p>
+
+      <div class="entry-grid">
+        {
+          entries.map((entry) => (
+            <a class="entry" href={withBase(entry.href)}>
+              <span class="entry-num">{entry.n}</span>
+              <span class="entry-title">{entry.title}</span>
+              <span class="entry-body">{entry.body}</span>
+              <span class="entry-go">{entry.go}</span>
+            </a>
+          ))
+        }
+      </div>
+
+      <div class="chain-grid" style="margin-top:2rem">
+        <div class="panel-card dot-plate">
+          <p class="card-title">What is live on this page</p>
+          <div class="receipt-lines">
+            <span><b>Settlement</b>{AGREEMENTS.length} finished agreements, {usdc(FLAGSHIP.amountUnits)} each, settled {bpsPercent(FLAGSHIP.releaseBps)} in the flagship case.</span>
+            <span><b>Registry</b><span class="mono">{ARC.registry}</span></span>
+            <span><b>Chain</b>Arc testnet · {ARC.chainId} · reads over {ARC.rpc}</span>
+            <span><b>Service</b>agreement records, event envelopes, receipts and health are read live on each page load</span>
+          </div>
+        </div>
+
+        <div class="panel-card dot-plate">
+          <p class="card-title">What is not</p>
+          <div class="receipt-lines">
+            <span><b>Storage write</b>The Walrus evidence write and receipt write-back are returning 500s on this deployment. Blob ids are therefore absent, and the pages say so rather than inventing them.</span>
+            <span><b>New agreements</b>Registering needs a payer signature in a wallet; this site holds no key and sends no transaction.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</AppLayout>

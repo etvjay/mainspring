@@ -1,0 +1,301 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import {
+  AGREEMENTS,
+  ARC,
+  DEMO_STEPS,
+  EVENT_CHAIN,
+  explorerAddress,
+  explorerTx,
+  usdc,
+  bpsPercent,
+  type Field,
+} from "../../content/settled";
+import { withBase } from "../../lib/url";
+
+const short = (value: string): string =>
+  value.length <= 18 ? value : `${value.slice(0, 10)}…${value.slice(-6)}`;
+
+const pad = (n: number): string => String(n).padStart(2, "0");
+const total = DEMO_STEPS.length;
+
+const stepCount = (index: number): string => `${pad(index + 1)} / ${pad(total)}`;
+
+const summaryOf = AGREEMENTS.map((a) => `${a.label}: ${a.summary}`);
+---
+
+<AppLayout
+  title="Guided settlement — Mainspring"
+  description="Seven steps from clause to payout, walked through one completed agreement on Arc testnet with its real hashes and transactions."
+  section="demo"
+>
+  <section class="app-section" data-demo data-agreement="0">
+    <div class="app-container">
+      <div class="demo-head">
+        <div>
+          <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">Guided settlement · read-only</p>
+          <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
+            Clause to payout, on a real agreement.
+          </h1>
+          <p class="app-lede" data-animate-standalone data-animate="fade-up">
+            Seven steps, one agreement that finished on Arc testnet. Every hash, amount and transaction
+            below was read from the chain, not written for this page. Step through it yourself, or let it
+            play.
+          </p>
+        </div>
+
+        <div class="agreement-switch" role="group" aria-label="Choose an agreement">
+          <span class="switch-label">Split</span>
+          {
+            AGREEMENTS.map((a, i) => (
+              <button type="button" data-pick={i} aria-pressed={i === 0 ? "true" : "false"}>
+                {a.label}
+              </button>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="demo-meta">
+        <span class="status-pill" data-state="fallback" data-live-badge>checking the chain…</span>
+        {
+          AGREEMENTS.map((a, i) => (
+            <span class="demo-meta-id" data-summary-group={i} hidden={i !== 0}>
+              {short(a.id)} · {usdc(a.amountUnits)} escrow · settled{" "}
+              {new Date(a.settledAt * 1000).toISOString().slice(0, 16).replace("T", " ")}Z
+            </span>
+          ))
+        }
+      </div>
+
+      <div class="demo-grid">
+        <nav class="demo-rail dot-plate" aria-label="Settlement steps">
+          {
+            DEMO_STEPS.map((step, i) => (
+              <button
+                type="button"
+                class="rail-step"
+                data-step-target={i}
+                aria-current={i === 0 ? "step" : undefined}
+                data-lit={i === 0 ? "true" : "false"}
+              >
+                <span class="rail-num">{pad(i + 1)}</span>
+                <span>
+                  <span class="rail-verb">{step.verb}</span>
+                  <span class="rail-actor">{step.actor}</span>
+                </span>
+              </button>
+            ))
+          }
+        </nav>
+
+        <div class="demo-panels">
+          {
+            AGREEMENTS.map((agreement, gi) => (
+              <div class="demo-group" data-group={gi} data-active={gi === 0 ? "true" : "false"}>
+                {DEMO_STEPS.map((step, si) => (
+                  <article
+                    class:list={["demo-panel", "dot-plate", si === 0 && "is-active"]}
+                    data-panel={si}
+                    id={`step-${gi}-${si}`}
+                    aria-label={`${step.title} (${agreement.label})`}
+                  >
+                    <div class="panel-head">
+                      <span class="panel-step">{stepCount(si)}</span>
+                      <span class="panel-actor">
+                        {step.actor} · {step.role}
+                      </span>
+                    </div>
+
+                    <h2 class="panel-title">{step.title}</h2>
+                    <p class="panel-copy">{step.what}</p>
+
+                    <div class="strip" data-strip>
+                      <div class="strip-actor">
+                        <span class="strip-actor-name">{step.from.name}</span>
+                        <span class="strip-actor-meta">{step.from.meta}</span>
+                      </div>
+                      <div class="strip-beam">
+                        <span class="strip-packet-label">{step.packet}</span>
+                        <svg viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
+                          <defs>
+                            <linearGradient id={`beam-${gi}-${si}`} x1="0" y1="0" x2="1" y2="0">
+                              <stop offset="0" stop-color="#faf8f5" stop-opacity="0" />
+                              <stop offset="0.5" stop-color="#faf8f5" stop-opacity="0.9" />
+                              <stop offset="1" stop-color="#faf8f5" stop-opacity="0" />
+                            </linearGradient>
+                          </defs>
+                          <path class="beam-wire" d="M2,23 C60,7 140,39 198,23" />
+                          <path class="beam-trail" d="M2,23 C60,7 140,39 198,23" stroke={`url(#beam-${gi}-${si})`} />
+                        </svg>
+                        <span class="beam-packet" aria-hidden="true"></span>
+                      </div>
+                      <div class="strip-actor strip-actor--to">
+                        <span class="strip-actor-name">{step.to.name}</span>
+                        <span class="strip-actor-meta">{step.to.meta}</span>
+                      </div>
+                    </div>
+
+                    {step.caveat === "outage" && (
+                      <p class="callout callout--outage">
+                        <span class="callout-tag">Testnet outage</span>
+                        <strong>The Walrus write is currently unavailable on this deployment.</strong> The
+                        evidence write and its receipt write-back are returning 500s from the storage
+                        service, so no blob id was ever recorded for this stage. The commitment below is
+                        the on-chain fact; the blob is what the retry queue still owes.{" "}
+                        <a class="field-link" href="#live-store-status">Live status ↓</a>
+                      </p>
+                    )}
+
+                    <dl class="field-list">
+                      {step.fields(agreement).map((field: Field) => (
+                        <div class="field">
+                          <dt class="field-label">{field.label}</dt>
+                          <dd
+                            class:list={[
+                              "field-value",
+                              (field.kind === "tx" || field.kind === "hash" || field.kind === "address") && "mono",
+                              field.kind === "amount" && "field-value--amount",
+                            ]}
+                          >
+                            {field.kind === "tx" ? (
+                              <a class="field-link" href={explorerTx(field.value)} target="_blank" rel="noreferrer">
+                                {short(field.value)}
+                              </a>
+                            ) : field.kind === "address" ? (
+                              <a
+                                class="field-link"
+                                href={explorerAddress(field.value)}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {short(field.value)}
+                              </a>
+                            ) : (
+                              field.value
+                            )}
+                            {field.note && <span class="field-note">{field.note}</span>}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    <p class="panel-copy muted" style="margin-top:1rem;font-size:0.8125rem">{step.who}</p>
+
+                    <div class="demo-foot">
+                      <button type="button" class="btn" data-nav="prev" disabled={si === 0}>
+                        ← Back
+                      </button>
+                      <span class="progress" aria-hidden="true">
+                        {DEMO_STEPS.map((_, pi) => (
+                          <i data-on={pi <= si ? "true" : "false"} />
+                        ))}
+                      </span>
+                      <span class="spacer" />
+                      <button type="button" class="btn btn--quiet" data-play aria-pressed="false">
+                        Play
+                      </button>
+                      <button type="button" class="btn btn--solid" data-nav="next" disabled={si === total - 1}>
+                        Next →
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      {
+        AGREEMENTS.map((agreement, gi) => (
+          <div class="demo-group" data-group={gi} data-active={gi === 0 ? "true" : "false"}>
+            <div class="chain-grid">
+              <div class="panel-card dot-plate">
+                <p class="card-title">
+                  The event chain
+                  <span class="status-pill" data-events-badge>
+                    8 envelopes · links verified
+                  </span>
+                </p>
+                <ol class="event-list">
+                  {EVENT_CHAIN.map((type, i) => (
+                    <li class="event-row">
+                      <span class="event-seq">{pad(i + 1)}</span>
+                      <span class="event-type">{type}</span>
+                      <span class="event-flag">{i === 0 ? "genesis" : "→ chained"}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div class="panel-card dot-plate">
+                <p class="card-title">The receipt</p>
+                <div class="receipt-lines">
+                  <span>
+                    <b>Receipt event</b>
+                    {short(agreement.receiptEventId)}
+                  </span>
+                  <span>
+                    <b>Settled in</b>
+                    <a class="field-link" href={explorerTx(agreement.settleTx)} target="_blank" rel="noreferrer">
+                      {short(agreement.settleTx)}
+                    </a>{" "}
+                    · block {agreement.settleBlock.toLocaleString("en-US")}
+                  </span>
+                  <span>
+                    <b>Share</b>
+                    {bpsPercent(agreement.releaseBps)} released · {bpsPercent(10_000 - agreement.releaseBps)}{" "}
+                    returned
+                  </span>
+                </div>
+                <div class="split-bar" aria-hidden="true">
+                  <i style={`width:${agreement.releaseBps / 100}%`} />
+                  <i style={`width:${(10_000 - agreement.releaseBps) / 100}%`} />
+                </div>
+                <div class="split-legend">
+                  <span>{usdc(agreement.releasedUnits)} → payee</span>
+                  <span>{usdc(agreement.refundedUnits)} → payer</span>
+                </div>
+                <p class="callout callout--outage" id="live-store-status" data-store-status>
+                  <span class="callout-tag">Write-back</span>
+                  Checking the service for the receipt's Walrus blob…
+                </p>
+                <div class="demo-foot" style="border-top:0;padding-top:0.75rem;margin-top:0.75rem">
+                  <a class="btn" href={`${withBase("/app/viewer/")}?id=${agreement.id}`}>
+                    Open the full record →
+                  </a>
+                  <a class="btn btn--quiet" href={`${withBase("/app/lab/")}`}>Write path lab →</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))
+      }
+
+      <hr class="app-rule" />
+
+      <p class="app-lede" style="max-width:46rem">
+        Two things are deliberately not on this page: the evidence file itself, which only the parties
+        named in the agreement policy can decrypt, and the juror's written reasoning, which is committed
+        as <span class="mono">verdictHash</span> rather than published. Everything else here is
+        checkable at the registry <a class="field-link" href={explorerAddress(ARC.registry)} target="_blank" rel="noreferrer">on the Arc explorer</a>.
+      </p>
+    </div>
+  </section>
+
+  <script>
+    import { mountDemo } from "../../scripts/app-demo";
+
+    const root = document.querySelector<HTMLElement>("[data-demo]");
+    if (root) mountDemo(root);
+  </script>
+
+  <noscript>
+    <style>
+      .demo-panel {
+        display: block !important;
+      }
+    </style>
+  </noscript>
+</AppLayout>

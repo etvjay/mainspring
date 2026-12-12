@@ -1,0 +1,132 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import {
+  AGREEMENTS,
+  ARC,
+  explorerAddress,
+  explorerTx,
+  usdc,
+  bpsPercent,
+  FLAGSHIP,
+  EVENT_CHAIN,
+} from "../../content/settled";
+import { withBase } from "../../lib/url";
+
+const short = (value: string): string =>
+  value.length <= 18 ? value : `${value.slice(0, 10)}…${value.slice(-6)}`;
+---
+
+<AppLayout
+  title="Agreement record — Mainspring"
+  description="Read any agreement from the Arc registry: parties, stages, evidence commitment, graded verdict, receipts, and every transaction the stage produced."
+  section="record"
+>
+  <section class="app-section" data-viewer>
+    <div class="app-container">
+      <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">Read path</p>
+      <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">Look up an agreement.</h1>
+      <p class="app-lede" data-animate-standalone data-animate="fade-up">
+        Paste an agreement id. The record comes from the protocol service and, where the service cannot
+        answer, from the registry on Arc itself: parties, stages, the evidence commitment, the graded
+        settlement and its receipts.
+      </p>
+
+      <form class="lookup" data-lookup>
+        <label for="agreement-id" class="mono" style="position:absolute;left:-9999px">Agreement id</label>
+        <input
+          id="agreement-id"
+          name="id"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="0x… agreement id (bytes32)"
+          value={FLAGSHIP.id}
+        />
+        <button class="btn btn--solid" type="submit">Read record</button>
+      </form>
+
+      <div class="example-links">
+        <span>Try:</span>
+        {
+          AGREEMENTS.map((agreement) => (
+            <a href={`${withBase("/app/viewer/")}?id=${agreement.id}`} data-example={agreement.id}>
+              {agreement.label} · {short(agreement.id)}
+            </a>
+          ))
+        }
+      </div>
+
+      <p class="notice" data-viewer-status role="status">Reading {short(FLAGSHIP.id)}…</p>
+
+      <div data-viewer-out></div>
+
+      <noscript>
+        <div class="record-grid">
+          <div class="stage-card">
+            <p class="stage-name">Without JavaScript</p>
+            <p class="app-lede" style="margin-top:0.5rem;font-size:0.8125rem">
+              This view reads the registry live and needs JavaScript. The committed record of the
+              flagship agreement, verified at build time:
+            </p>
+            <dl class="field-list">
+              <div class="field">
+                <dt class="field-label">Agreement</dt>
+                <dd class="field-value mono">{FLAGSHIP.id}</dd>
+              </div>
+              <div class="field">
+                <dt class="field-label">Payer</dt>
+                <dd class="field-value mono">
+                  <a class="field-link" href={explorerAddress(FLAGSHIP.payer)} target="_blank" rel="noreferrer">
+                    {FLAGSHIP.payer}
+                  </a>
+                </dd>
+              </div>
+              <div class="field">
+                <dt class="field-label">Payee</dt>
+                <dd class="field-value mono">
+                  <a class="field-link" href={explorerAddress(FLAGSHIP.payee)} target="_blank" rel="noreferrer">
+                    {FLAGSHIP.payee}
+                  </a>
+                </dd>
+              </div>
+              <div class="field">
+                <dt class="field-label">Settlement</dt>
+                <dd class="field-value mono">
+                  <a class="field-link" href={explorerTx(FLAGSHIP.settleTx)} target="_blank" rel="noreferrer">
+                    {short(FLAGSHIP.settleTx)}
+                  </a>
+                </dd>
+              </div>
+              <div class="field">
+                <dt class="field-label">Split</dt>
+                <dd class="field-value field-value--amount">
+                  {bpsPercent(FLAGSHIP.releaseBps)} · {usdc(FLAGSHIP.releasedUnits)} released,{" "}
+                  {usdc(FLAGSHIP.refundedUnits)} returned
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </noscript>
+
+      <hr class="app-rule" />
+
+      <p class="app-lede" style="max-width:46rem">
+        The evidence file is not served here. The registry stores a commitment to the ciphertext
+        manifest, and the file stays closed to everyone the agreement's Seal policy does not name.
+        {EVENT_CHAIN.length} envelopes are recorded per settled stage, each one chained to the last, and
+        the registry is at
+        <a class="field-link" href={explorerAddress(ARC.registry)} target="_blank" rel="noreferrer">
+          {short(ARC.registry)}
+        </a>.
+      </p>
+    </div>
+  </section>
+
+  <script>
+    import { mountViewer } from "../../scripts/app-viewer";
+
+    const root = document.querySelector<HTMLElement>("[data-viewer]");
+    if (root) mountViewer(root);
+  </script>
+</AppLayout>

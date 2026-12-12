@@ -1,0 +1,29 @@
+---
+import Base from "./Base.astro";
+import AppHeader from "../components/app/AppHeader.astro";
+import "../styles/app.css";
+import { ARC } from "../content/settled";
+
+interface Props {
+  title?: string;
+  description?: string;
+  section?: "demo" | "record" | "lab" | "index";
+}
+
+const { title, description, section = "index" } = Astro.props;
+---
+
+<Base title={title} description={description}>
+  <div class="app-shell">
+    <AppHeader section={section} />
+    <main class="app-main">
+      <slot />
+    </main>
+    <footer class="app-footer">
+      <div class="app-container app-footer-grid">
+        <span>Mainspring · testnet software, no mainnet funds at risk</span>
+        <span>Registry {ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)} · chain {ARC.chainId}</span>
+      </div>
+    </footer>
+  </div>
+</Base>
