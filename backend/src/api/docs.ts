@@ -45,6 +45,12 @@ export const ROUTES: RouteDoc[] = [
   },
   {
     method: "POST",
+    path: "/api/agreements/:id/milestones/:m/adjudicate",
+    description:
+      "adjudicate one clause with the LLM juror {clause (verbatim), evidence: [{ref, text?, mime?, url?}], gradingScale?, context?}: the evidence ref must be the decrypted manifest (`manifest`), a `metric:<key>`, a `deliverable:<index>` or an `attachment:<name>` the manifest names. Returns a graded, cited verdict (release_full 10000 / release_partial 1..9999 / reject 0), the committed reasoning artifact and its hash, and the graded EIP-712 attestation payload and typedData for the verifier to sign. ?appeal=1 runs the strict second pass and returns both verdicts; nothing here arbitrates between them.",
+  },
+  {
+    method: "POST",
     path: "/api/policies/compile",
     description:
       "compile agreement prose into a policy rubric {agreement, attachments?, agreementId?}: returns clauses with the exact sentence each came from, a policyHash equal to the value the registry stores, a clarify list for ambiguous prose, and a refused list for clauses that failed the schema or grounding gate. With agreementId it also returns a rendered markdown rubric and its digest. Nothing is signed or registered; the rubric is a proposal the parties sign.",

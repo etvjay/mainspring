@@ -13,6 +13,7 @@ import {
 import { logWindowHealth } from "../chain/log-window.ts";
 import { config } from "../config.ts";
 import type { Subscriber } from "../events/subscriber.ts";
+import type { JurorStatus } from "../juror/types.ts";
 import { processGuards } from "../process-guards.ts";
 import { bus } from "../store/index.ts";
 import { ROUTES } from "./docs.ts";
@@ -76,6 +77,18 @@ export interface ApiHandlers {
   submitEvidence(params: { id: string; m: string }, body: Record<string, unknown>): Promise<unknown>;
   commitEvidence(body: Record<string, unknown>): Promise<unknown>;
   evaluate(params: { id: string; m: string }): Promise<unknown>;
+  /**
+   * Adjudicate one clause of a submitted milestone with the juror: graded, cited verdict plus the
+   * attestation payload and typedData for the verifier to sign. `appeal` runs the strict second pass.
+   * Absent on a test handler that never adjudicates.
+   */
+  adjudicate?(
+    params: { id: string; m: string },
+    body: Record<string, unknown>,
+    options: { appeal: boolean },
+  ): Promise<unknown>;
+  /** Which juror model will adjudicate, for `/health`. Never the key. */
+  juror?(): JurorStatus;
   /**
    * Compile agreement prose into a rubric. The compiler may be a model; its output is a proposal,
    * and nothing here signs or registers anything.
@@ -293,6 +306,21 @@ export function createApi(
     },
     {
       method: "POST",
+      path: "/api/agreements/:id/milestones/:m/adjudicate",
+      role: "verifier",
+      // ?appeal=1 runs the strict second pass and returns both verdicts. It is a hook, not arbitration:
+      // nothing here decides which verdict wins.
+      handler: (p, body, query) => {
+        if (!handlers.adjudicate) {
+          throw Object.assign(new Error("this service has no adjudicator wired"), { status: 501 });
+        }
+        return handlers.adjudicate({ id: p.id as string, m: p.m as string }, body, {
+          appeal: query.get("appeal") === "1",
+        });
+      },
+    },
+    {
+      method: "POST",
       path: "/api/policies/compile",
       // Public: compiling prose is drafting, and drafting is what the public token may do.
       role: "party",
@@ -349,6 +377,8 @@ export function createApi(
             registry: handlers.registry,
             // Which compiler /api/policies/compile will use: the model, or the deterministic stub.
             compiler: handlers.compiler?.() ?? null,
+            // The juror that /adjudicate will use: model id, prompt version, appeal model.
+            juror: handlers.juror?.() ?? null,
             // SUI and WAL for the writer, plus any low-balance warning. A funding read that fails is
             // reported here and never fails the health check itself.
             wallet: await walletReport(handlers),
