@@ -34,6 +34,9 @@ contract ReactiveEventRegistry {
     uint8 public constant ACTION_APPROVE = 1;
     uint8 public constant ACTION_REJECT = 2;
 
+    /// @dev Basis points for graded settlement: 10_000 releases the stage in full, 0 refunds it in full.
+    uint16 public constant BPS_DENOMINATOR = 10_000;
+
     /// @dev Policy data supplied at registration. `amounts[i]` is the escrowed value of stage i.
     struct Policy {
         bytes32 policyHash;
@@ -137,6 +140,11 @@ contract ReactiveEventRegistry {
         uint64 actionSequence,
         uint64 timestamp
     );
+    /// @dev Graded settlement record: how much of the stage went to the payee and how much came back to
+    ///      the payer. `released + refunded == stage.amount` always.
+    event StageReleased(
+        bytes32 indexed agreementId, uint32 indexed stageId, uint256 released, uint256 refunded, uint16 releaseBps
+    );
     /// @dev Emitted once, when the last stage settles. `Agreement.completedAt` carries the same instant.
     event AgreementCompleted(bytes32 indexed agreementId, uint64 timestamp);
     event Withdrawal(address indexed to, uint256 amount);
@@ -153,6 +161,7 @@ contract ReactiveEventRegistry {
     error TermTooLong();
     error EvidenceExpiryTooShort();
     error ZeroAmount();
+    error BadReleaseBps();
     error TransferFailed();
 
     constructor(IERC20 _usdc) {
@@ -249,38 +258,86 @@ contract ReactiveEventRegistry {
 
     /// @dev `att.milestoneId` is the stage identifier — the field name is frozen by spec v0.2.
     function attest(Attestation calldata att, bytes calldata signature) external {
-        bytes32 eventId = att.eventId;
-        bytes32 agreementId = att.agreementId;
-        uint32 milestoneId = att.milestoneId;
-        uint8 action = att.action;
-        bytes32 evidenceHash = att.evidenceHash;
-        uint64 actionSeq = att.actionSequence;
-        uint64 deadline = att.deadline;
-        Agreement storage a = agreements[agreementId];
+        (Agreement storage a, Stage storage s) = _authorize(att, signature, false);
+        if (att.action == ACTION_APPROVE) {
+            _settle(att, a, s, s.amount, 0);
+        } else {
+            _reopen(att.agreementId, att.milestoneId, s, att.eventId, att.evidenceHash, att.actionSequence);
+            emit ExecutionReceipt(
+                att.agreementId,
+                att.milestoneId,
+                att.eventId,
+                att.action,
+                att.evidenceHash,
+                att.actionSequence,
+                uint64(block.timestamp)
+            );
+        }
+    }
+
+    /// @notice Settles a stage for a fraction of its amount: an agreement whose deliverable is
+    ///         subjective ("good enough", "normal size") can pay 85% without calling the work a failure.
+    /// @param att the same signed attestation `attest` consumes; `action` must be APPROVE.
+    /// @param releaseBps share of `stage.amount` owed to the payee, in basis points (0..10000).
+    /// @dev `releaseBps` of the stage is credited to the payee and the undelivered remainder back to
+    ///      the payer (see `_settle`): a partial delivery releases the escrow pro rata, it does not lock
+    ///      the unmet fraction in the contract. 10_000 is identical to `attest` with APPROVE; 0 settles
+    ///      the stage with nothing to the payee and the full amount back to the payer. Rounding down
+    ///      leaves the sub-basis-point remainder with the payer, so `released + refunded` is exact.
+    function attestGraded(Attestation calldata att, bytes calldata signature, uint16 releaseBps) external {
+        if (releaseBps > BPS_DENOMINATOR) revert BadReleaseBps();
+        (Agreement storage a, Stage storage s) = _authorize(att, signature, true);
+        uint256 released = s.amount * releaseBps / BPS_DENOMINATOR;
+        uint256 refunded = s.amount - released;
+        _settle(att, a, s, released, refunded);
+        emit StageReleased(att.agreementId, att.milestoneId, released, refunded, releaseBps);
+    }
+
+    /// @dev Every guard a settlement must clear, in one place: the agreement is live, the attestation is
+    ///      inside its deadline, the event is unused, the sequence is exactly the next one, the stage is
+    ///      SUBMITTED with this evidence commitment, the action is allowed and the signature is the
+    ///      verifier's. A cleared attestation is consumed here (eventUsed, actionSequence) so no path
+    ///      can settle twice. `approveOnly` narrows the action set for graded settlement.
+    function _authorize(Attestation calldata att, bytes calldata signature, bool approveOnly)
+        private
+        returns (Agreement storage a, Stage storage s)
+    {
+        a = agreements[att.agreementId];
         if (!a.active) revert BadState();
-        if (block.timestamp > deadline) revert Expired();
-        if (eventUsed[eventId]) revert ReusedEvent();
-        if (actionSeq != actionSequence[agreementId] + 1) revert BadSequence();
-        Stage storage s = stages[agreementId][milestoneId];
+        if (block.timestamp > att.deadline) revert Expired();
+        if (eventUsed[att.eventId]) revert ReusedEvent();
+        if (att.actionSequence != actionSequence[att.agreementId] + 1) revert BadSequence();
+        s = stages[att.agreementId][att.milestoneId];
         if (s.state != State.SUBMITTED) revert BadState();
-        if (s.evidenceHash != evidenceHash) revert StaleAttestation();
-        if (action != ACTION_APPROVE && action != ACTION_REJECT) revert BadState();
+        if (s.evidenceHash != att.evidenceHash) revert StaleAttestation();
+        if (approveOnly ? att.action != ACTION_APPROVE : att.action != ACTION_APPROVE && att.action != ACTION_REJECT) {
+            revert BadState();
+        }
 
         bytes32 digest = _digest(att, a.policyHash, a.policyVersion);
         if (_recover(digest, signature) != a.verifier) revert BadSignature();
 
-        eventUsed[eventId] = true;
-        actionSequence[agreementId] = actionSeq;
+        eventUsed[att.eventId] = true;
+        actionSequence[att.agreementId] = att.actionSequence;
+    }
 
+    /// @dev Shared settlement body for APPROVE and graded APPROVE: the stage becomes SETTLED and its
+    ///      escrow is credited — `released` to the payee and `refunded` back to the payer — when the
+    ///      policy releases on approval. A record-only policy settles the stage and moves nothing, for
+    ///      either path. Then the next stage opens, completion is recorded and the receipt is emitted.
+    function _settle(Attestation calldata att, Agreement storage a, Stage storage s, uint256 released, uint256 refunded)
+        private
+    {
         uint64 now_ = uint64(block.timestamp);
-        if (action == ACTION_APPROVE) {
-            s.state = State.SETTLED;
-            if (a.flags & FLAG_RELEASE_ON_APPROVAL != 0) pendingWithdrawals[a.payee] += s.amount;
-            _completeIfLast(agreementId, milestoneId, a, now_);
-        } else {
-            _reopen(agreementId, milestoneId, s, eventId, evidenceHash, actionSeq);
+        s.state = State.SETTLED;
+        if (a.flags & FLAG_RELEASE_ON_APPROVAL != 0) {
+            if (released != 0) pendingWithdrawals[a.payee] += released;
+            if (refunded != 0) pendingWithdrawals[a.payer] += refunded;
         }
-        emit ExecutionReceipt(agreementId, milestoneId, eventId, action, evidenceHash, actionSeq, now_);
+        _completeIfLast(att.agreementId, att.milestoneId, a, now_);
+        emit ExecutionReceipt(
+            att.agreementId, att.milestoneId, att.eventId, att.action, att.evidenceHash, att.actionSequence, now_
+        );
     }
 
     /// @dev Payment opens the next stage (spec v0.2 §6): LOCKED -> OPEN when the preceding
