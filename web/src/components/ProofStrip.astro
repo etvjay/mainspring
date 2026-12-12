@@ -1,12 +1,16 @@
 ---
 import { copy } from "../content/copy";
 
-const marks: Record<string, string> = {
-  Arc: "M4 12a8 8 0 1 1 8 8",
-  Walrus: "M4 15c2.5 0 2.5-6 5-6s2.5 6 5 6 2.5-6 5-6",
-  Sui: "M12 3.5c3.6 4 6 6.6 6 9.4a6 6 0 0 1-12 0c0-2.8 2.4-5.5 6-9.4Z",
-  Seal: "M6 10.5V8a6 6 0 0 1 12 0v2.5M5 10.5h14v9H5z",
-  Morse: "M4 12h4M11 12h1M15 12h5",
+const base = import.meta.env.BASE_URL;
+
+// Official marks, sourced from each project's own site — see public/logos/README.md for provenance.
+// Heights are tuned per mark so the five read at one optical size.
+const marks: Record<string, { file: string; height: number }> = {
+  Arc: { file: "arc.svg", height: 19 },
+  Walrus: { file: "walrus.svg", height: 14 },
+  Sui: { file: "sui.svg", height: 21 },
+  Seal: { file: "seal.svg", height: 26 },
+  Morse: { file: "morse.svg", height: 16 },
 };
 ---
 
@@ -18,15 +22,14 @@ const marks: Record<string, string> = {
       {
         copy.proof.logos.map((name) => (
           <li class="proof-cell">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d={marks[name]}
-                fill={name === "Sui" ? "currentColor" : "none"}
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-              />
-            </svg>
+            <img
+              class="proof-mark"
+              src={`${base}logos/${marks[name].file}`}
+              alt=""
+              height={marks[name].height}
+              style={`--mark-height: ${marks[name].height}px`}
+              decoding="async"
+            />
             <span>{name}</span>
           </li>
         ))
@@ -73,7 +76,9 @@ const marks: Record<string, string> = {
     border-left: 0;
   }
 
-  .proof-cell svg {
+  .proof-mark {
+    height: var(--mark-height);
+    width: auto;
     opacity: 0.7;
   }
 
