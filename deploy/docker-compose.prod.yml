@@ -48,6 +48,14 @@ services:
       API_TOKEN_DEMO: ${API_TOKEN_DEMO:-}
       DEMO_AGREEMENT_ID: ${DEMO_AGREEMENT_ID:-}
       DEMO_RATE_LIMIT: ${DEMO_RATE_LIMIT:-12}
+      # Create-and-settle demo runner. The three keys are Arc testnet private keys: they live in
+      # deploy/.env only (never in this file, a commit or the image), and a blank one keeps the runner
+      # off with /health reporting demo.configured=false. Empty DEMO_REGISTRY_ADDRESS uses the graded
+      # registry compiled into the source.
+      DEMO_PAYER_KEY: ${DEMO_PAYER_KEY:-}
+      DEMO_PAYEE_KEY: ${DEMO_PAYEE_KEY:-}
+      DEMO_VERIFIER_KEY: ${DEMO_VERIFIER_KEY:-}
+      DEMO_REGISTRY_ADDRESS: ${DEMO_REGISTRY_ADDRESS:-}
       API_TOKEN_PUBLIC: ${API_TOKEN_PUBLIC:-}
       PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-6}
       # Chain and storage. REGISTRY_ADDRESS overrides the address compiled into the source tree.

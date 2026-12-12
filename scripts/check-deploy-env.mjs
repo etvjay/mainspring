@@ -1,13 +1,22 @@
 // The API silently degrades when a variable the deploy file forgets to forward goes missing: the policy
-// compiler drops to the deterministic stub and only /health says so. This gate fails the build when the
-// base compose stops passing the optional compiler settings, when the host override starts carrying its
-// own copy of them (a second copy drifts), or when they stop being documented. No values here: only names.
+// compiler drops to the deterministic stub and the demo runner stays off, and only /health says so. This
+// gate fails the build when the base compose stops passing the optional compiler settings or the demo
+// runner's keys, when the host override starts carrying its own copy of them (a second copy drifts), or
+// when they stop being documented. No values here: only names.
 import { readFileSync } from "node:fs";
 
 const COMPOSE = "deploy/docker-compose.prod.yml";
 const OVERRIDE = "deploy/docker-compose.host.yml";
 const ENV_EXAMPLE = "deploy/.env.example";
-const REQUIRED = ["POLICY_COMPILER_API_KEY", "POLICY_COMPILER_MODEL", "POLICY_COMPILER_BASE_URL"];
+const REQUIRED = [
+  "POLICY_COMPILER_API_KEY",
+  "POLICY_COMPILER_MODEL",
+  "POLICY_COMPILER_BASE_URL",
+  "DEMO_PAYER_KEY",
+  "DEMO_PAYEE_KEY",
+  "DEMO_VERIFIER_KEY",
+  "DEMO_REGISTRY_ADDRESS",
+];
 
 /** The `environment:` mapping of one service, as name -> raw value. */
 function serviceEnvironment(source, service) {
