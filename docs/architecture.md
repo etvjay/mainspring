@@ -11,7 +11,7 @@ split-payment **application** on top of it.
 | Attestation envelope: EIP-712 `EventAttestation`, verifier authorization, `eventId` replay guard, `actionSequence`, deadline | protocol | contract `attest()` + `packages/shared/src/eip712.ts` |
 | Policy commitment (`policyHash`, `policyVersion`) carried in the signed payload | protocol | contract `registerAgreement()`, spec §7 |
 | Evidence envelope: commitment on chain, ciphertext on Walrus, Seal identity = agreement commitment, declared expiry ≥ end + 30 days | protocol | contract `submitEvidence()`, `backend/src/evidence/manifest.ts` |
-| Execution receipt + append-only writeback chain keyed on `eventId` | protocol | `backend/src/events/subscriber.ts`, `GET /api/receipts` |
+| Execution receipt + append-only writeback chain keyed on `eventId`, stored as a Morse entry on Walrus (blob id + entry id) | protocol | `backend/src/events/subscriber.ts`, `backend/src/morse/store.ts`, `GET /api/receipts` |
 | Seal access policy (one package, one object per agreement, `seal_approve` asserts `id` and membership) | protocol | `packages/seal-policy/` — Sui Move, deployed at `0x9b5a…2af0` |
 | Stage count, per-stage amounts, whether approval releases money | **data** | registration `Policy` argument |
 | Two-milestone split payment, "tests passing ≥ 10" rule, deliverables list, demo copy | **application** | `backend/scripts/demo.ts`, `rule` field |

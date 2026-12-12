@@ -28,6 +28,7 @@ import { Subscriber } from "./events/subscriber.ts";
 import { buildManifest, evidenceHashOf, manifestBytes } from "./evidence/manifest.ts";
 import { assertUnixSeconds, evidenceExpirySeconds, retentionFloorSeconds } from "./evidence/retention.ts";
 import { MAX_ESCROW_PER_AGREEMENT, MAX_WITHDRAW_PER_CALL, assertEscrowAllowed } from "./guards.ts";
+import { MorseStore, morseConfigured } from "./morse/store.ts";
 import { type CompileResult, compileAgreement, refusedCompile } from "./policy/compile.ts";
 import { describeCompiler, selectCompiler } from "./policy/compilers.ts";
 import { installProcessGuards } from "./process-guards.ts";
@@ -142,7 +143,13 @@ const arc = new ArcClient(registry);
 const seal = new SealRegistry();
 const suiKeypair = loadSuiKeypairOrDie();
 const walrus = new WalrusStore(suiKeypair);
-const subscriber = new Subscriber({ arc, walrus, store });
+// Morse is the default receipt writer: the audit trail is a Morse entry on Walrus, not a bare blob.
+// Without a publication and publisher cap it stays off, and the raw Walrus path keeps working.
+const morse = morseConfigured() ? new MorseStore(suiKeypair) : null;
+if (config.morse.publicationId && !config.morse.publisherCapId) {
+  console.warn("MORSE_PUBLICATION_ID is set but MORSE_PUBLISHER_CAP_ID is not; receipts stay on the raw Walrus path");
+}
+const subscriber = new Subscriber({ arc, morse, walrus, store });
 const actors = loadActors();
 
 /**
@@ -163,6 +170,15 @@ const api = {
   // Which compiler a compile request will use, so /health reports the active one rather than a guess.
   compiler: () => describeCompiler(),
   wallet: () => wallet.get(),
+  // Where receipts are published, so an operator reads the live path instead of inferring it from env.
+  morse: () => ({
+    enabled: morse !== null,
+    network: config.morse.network,
+    publicationId: config.morse.publicationId,
+    publisherCap: Boolean(config.morse.publisherCapId),
+    collection: config.morse.collection,
+    fallbackRawWalrus: config.morse.fallbackRawWalrus,
+  }),
   listAgreements: () => ({ agreements: store.listAgreements() }),
   getAgreement: (id: string) => store.getAgreement(id),
   // The writeback is part of a receipt's story: indexed on Arc, then written to Walrus. Exposing it lets a
@@ -686,6 +702,7 @@ server.listen(config.port, () => {
       listening: config.port,
       registry,
       walrusWriter: walrus.address,
+      morsePublication: morse?.publicationId ?? null,
       chainId: ARC_CHAIN.id,
       signs: false,
     }),

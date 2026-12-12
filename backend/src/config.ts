@@ -79,6 +79,29 @@ export const config = {
     publisherFallback: /^(1|true|yes)$/i.test(process.env.WALRUS_FALLBACK_PUBLISHER ?? ""),
     publisher: process.env.WALRUS_PUBLISHER ?? "https://publisher.walrus-testnet.walrus.space",
   },
+  /**
+   * Morse is the CMS/storage kit the execution receipts are published through, so the audit trail is
+   * content on Walrus "through Morse" (a publication → collection → entry), not a bare blob. The write
+   * still goes to Walrus, so the relay budget and attempt count are the Walrus ones above.
+   *
+   * `enabled` needs a publication AND the publisher cap that grants write access to it; a half-config is
+   * reported at boot rather than silently dropped. Off when both are unset, so the service keeps running
+   * on the raw Walrus path with no Morse deployment.
+   */
+  morse: {
+    network: process.env.MORSE_NETWORK ?? "testnet",
+    publicationId: process.env.MORSE_PUBLICATION_ID ?? null,
+    publisherCapId: process.env.MORSE_PUBLISHER_CAP_ID ?? null,
+    collection: process.env.MORSE_COLLECTION ?? "receipts",
+    /** The tip cap for the upload relay, in MIST. The relay charges a small tip per upload. */
+    relayTipMaxMist: positiveInt(process.env.MORSE_RELAY_TIP_MAX_MIST, 100_000_000),
+    /**
+     * Off by default. When a Morse write has exhausted its attempts and this is on, the receipt falls
+     * back to the raw Walrus blob the service wrote before Morse existed. The writeback records which
+     * path produced it, so a fallback is visible, never passed off as a Morse entry.
+     */
+    fallbackRawWalrus: /^(1|true|yes)$/i.test(process.env.MORSE_FALLBACK_RAW_WALRUS ?? ""),
+  },
   limits: RETENTION,
   /**
    * Trust anchors for sourced clauses: producer id (`github:owner/repo`) → HMAC secret. A producer

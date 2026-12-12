@@ -6,7 +6,7 @@ PNPM := pnpm
 FORGE := forge
 SEMGREP_CONFIGS := --config p/typescript --config p/secrets --config p/nodejsscan
 
-.PHONY: install verify contracts policy deploy-env audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
+.PHONY: install verify contracts policy morse-provision deploy-env audit audit-slither audit-semgrep audit-secrets audit-deps audit-licences audit-pins audit-coverage
 
 install:
 	$(PNPM) install --frozen-lockfile
@@ -24,6 +24,11 @@ contracts:
 policy:
 	cd packages/seal-policy && sui move test && sui move build
 	node scripts/check-seal-policy.mjs
+
+## Create the Morse publication, publisher cap and receipt collection, then print the ids to put in
+## deploy/.env. Signs with DATA_DIR/sui.key or SUI_KEY_FILE; re-running it is safe.
+morse-provision:
+	$(PNPM) --filter @mainspring/backend morse:provision
 
 ## The optional policy compiler must be forwarded by the deploy file, not by a hand edit on the host.
 deploy-env:

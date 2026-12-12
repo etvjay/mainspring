@@ -68,6 +68,8 @@ export interface ApiHandlers {
   compiler?(): CompilerStatus;
   /** Present on the real service; a test handler may omit it and get `null` in /health. */
   wallet?(): Promise<WalletStatusReport>;
+  /** Where receipt writebacks are published: Morse when configured, raw Walrus otherwise. */
+  morse?(): unknown;
   draftAgreement(body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
   uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
@@ -364,6 +366,8 @@ export function createApi(
               writeAttempts: config.walrus.writeAttempts,
               publisherFallback: config.walrus.publisherFallback,
             },
+            // The storage path receipts take now: a Morse entry by default, the raw blob when unconfigured.
+            morse: handlers.morse?.() ?? null,
           });
           return;
         }

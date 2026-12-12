@@ -62,6 +62,14 @@ services:
       WALRUS_WRITE_BACKOFF_MS: ${WALRUS_WRITE_BACKOFF_MS:-2000}
       WALRUS_FALLBACK_PUBLISHER: ${WALRUS_FALLBACK_PUBLISHER:-0}
       WALRUS_PUBLISHER: ${WALRUS_PUBLISHER:-https://publisher.walrus-testnet.walrus.space}
+      # Receipts are published as Morse entries. Empty publication/cap keeps the raw Walrus path; the
+      # collection and network are inert until both ids are set. See docs/MORSE-STORAGE.md.
+      MORSE_NETWORK: ${MORSE_NETWORK:-testnet}
+      MORSE_PUBLICATION_ID: ${MORSE_PUBLICATION_ID:-}
+      MORSE_PUBLISHER_CAP_ID: ${MORSE_PUBLISHER_CAP_ID:-}
+      MORSE_COLLECTION: ${MORSE_COLLECTION:-receipts}
+      MORSE_RELAY_TIP_MAX_MIST: ${MORSE_RELAY_TIP_MAX_MIST:-100000000}
+      MORSE_FALLBACK_RAW_WALRUS: ${MORSE_FALLBACK_RAW_WALRUS:-0}
       SEAL_PACKAGE_ID: ${SEAL_PACKAGE_ID:-}
       # Policy compiler, optional. The model is used only when the key AND the model are non-empty
       # (`selectCompiler` requires both), so leaving these blank keeps the deterministic stub and /health

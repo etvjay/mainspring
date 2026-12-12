@@ -16,9 +16,11 @@
     "demo": "node --experimental-transform-types --no-warnings scripts/demo.ts",
     "demo:invoice": "node --experimental-transform-types --no-warnings scripts/demo-invoice.ts",
     "deploy:arc": "node --experimental-transform-types --no-warnings scripts/deploy-arc.ts",
-    "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts"
+    "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts",
+    "morse:provision": "node --experimental-transform-types --no-warnings scripts/morse-provision.ts"
   },
   "dependencies": {
+    "@arcadiasystems/morse-sdk": "0.11.0",
     "@mainspring/shared": "workspace:*",
     "@mysten/seal": "2.0.5",
     "@mysten/sui": "3.1.2",

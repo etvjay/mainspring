@@ -14,6 +14,7 @@ import type { Abi, Log, PublicClient } from "viem";
 import type { ArcClient } from "../chain/arc.ts";
 import { readLogWindows } from "../chain/log-window.ts";
 import { config } from "../config.ts";
+import type { MorseStore } from "../morse/store.ts";
 import type { Store } from "../store/index.ts";
 import { bus } from "../store/index.ts";
 import type { WalrusStore } from "../walrus/uploader.ts";
@@ -67,6 +68,8 @@ export class Subscriber {
   constructor(
     private readonly deps: {
       arc: ArcClient;
+      /** The default receipt writer: Morse entries. */
+      morse?: MorseStore | null;
       walrus: WalrusStore | null;
       store: Store;
       pollMs?: number;
