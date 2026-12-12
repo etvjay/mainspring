@@ -135,6 +135,11 @@ describe("the demo runner", () => {
     expect(result.escrowUsdc).toBe("0.02");
     // The claim legs ran for both parties: 75% to the payee, 25% back to the payer.
     expect(record.withdraws).toEqual([ADDRESSES.payee, ADDRESSES.payer]);
+    // The web reads the claim hashes out of the settlement step's data.
+    const settle = result.steps.find((step) => step.step === "settle");
+    const claims = settle?.data?.claims as Array<{ actor: string; txHash?: string }>;
+    expect(claims.map((claim) => claim.actor)).toEqual(["payee", "payer"]);
+    expect(claims.every((claim) => Boolean(claim.txHash))).toBe(true);
   });
 
   it("signs eleven fields but calls attestGraded with nine", async () => {
