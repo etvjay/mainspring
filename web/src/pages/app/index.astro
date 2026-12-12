@@ -1,82 +1,251 @@
 ---
 import AppLayout from "../../layouts/AppLayout.astro";
-import { AGREEMENTS, ARC, FLAGSHIP, usdc, bpsPercent } from "../../content/settled";
+import { ARC } from "../../content/settled";
 import { withBase } from "../../lib/url";
 
-const entries = [
+/**
+ * The one experience: describe an agreement, run it, watch it settle.
+ *
+ * Every step below exists in the markup so the story reads with JavaScript off; the script only
+ * decides which one is lit and fills in the transaction hashes a real run returns.
+ */
+
+const steps = [
   {
+    id: "register",
     n: "01",
-    title: "Guided settlement",
-    body: "Seven steps on a finished agreement: clause, escrow, seal, store, proof, verdict, settlement. Read-only, so it works even while the storage layer is down.",
-    href: "/app/demo/",
-    go: "Walk the settlement →",
+    actor: "Payer · Arc",
+    title: "The payer locks the money",
+    copy: "Your clause becomes a one-stage agreement, and the escrow moves into the Arc registry. From here the chain decides what may happen next.",
   },
   {
+    id: "open",
     n: "02",
-    title: "Agreement record",
-    body: "Paste any agreement id and read its parties, stages, evidence commitment, graded split and receipts, with every transaction linked to the Arc explorer.",
-    href: "/app/viewer/",
-    go: "Look up a record →",
+    actor: "Payee · Arc",
+    title: "The payee opens the stage",
+    copy: "Only the payee can start their own stage, so beginning the work is a real act by the person doing it.",
   },
   {
+    id: "submit",
     n: "03",
-    title: "Write path lab",
-    body: "The five requests from clause to settled stage, pointed at the live service, with the storage write that is down marked where it fails.",
-    href: "/app/lab/",
-    go: "Open the lab →",
+    actor: "Payee · Arc",
+    title: "The proof is committed",
+    copy: "Only a fingerprint of your evidence goes on chain. Anyone can check that the text the juror read is the text that was committed.",
   },
-];
+  {
+    id: "store",
+    n: "04",
+    actor: "Walrus · storage",
+    title: "The evidence would be stored",
+    copy: "Normally the evidence is sealed and stored on Walrus. Testnet writes are down, so this run passes it inline and marks the step pending. Nothing here is pretended.",
+  },
+  {
+    id: "verdict",
+    n: "05",
+    actor: "Juror · judgment",
+    title: "The juror grades the proof",
+    copy: "An AI juror reads the evidence against your clause and returns a share — not a pass or a fail. Every finding quotes the evidence it relied on.",
+  },
+  {
+    id: "sign",
+    n: "06",
+    actor: "Verifier · signature",
+    title: "The verifier signs the grade",
+    copy: "One signature covers the evidence, the share, and a hash of the juror's reasoning. It cannot be replayed for a different amount or another agreement.",
+  },
+  {
+    id: "settle",
+    n: "07",
+    actor: "Arc · settlement",
+    title: "Arc pays out",
+    copy: "One transaction releases the graded share to the payee and returns the rest to the payer. The split is exact and cannot be half-applied.",
+  },
+] as const;
+
+const EXAMPLE_CLAUSE =
+  "The mobile checkout rebuild is accepted when the page never scrolls sideways at 390px, the form is usable one-handed, and the largest content paint on 4G stays under 2.5 seconds.";
+
+const EXAMPLE_EVIDENCE =
+  "Deployed to staging. On a throttled 4G profile the largest content paint measures 2.1s. The form fits one-handed at 390px. I checked five screens — cart, address, payment, review, confirmation — and none scroll sideways. One gap: on a 320px viewport the order summary still overflows by a few pixels.";
 ---
 
 <AppLayout
-  title="Mainspring app — read, settle, write"
-  description="Walk a real settlement, read any agreement from the Arc registry, and see the write path that starts one."
+  title="Create an agreement — Mainspring"
+  description="Describe an agreement, show the proof, and watch a graded settlement land on Arc testnet: escrow, evidence commitment, an AI verdict, a verifier's signature and the payout."
   section="index"
 >
-  <section class="app-section">
+  <section class="app-section app-create" data-create>
     <div class="app-container">
-      <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">In the app</p>
-      <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
-        The protocol, with the cases in it.
-      </h1>
-      <p class="app-lede" data-animate-standalone data-animate="fade-up">
-        Three ways in: a settlement you can step through, a record you can look up, and the request
-        sequence that starts a new one. The first two read a real completed agreement on Arc testnet; the
-        third reads the live service and tells you exactly where the write path stops today.
+      <header class="create-intro">
+        <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">
+          Live on Arc testnet · no wallet needed
+        </p>
+        <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
+          Write what you're owed. Show the proof. Watch it settle.
+        </h1>
+        <p class="app-lede" data-animate-standalone data-animate="fade-up">
+          Describe an agreement in plain words, paste the evidence, and run it. Real transactions take the
+          escrow, commit the proof, grade it, sign the grade and pay out on Arc testnet — about twenty
+          seconds, at most 0.05 USDC.
+        </p>
+      </header>
+
+      <form class="create-form dot-plate" data-create-form novalidate>
+        <div class="create-fields">
+          <label class="create-field">
+            <span class="create-label">What is owed</span>
+            <span class="create-hint">The clause the juror grades against. Write it the way you would to a person.</span>
+            <textarea
+              name="clause"
+              rows="5"
+              maxlength="2000"
+              required
+              data-clause
+              aria-describedby="clause-hint">{EXAMPLE_CLAUSE}</textarea>
+          </label>
+
+          <label class="create-field">
+            <span class="create-label">What was delivered</span>
+            <span class="create-hint">The evidence. It is what the juror reads; only its fingerprint goes on chain.</span>
+            <textarea
+              name="evidence"
+              rows="8"
+              maxlength="8000"
+              required
+              data-evidence
+              aria-describedby="evidence-hint">{EXAMPLE_EVIDENCE}</textarea>
+          </label>
+        </div>
+
+        <div class="create-run-row">
+          <fieldset class="amount-presets">
+            <legend>Escrow</legend>
+            <label><input type="radio" name="amount" value="0.01" /><span>0.01</span></label>
+            <label><input type="radio" name="amount" value="0.02" checked /><span>0.02</span></label>
+            <label><input type="radio" name="amount" value="0.05" /><span>0.05</span></label>
+            <span class="amount-unit">USDC</span>
+          </fieldset>
+
+          <button class="btn btn--solid create-run" type="submit" data-run>
+            Run it <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <p class="create-note">
+          The demo's own funded testnet keys do the signing; you never hold one. A run is capped at 0.05 USDC
+          and four an hour. Arc testnet only — no mainnet funds are ever at risk.
+        </p>
+        <p class="create-error" data-error role="alert" hidden></p>
+        <noscript>
+          <p class="create-note">
+            This demo needs JavaScript to send the run. The seven moves below are the story it would play.
+          </p>
+        </noscript>
+      </form>
+
+      <div class="settle" data-settle>
+        <header class="settle-head">
+          <div>
+            <p class="settle-kicker" data-kicker>The seven moves</p>
+            <h2 class="settle-title" data-settle-title>What happens when you run it</h2>
+          </div>
+          <span class="status-pill" data-run-badge data-state="fallback">not run yet</span>
+        </header>
+
+        <div class="progress-bar" role="progressbar" aria-label="Settlement progress" aria-valuemin="1" aria-valuemax={steps.length} aria-valuenow="1" data-progress>
+          {steps.map(() => <i data-on="false" />)}
+        </div>
+
+        <ol class="settle-steps" data-steps>
+          {
+            steps.map((step, index) => (
+              <li class="settle-step" data-step={step.id} data-state={index === 0 ? "active" : "idle"}>
+                <span class="step-rail" aria-hidden="true">
+                  <svg class="step-cube" viewBox="0 0 32 36" aria-hidden="true">
+                    <polygon class="cube-top" points="16,2 30,10 16,18 2,10" />
+                    <polygon class="cube-left" points="2,10 16,18 16,34 2,26" />
+                    <polygon class="cube-right" points="30,10 16,18 16,34 30,26" />
+                  </svg>
+                </span>
+                <div class="step-body">
+                  <p class="step-meta">
+                    <span class="step-n">{step.n}</span>
+                    <span class="step-actor">{step.actor}</span>
+                    <span class="step-flag" data-flag />
+                  </p>
+                  <h3 class="step-title">{step.title}</h3>
+                  <p class="step-copy">{step.copy}</p>
+                  <div class="step-facts" data-facts hidden />
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+
+        <div class="settle-nav">
+          <button class="btn" type="button" data-back disabled>← Back</button>
+          <button class="btn btn--quiet" type="button" data-skip>Skip to the result</button>
+          <button class="btn btn--solid" type="button" data-next>Next →</button>
+        </div>
+
+        <div class="settle-result" data-result hidden>
+          <div class="result-split">
+            <div class="result-amount result-amount--payee">
+              <span class="result-bps" data-released-bps>—</span>
+              <span class="result-to">to the payee</span>
+              <span class="result-usdc" data-released-usdc>—</span>
+            </div>
+            <div class="result-bar" aria-hidden="true">
+              <i data-released-width="0" />
+              <i data-refunded-width="100" />
+            </div>
+            <div class="result-amount result-amount--payer">
+              <span class="result-bps" data-refunded-bps>—</span>
+              <span class="result-to">back to the payer</span>
+              <span class="result-usdc" data-refunded-usdc>—</span>
+            </div>
+          </div>
+
+          <div class="result-grid">
+            <div class="dot-plate result-verdict">
+              <p class="card-title">What the juror said</p>
+              <p class="result-rationale" data-rationale>—</p>
+              <ul class="result-citations" data-citations></ul>
+            </div>
+
+            <div class="dot-plate result-record">
+              <p class="card-title">Check it yourself</p>
+              <div class="receipt-lines" data-record-lines>
+                <span><b>Settlement</b><span class="muted">pending</span></span>
+              </div>
+              <p class="result-note">
+                Every value above came back from the run. The settlement transaction is on the Arc explorer;
+                the evidence hash is what the juror's verdict and the verifier's signature both bind.
+              </p>
+            </div>
+          </div>
+
+          <div class="settle-nav">
+            <button class="btn btn--solid" type="button" data-again>Run another →</button>
+            <a class="btn btn--quiet" href={withBase("/app/demo/")}>See a finished example</a>
+            <a class="btn btn--quiet" href={withBase("/app/viewer/")}>Look up a record</a>
+          </div>
+        </div>
+      </div>
+
+      <p class="create-footnote">
+        The registry this runs against is <span class="mono">{ARC.registry}</span> on
+        <a class="field-link" href={ARC.explorer} target="_blank" rel="noreferrer">Arc testnet</a>, chain
+        {" "}{ARC.chainId}. The verifier is a named, trusted oracle: the one place this flow asks you to
+        trust an address, and the code says so.
       </p>
-
-      <div class="entry-grid">
-        {
-          entries.map((entry) => (
-            <a class="entry" href={withBase(entry.href)}>
-              <span class="entry-num">{entry.n}</span>
-              <span class="entry-title">{entry.title}</span>
-              <span class="entry-body">{entry.body}</span>
-              <span class="entry-go">{entry.go}</span>
-            </a>
-          ))
-        }
-      </div>
-
-      <div class="chain-grid" style="margin-top:2rem">
-        <div class="panel-card dot-plate">
-          <p class="card-title">What is live on this page</p>
-          <div class="receipt-lines">
-            <span><b>Settlement</b>{AGREEMENTS.length} finished agreements, {usdc(FLAGSHIP.amountUnits)} each, settled {bpsPercent(FLAGSHIP.releaseBps)} in the flagship case.</span>
-            <span><b>Registry</b><span class="mono">{ARC.registry}</span></span>
-            <span><b>Chain</b>Arc testnet · {ARC.chainId} · reads over {ARC.rpc}</span>
-            <span><b>Service</b>agreement records, event envelopes, receipts and health are read live on each page load</span>
-          </div>
-        </div>
-
-        <div class="panel-card dot-plate">
-          <p class="card-title">What is not</p>
-          <div class="receipt-lines">
-            <span><b>Storage write</b>The Walrus evidence write and receipt write-back are returning 500s on this deployment. Blob ids are therefore absent, and the pages say so rather than inventing them.</span>
-            <span><b>New agreements</b>Registering needs a payer signature in a wallet; this site holds no key and sends no transaction.</span>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
+
+  <script>
+    import { mountCreate } from "../../scripts/app-create";
+
+    const root = document.querySelector<HTMLElement>("[data-create]");
+    if (root) mountCreate(root);
+  </script>
 </AppLayout>

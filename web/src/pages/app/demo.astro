@@ -33,7 +33,7 @@ const summaryOf = AGREEMENTS.map((a) => `${a.label}: ${a.summary}`);
     <div class="app-container">
       <div class="demo-head">
         <div>
-          <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">Guided settlement · read-only</p>
+          <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">A finished settlement · read-only</p>
           <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
             Clause to payout, on a real agreement.
           </h1>
@@ -42,6 +42,10 @@ const summaryOf = AGREEMENTS.map((a) => `${a.label}: ${a.summary}`);
             below was read from the chain, not written for this page. Step through it yourself, or let it
             play.
           </p>
+          <div class="demo-cta">
+            <a class="btn btn--solid" href={withBase("/app/")}>Create your own →</a>
+            <span class="muted">Write a clause, add the proof, watch it settle.</span>
+          </div>
         </div>
 
         <div class="agreement-switch" role="group" aria-label="Choose an agreement">

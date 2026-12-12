@@ -35,6 +35,16 @@ export const REGISTRY_DEPLOYMENT = {
   domainSeparator: "0x67b1dd4f84789823210f724cdba612f67573d5adeeb4b16dae8feb92075b494b",
 } as const;
 
+/**
+ * The graded registry: the same contract source as `REGISTRY_ADDRESS`, built with
+ * `attestGraded` and the `GradedEventAttestation` typehash. The live v1.1 registry above does not
+ * expose graded settlement, so anything that pays a fraction (the in-app demo) must target this
+ * one. Verified on chain: `GRADED_ATTESTATION_TYPEHASH()` reads 0xeae1b35c… here and reverts on
+ * the v1.1 address. Override with `ARC_GRADED_REGISTRY` for a fresh deploy.
+ */
+export const GRADED_REGISTRY_ADDRESS = (env("ARC_GRADED_REGISTRY") ??
+  "0x3ec867e583df3e69a266589c965570b0c29be500") as `0x${string}`;
+
 export const EIP712_DOMAIN_NAME = "ReactiveEventProtocol";
 export const EIP712_DOMAIN_VERSION = "1";
 

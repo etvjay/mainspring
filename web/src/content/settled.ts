@@ -10,7 +10,10 @@
  * chain still matches; when a fetch fails the page keeps these values and says so.
  */
 
-export const API_BASE = (import.meta.env.PUBLIC_API_BASE as string | undefined) ?? "https://mainspring.64-177-224-185.sslip.io";
+/** An empty or whitespace-only override is the same as none: never fetch from the page's own origin. */
+const API_ENV = (import.meta.env.PUBLIC_API_BASE as string | undefined)?.trim();
+
+export const API_BASE = (API_ENV || "https://mainspring.64-177-224-185.sslip.io").replace(/\/+$/, "");
 
 export const ARC = {
   chainId: 5042002,
