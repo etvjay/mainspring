@@ -1,20 +1,23 @@
 /**
- * The settlement flow: seven hops, each one a beam that draws itself from one glass actor to the
- * next while the step ledger lights the row it belongs to.
+ * The settlement flow: a clause opens the story, seven labelled hops carry it around the isometric
+ * plate, and a mint receipt leg closes it. Each hop draws its beam while the narrator line and the
+ * story rail follow the same beat.
  *
- * The diagram is already settled in the markup, so none of this is required for it to look right:
- * with reduced motion (or no JavaScript) the page keeps the static, fully lit state. When motion is
- * allowed the sequence arms itself off-screen and plays once when the section reaches the viewport,
- * then leaves a slow ambient packet running while the section is on screen.
+ * The diagram, the hop labels and the full story rail are already in the markup, so none of this is
+ * required for the section to read: with JavaScript off, or reduced motion, the scene stays lit and
+ * the rail tells the whole story. When motion is allowed the sequence arms itself off-screen and
+ * plays once when the section reaches the viewport, then leaves a slow ambient packet running while
+ * the section is on screen.
  */
 import gsap from "gsap";
 import ScrollTrigger from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const HOP_GAP = 0.62; // seconds between one hop starting and the next
+const HOP_GAP = 1.0; // seconds between one hop starting and the next
 const TRAVEL = 0.82; // seconds a packet takes to cross a beam
 const TRAIL = 38; // length of the travelling light segment, in user units
+const INTAKE = 0.85; // seconds before the first numbered hop while the clause is carried in
 
 type Beam = {
   group: SVGGElement;
@@ -38,11 +41,33 @@ function collectBeams(root: HTMLElement): Beam[] {
   return beams;
 }
 
+const pad = (n: number): string => String(n).padStart(2, "0");
+
 export function mountFlow(root: HTMLElement): void {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const nodeEls = Array.from(root.querySelectorAll<SVGGElement>("[data-node]"));
-  const stepEls = Array.from(root.querySelectorAll<HTMLElement>("[data-step]"));
+  const storyEls = Array.from(root.querySelectorAll<HTMLElement>("[data-step]"));
+  const hopEls = Array.from(root.querySelectorAll<HTMLElement>("[data-hop]"));
+  const counterEl = root.querySelector<HTMLElement>("[data-counter]");
+  const captionEl = root.querySelector<HTMLElement>("[data-caption]");
   const beams = collectBeams(root);
+
+  const stepLabel = root.dataset.stepLabel ?? "Step";
+  const finalLabel = root.dataset.finalLabel ?? "Settled";
+  const total = storyEls.length;
+
+  const captionOf = (index: number): string =>
+    storyEls[index]?.querySelector(".story-caption")?.textContent?.trim() ?? "";
+
+  const setNarrator = (index: number) => {
+    if (counterEl) counterEl.textContent = `${stepLabel} ${pad(index + 1)} / ${pad(total)}`;
+    if (captionEl) captionEl.textContent = captionOf(index);
+  };
+
+  const setFinalNarrator = () => {
+    if (counterEl) counterEl.textContent = `${finalLabel} · ${pad(total)} / ${pad(total)}`;
+    if (captionEl) captionEl.textContent = captionOf(total - 1);
+  };
 
   const lightUp = (id: string | null) => {
     if (!id) return;
@@ -54,29 +79,33 @@ export function mountFlow(root: HTMLElement): void {
     window.setTimeout(() => node.classList.remove("is-hit"), 1000);
   };
 
-  const lightStepsThrough = (index: number) => {
-    stepEls[index]?.classList.add("is-lit");
-    root.querySelector(`[data-beam-num="${index + 1}"]`)?.classList.add("is-lit");
+  const lightStep = (index: number) => {
+    for (const story of storyEls) story.classList.remove("is-current");
+    storyEls[index]?.classList.add("is-lit", "is-current");
+    root.querySelector(`[data-hop="${index + 1}"]`)?.classList.add("is-lit");
+    setNarrator(index);
   };
 
   if (reduceMotion) {
     for (const node of nodeEls) node.classList.add("is-lit");
-    for (const num of root.querySelectorAll("[data-beam-num]")) num.classList.add("is-lit");
-    for (const step of stepEls) step.classList.add("is-lit");
+    for (const hop of hopEls) hop.classList.add("is-lit");
+    for (const story of storyEls) story.classList.add("is-lit");
     for (const label of root.querySelectorAll("[data-label]")) label.classList.add("is-lit");
+    setFinalNarrator();
     root.classList.add("is-settled");
     return;
   }
 
-  // Arm: everything starts cold so the first play reads as a build, not a highlight.
-  gsap.set(nodeEls.map((node) => node.querySelector(".node-glow")), { opacity: 0 });
+  // Arm: everything starts cold so the first play reads as a build, not a highlight. Without this
+  // class (JavaScript off) the markup is fully lit, which is the static fallback.
+  root.classList.add("is-armed");
   for (const beam of beams) {
     gsap.set(beam.trail, { opacity: 0, strokeDasharray: `${TRAIL} ${beam.length}`, strokeDashoffset: -TRAIL });
     gsap.set(beam.packet, { opacity: 0 });
   }
 
   const hop = (beam: Beam) => {
-    const counter = { p: 0 };
+    const progress = { p: 0 };
     const tl = gsap.timeline();
     tl.to(beam.trail, { opacity: 0.95, duration: 0.18, ease: "power1.out" }, 0);
     tl.fromTo(
@@ -87,13 +116,13 @@ export function mountFlow(root: HTMLElement): void {
     );
     tl.to(beam.packet, { opacity: 1, duration: 0.14, ease: "none" }, 0);
     tl.to(
-      counter,
+      progress,
       {
         p: beam.length,
         duration: TRAVEL,
         ease: "none",
         onUpdate: () => {
-          const point = beam.wire.getPointAtLength(counter.p);
+          const point = beam.wire.getPointAtLength(progress.p);
           beam.packet.setAttribute("cx", String(point.x));
           beam.packet.setAttribute("cy", String(point.y));
         },
@@ -108,7 +137,7 @@ export function mountFlow(root: HTMLElement): void {
   // Ambient: while the section is on screen a few packets keep drifting, slow enough to ignore.
   const ambient = gsap.timeline({ paused: true, repeat: -1, repeatDelay: 2.2 });
   beams
-    .filter((beam) => !beam.group.classList.contains("beam--receipt"))
+    .filter((beam) => !beam.group.classList.contains("beam--receipt") && !beam.group.classList.contains("beam--intake"))
     .forEach((beam, index) => {
       ambient.add(hop(beam), index * 0.75);
     });
@@ -117,31 +146,50 @@ export function mountFlow(root: HTMLElement): void {
     paused: true,
     scrollTrigger: { trigger: root, start: "top 72%", toggleActions: "play none none none" },
     onComplete: () => {
+      root.classList.remove("is-armed");
       root.classList.add("is-settled");
+      setFinalNarrator();
       ambient.play();
     },
   });
 
-  stepEls.forEach((_, index) => {
+  const intakeBeam = beams.find((beam) => Number(beam.group.dataset.beam) === 0);
+  const tailBeam = beams.find((beam) => Number(beam.group.dataset.beam) === total + 1);
+
+  // The opener: the clause is carried into Arc before the first numbered hop.
+  story.call(() => lightUp("clause"), undefined, 0);
+  if (intakeBeam) {
+    story.add(hop(intakeBeam), 0);
+    story.call(() => lightUp("arc"), undefined, TRAVEL * 0.9);
+  }
+
+  storyEls.forEach((_, index) => {
     const n = index + 1;
     const beam = beams.find((b) => Number(b.group.dataset.beam) === n);
-    const at = index * HOP_GAP;
-    story.call(() => lightStepsThrough(index), undefined, at);
+    const at = INTAKE + index * HOP_GAP;
+    story.call(() => lightStep(index), undefined, at);
 
     if (!beam) {
-      // Step 1 lands on Arc itself: the escrow lock is a pulse, not a hop.
-      const glow = root.querySelector<SVGElement>('[data-node="arc"] .node-glow');
-      story.call(() => lightUp("arc"), undefined, at);
-      if (glow) {
-        story.to(glow, { opacity: 0.95, duration: 0.5, ease: "power2.out" }, at);
-        story.to(glow, { opacity: 0.55, duration: 0.9, ease: "power2.out" }, at + 0.5);
-      }
+      story.call(() => lightUp("arc"), undefined, at + 0.1);
       return;
     }
 
+    const through = (beam.group.dataset.through ?? "").split(" ").filter(Boolean);
+    through.forEach((id, hopIndex) => {
+      story.call(() => lightUp(id), undefined, at + TRAVEL * (0.35 + hopIndex * 0.28));
+    });
     story.add(hop(beam), at);
     story.call(() => lightUp(beam.group.dataset.to ?? null), undefined, at + TRAVEL * 0.72);
   });
+
+  // The close: the receipt is written back to Walrus and the settled marker lights.
+  const tailAt = INTAKE + (total - 1) * HOP_GAP + TRAVEL * 1.1;
+  if (tailBeam) {
+    story.add(hop(tailBeam), tailAt);
+    story.call(() => lightUp("walrus"), undefined, tailAt + TRAVEL * 0.6);
+    story.call(() => lightUp("settled"), undefined, tailAt + TRAVEL * 0.95);
+  }
+  story.call(setFinalNarrator, undefined, tailAt + TRAVEL);
 
   ScrollTrigger.create({
     trigger: root,

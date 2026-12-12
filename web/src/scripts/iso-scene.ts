@@ -23,6 +23,8 @@ export interface NodeSpec {
   ht: number;
   /** the lit core cube, and the dot-matrix lid — reserved for Arc */
   core?: boolean;
+  /** the two terminal markers: a low plinth that opens and closes the story */
+  anchor?: "start" | "end";
   /** label nudge in scene units, applied after projection */
   label?: LabelSpec;
 }
@@ -36,6 +38,8 @@ export interface LabelSpec {
 export interface StepSpec {
   n: number;
   title: string;
+  /** the verb phrase printed on the beam itself */
+  short?: string;
   actor: string;
   detail: string;
   from: string;
@@ -43,7 +47,10 @@ export interface StepSpec {
   via?: string[];
   to: string;
   self?: boolean;
+  /** the mint write-back leg from Arc to the settled marker */
   receipt?: boolean;
+  /** the unnumbered opener that carries the clause into Arc */
+  intake?: boolean;
 }
 
 export const K = 46;
@@ -220,6 +227,7 @@ export interface SceneLabel {
   id: string;
   title: string;
   meta: string;
+  anchor: "start" | "end" | null;
   /** percentages of the scene box */
   left: number;
   top: number;
@@ -229,6 +237,7 @@ export interface SceneLabel {
 export interface SceneNode {
   id: string;
   core: boolean;
+  anchor: "start" | "end" | null;
   base: string;
   left: string;
   right: string;
@@ -244,11 +253,15 @@ export interface SceneBeam {
   step: number;
   from: string;
   to: string;
+  via: string[];
   d: string;
   start: Pt | null;
   end: Pt | null;
   mid: { left: number; top: number } | null;
+  /** the verb phrase printed at the hop's midpoint */
+  label: string | null;
   receipt: boolean;
+  intake: boolean;
   self: boolean;
 }
 
@@ -301,7 +314,7 @@ export function buildScene(nodes: NodeSpec[], steps: StepSpec[]): Scene {
     track(project([n.x - n.hw, n.ht, n.z + n.hd], K));
   }
   minY -= 14; // headroom for the beams' arcs
-  maxY += 62; // room for the labels under each box
+  maxY += 118; // room for the labels under each box, even when the scene is small
 
   const pad = 14;
   const width = maxX - minX + pad * 2;
@@ -339,6 +352,7 @@ export function buildScene(nodes: NodeSpec[], steps: StepSpec[]): Scene {
     return {
       id: n.id,
       core: Boolean(n.core),
+      anchor: n.anchor ?? null,
       base: shiftPath(b.base),
       left: shiftPath(b.sides[0]),
       right: shiftPath(b.sides[1]),
@@ -393,17 +407,19 @@ export function buildScene(nodes: NodeSpec[], steps: StepSpec[]): Scene {
       step: s.n,
       from: s.from,
       to: s.to,
+      via: s.via ?? [],
       d: shape?.d ?? "",
       start: s.self ? null : (points[0] ?? null),
       end: s.self ? null : (points[points.length - 1] ?? null),
-      mid:
-        mid && !s.receipt
-          ? {
-              left: Math.round((mid.x / width) * 1000) / 10,
-              top: Math.round((mid.y / height) * 1000) / 10,
-            }
-          : null,
+      mid: mid
+        ? {
+            left: Math.round((mid.x / width) * 1000) / 10,
+            top: Math.round((mid.y / height) * 1000) / 10,
+          }
+        : null,
+      label: s.receipt || s.intake ? null : (s.short ?? null),
       receipt: Boolean(s.receipt),
+      intake: Boolean(s.intake),
       self: Boolean(s.self),
     });
   }
@@ -418,6 +434,7 @@ export function buildScene(nodes: NodeSpec[], steps: StepSpec[]): Scene {
       id: n.id,
       title: n.title,
       meta: n.meta,
+      anchor: n.anchor ?? null,
       left: Math.round((p.x / width) * 1000) / 10,
       top: Math.round((p.y / height) * 1000) / 10,
       align: n.label?.align ?? "center",
