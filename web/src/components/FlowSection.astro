@@ -1,0 +1,696 @@
+---
+import { copy } from "../content/copy";
+import { buildScene, type NodeSpec, type StepSpec } from "../scripts/iso-scene";
+
+const { eyebrow, heading, body, nodes: nodeCopy, steps: stepCopy } = copy.flow;
+
+/**
+ * Where each actor sits on the isometric plate (scene units, floor plane) and how tall its glass
+ * box stands. Slots follow the clockwise story: Arc front-left, then back along the top row, then
+ * the return leg across the front.
+ */
+const LAYOUT: Record<string, Omit<NodeSpec, "id" | "title" | "meta">> = {
+  seal: { x: -8.28, z: 0.01, hw: 1.3, hd: 1.0, ht: 1.7, label: { dx: -22, dy: 12 } },
+  walrus: { x: -4.38, z: -3.88, hw: 1.36, hd: 1.02, ht: 1.95, label: { dx: -4, dy: 16 } },
+  protocol: { x: 0.16, z: -7.13, hw: 1.3, hd: 1.0, ht: 1.75, label: { dx: 6, dy: 16 } },
+  juror: { x: 1.65, z: 1.4, hw: 1.3, hd: 1.0, ht: 1.8, label: { dy: 16 } },
+  verifier: { x: 5.54, z: -2.5, hw: 1.3, hd: 1.0, ht: 1.65, label: { dy: 16 } },
+  arc: { x: -2.5, z: 6.1, hw: 1.62, hd: 1.3, ht: 2.3, core: true, label: { dx: -10, dy: 18 } },
+};
+
+/** The seven hops, in story order. `via` threads a beam through a middle actor. */
+const ROUTE: Omit<StepSpec, "n" | "title" | "actor" | "detail">[] = [
+  { from: "arc", to: "arc", self: true },
+  { from: "arc", to: "seal" },
+  { from: "seal", to: "walrus" },
+  { from: "walrus", via: ["protocol"], to: "arc" },
+  { from: "protocol", to: "juror" },
+  { from: "juror", to: "verifier" },
+  { from: "verifier", to: "arc" },
+  { from: "arc", to: "walrus", receipt: true },
+];
+
+const nodes: NodeSpec[] = nodeCopy.map((n) => ({ ...n, ...(LAYOUT[n.id] ?? {}) }));
+const steps: StepSpec[] = stepCopy.map((step, i) => ({
+  ...step,
+  n: i + 1,
+  ...(ROUTE[i] ?? { from: "arc", to: "arc", self: true }),
+}));
+
+const scene = buildScene(nodes, steps);
+const viewBox = `0 0 ${scene.width} ${scene.height}`;
+const nodeIndex = new Map(nodes.map((n, i) => [n.id, i]));
+---
+
+<section class="flow" id="flow" aria-labelledby="flow-title">
+  <div class="container-page">
+    <div class="flow-head">
+      <p class="section-chip" data-animate-standalone data-animate="fade-up">{eyebrow}</p>
+      <h2 class="flow-title" id="flow-title" data-animate-standalone data-animate="blur-reveal">
+        {heading}
+      </h2>
+      <p class="flow-body" data-animate-standalone data-animate="fade-up">{body}</p>
+    </div>
+
+    <div class="flow-stage" data-flow data-animate-standalone data-animate="fade-up">
+      <div class="flow-frame">
+        <svg class="flow-scene" viewBox={viewBox} aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="flow-glass-a" x1="0" y1="0" x2="0.9" y2="1">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.13" />
+              <stop offset="0.62" stop-color="#faf8f5" stop-opacity="0.035" />
+              <stop offset="1" stop-color="#faf8f5" stop-opacity="0.012" />
+            </linearGradient>
+            <linearGradient id="flow-glass-b" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.09" />
+              <stop offset="1" stop-color="#faf8f5" stop-opacity="0.008" />
+            </linearGradient>
+            <linearGradient id="flow-lid" x1="0" y1="0" x2="0.4" y2="1">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.19" />
+              <stop offset="1" stop-color="#faf8f5" stop-opacity="0.05" />
+            </linearGradient>
+            <radialGradient id="flow-plate-fade">
+              <stop offset="0" stop-color="#fff" />
+              <stop offset="0.46" stop-color="#fff" stop-opacity="0.92" />
+              <stop offset="1" stop-color="#fff" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="flow-halo">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.34" />
+              <stop offset="1" stop-color="#faf8f5" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="flow-core-glow">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.4" />
+              <stop offset="0.45" stop-color="#faf8f5" stop-opacity="0.12" />
+              <stop offset="1" stop-color="#faf8f5" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="flow-pool">
+              <stop offset="0" stop-color="#faf8f5" stop-opacity="0.22" />
+              <stop offset="0.45" stop-color="#98efe4" stop-opacity="0.12" />
+              <stop offset="1" stop-color="#98efe4" stop-opacity="0" />
+            </radialGradient>
+            <mask id="flow-plate-mask">
+              <rect width={scene.width} height={scene.height} fill="url(#flow-plate-fade)" />
+            </mask>
+            <filter id="flow-soft" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="7" />
+            </filter>
+          </defs>
+
+          <!-- dot-matrix ground plate -->
+          <g class="flow-plate" mask="url(#flow-plate-mask)">
+            <polygon points={scene.floor} fill="#faf8f5" fill-opacity="0.016" />
+            <path d={scene.grid.join("")} stroke="#faf8f5" stroke-opacity="0.07" stroke-width="1" />
+            {
+              scene.dots.map((d) => (
+                <circle cx={d.x.toFixed(1)} cy={d.y.toFixed(1)} r="1.15" fill="#faf8f5" fill-opacity="0.26" />
+              ))
+            }
+          </g>
+
+          <!-- ground shadow under Arc -->
+          <ellipse
+            class="flow-halo"
+            cx={scene.nodes[nodeIndex.get("arc") ?? 0]?.center.x}
+            cy={scene.nodes[nodeIndex.get("arc") ?? 0]?.center.y}
+            rx="150"
+            ry="86"
+            fill="url(#flow-halo)"
+          />
+
+          <!-- beams: a static wire plus a travelling light and its packet -->
+          <g class="flow-beams">
+            {
+              scene.beams.map((beam) => (
+                <g
+                  class:list={["beam", beam.receipt && "beam--receipt", beam.self && "beam--self"]}
+                  data-beam={beam.step}
+                  data-to={beam.to}
+                >
+                  {beam.start && <circle class="beam-port" cx={beam.start.x} cy={beam.start.y} r="2.4" />}
+                  {beam.end && <circle class="beam-port" cx={beam.end.x} cy={beam.end.y} r="2.4" />}
+                  {beam.d && (
+                    <>
+                      <path class="beam-wire" d={beam.d} />
+                      <path class="beam-trail" d={beam.d} data-trail />
+                      <circle class="beam-packet" r="2.6" data-packet />
+                    </>
+                  )}
+                </g>
+              ))
+            }
+          </g>
+
+          <!-- glass actors -->
+          <g class="flow-nodes">
+            {
+              scene.nodes.map((node) => (
+                <g class="node" data-node={node.id}>
+                  <ellipse
+                    class="node-pool"
+                    cx={node.center.x}
+                    cy={node.center.y}
+                    rx={node.lid.rx * 1.45}
+                    ry={node.lid.ry * 1.45}
+                    fill="url(#flow-pool)"
+                  />
+                  <ellipse
+                    class="node-glow"
+                    cx={node.lid.cx}
+                    cy={node.lid.cy}
+                    rx={node.lid.rx * 0.95}
+                    ry={node.lid.ry * 0.95}
+                    fill="url(#flow-core-glow)"
+                    filter="url(#flow-soft)"
+                  />
+                  <polygon class="node-base" points={node.base} />
+                  <polygon class="node-face" points={node.left} fill="url(#flow-glass-a)" />
+                  <polygon class="node-face" points={node.right} fill="url(#flow-glass-b)" />
+                  <polygon class="node-lid" points={node.top} fill="url(#flow-lid)" />
+                  <polygon class="node-sheen" points={node.top} fill="#faf8f5" opacity="0" />
+                  <path class="node-rim-glow" d={node.rims.join(" ")} filter="url(#flow-soft)" />
+                  <path class="node-rim" d={node.rims.join(" ")} />
+                  {node.topDots.map((d) => (
+                    <circle class="node-dot" cx={d.x.toFixed(1)} cy={d.y.toFixed(1)} r="0.95" />
+                  ))}
+                </g>
+              ))
+            }
+          </g>
+        </svg>
+
+        <ol class="flow-beam-nums" aria-hidden="true">
+          {
+            scene.beams
+              .filter((beam) => beam.mid)
+              .map((beam) => (
+                <li
+                  class="beam-num"
+                  data-beam-num={beam.step}
+                  style={`left:${beam.mid?.left}%;top:${beam.mid?.top}%`}
+                >
+                  {String(beam.step).padStart(2, "0")}
+                </li>
+              ))
+          }
+        </ol>
+
+        <ul class="flow-labels" aria-hidden="true">
+          {
+            scene.labels.map((label) => (
+              <li
+                class="node-label"
+                data-label={label.id}
+                style={`left:${label.left}%;top:${label.top}%;${label.align === "end" ? "transform:translateX(-100%)" : ""}`}
+                data-align={label.align}
+              >
+                <span class="node-label-title">{label.title}</span>
+                <span class="node-label-meta">{label.meta}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <ol class="flow-steps">
+        {
+          steps.map((step) => (
+            <li class="step" data-step={step.n}>
+              <span class="step-n">{String(step.n).padStart(2, "0")}</span>
+              <span class="step-text">
+                <span class="step-line">
+                  <span class="step-title">{step.title}</span>
+                  <span class="step-actor">{step.actor}</span>
+                </span>
+                <span class="step-detail">{step.detail}</span>
+              </span>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { mountFlow } from "../scripts/flow";
+
+  const root = document.querySelector<HTMLElement>("[data-flow]");
+  if (root) mountFlow(root);
+</script>
+
+<style>
+  .flow {
+    padding-top: clamp(5rem, 12vw, 9rem);
+  }
+
+  .flow-head {
+    max-width: 40rem;
+  }
+
+  .section-chip {
+    display: inline-block;
+    font-family: var(--font-code);
+    font-size: 0.625rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+    background: var(--color-ink-150);
+    border-radius: 3px;
+    padding: 0.35rem 0.55rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .flow-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 2.9vw, 2.4rem);
+    font-weight: 460;
+    letter-spacing: -0.024em;
+    line-height: 1.1;
+    color: var(--color-tusk);
+  }
+
+  .flow-body {
+    margin-top: 1.25rem;
+    max-width: 34rem;
+    font-size: 0.875rem;
+    font-weight: 340;
+    line-height: 1.6;
+    color: var(--color-ink-400);
+  }
+
+  .flow-stage {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .flow-frame {
+    position: relative;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-card);
+    background:
+      radial-gradient(120% 90% at 46% 62%, rgba(250, 248, 245, 0.045) 0%, rgba(0, 0, 0, 0) 62%),
+      linear-gradient(178deg, #0a0c0d 0%, #07080a 68%, #060708 100%);
+    overflow: hidden;
+  }
+
+  .flow-scene {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* ---- glass ---- */
+  .node-base {
+    fill: #faf8f5;
+    fill-opacity: 0.035;
+    stroke: #faf8f5;
+    stroke-opacity: 0.1;
+  }
+
+  .node-face {
+    stroke: #faf8f5;
+    stroke-opacity: 0.14;
+    stroke-linejoin: round;
+  }
+
+  .node-lid {
+    stroke: #faf8f5;
+    stroke-opacity: 0.32;
+    stroke-linejoin: round;
+  }
+
+  .node-sheen {
+    stroke: none;
+    pointer-events: none;
+    transition: opacity 0.55s var(--ease-out);
+  }
+
+  .node-rim {
+    fill: none;
+    stroke: #faf8f5;
+    stroke-opacity: 0.34;
+    stroke-width: 1;
+    stroke-linecap: round;
+  }
+
+  .node-dot {
+    fill: #faf8f5;
+    fill-opacity: 0.24;
+  }
+
+  .node-rim-glow {
+    fill: none;
+    stroke: #faf8f5;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 0.7s var(--ease-out);
+  }
+
+  .node-pool {
+    opacity: 0.35;
+    transition: opacity 0.8s var(--ease-out);
+  }
+
+  .node-glow {
+    opacity: 0;
+    transition: opacity 0.6s var(--ease-out);
+    pointer-events: none;
+  }
+
+  .node.is-lit .node-glow {
+    opacity: 1;
+  }
+
+  .node.is-hit .node-sheen {
+    animation: node-hit 0.95s var(--ease-out);
+  }
+
+  .node.is-hit .node-rim {
+    animation: rim-hit 0.95s var(--ease-out);
+  }
+
+  @keyframes node-hit {
+    0% {
+      opacity: 0.42;
+    }
+    100% {
+      opacity: 0.15;
+    }
+  }
+
+  @keyframes rim-hit {
+    0% {
+      stroke-opacity: 1;
+    }
+    100% {
+      stroke-opacity: 0.95;
+    }
+  }
+
+  .node.is-lit .node-rim-glow {
+    opacity: 0.5;
+  }
+
+  .node.is-lit .node-pool {
+    opacity: 1;
+  }
+
+  .node.is-lit .node-sheen {
+    opacity: 0.15;
+  }
+
+  .node.is-lit .node-rim {
+    stroke-opacity: 0.95;
+  }
+
+  .node.is-lit .node-dot {
+    fill-opacity: 0.72;
+  }
+
+  .flow.is-settled .node-glow {
+    opacity: 0.55;
+  }
+
+  .flow.is-settled .node-sheen {
+    opacity: 0.12;
+  }
+
+  .flow.is-settled .node-rim {
+    stroke-opacity: 0.62;
+  }
+
+  /* ---- beams ---- */
+  .beam-wire {
+    fill: none;
+    stroke: #faf8f5;
+    stroke-opacity: 0.3;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+  }
+
+  .beam--receipt .beam-wire {
+    stroke-opacity: 0.16;
+  }
+
+  .beam-trail {
+    fill: none;
+    stroke: #faf8f5;
+    stroke-opacity: 0.9;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    opacity: 0;
+  }
+
+  .beam--receipt .beam-trail {
+    stroke: #98efe4;
+    stroke-opacity: 0.55;
+  }
+
+  .beam-port {
+    fill: #000;
+    stroke: #faf8f5;
+    stroke-opacity: 0.4;
+    stroke-width: 1;
+  }
+
+  .beam-packet {
+    fill: #faf8f5;
+    opacity: 0;
+    filter: drop-shadow(0 0 5px rgba(250, 248, 245, 0.85));
+  }
+
+  .beam--receipt .beam-packet {
+    fill: #98efe4;
+  }
+
+  /* ---- numbered hops ---- */
+  .flow-beam-nums {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .beam-num {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-family: var(--font-code);
+    font-size: 0.5rem;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    color: var(--color-ink-400);
+    background: rgba(6, 7, 8, 0.92);
+    border: 1px solid var(--color-ink-200);
+    border-radius: 2px;
+    padding: 0.2rem 0.28rem;
+    transition: color 0.5s var(--ease-out), border-color 0.5s var(--ease-out);
+  }
+
+  .beam-num.is-lit {
+    color: var(--color-tusk);
+    border-color: var(--color-ink-400);
+  }
+
+  /* ---- labels ---- */
+  .flow-labels {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .node-label {
+    position: absolute;
+    transform: translateX(-50%);
+    display: grid;
+    gap: 0.12rem;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .node-label::before {
+    content: "";
+    width: 1px;
+    height: 0.55rem;
+    margin: 0 auto 0.18rem;
+    background: var(--color-ink-450);
+    opacity: 0.45;
+  }
+
+  .node-label-title {
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-ink-500);
+    transition: color 0.5s var(--ease-out);
+  }
+
+  .node-label-meta {
+    font-family: var(--font-code);
+    font-size: 0.5rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+    opacity: 0.72;
+  }
+
+  .node-label.is-lit .node-label-title {
+    color: var(--color-tusk);
+  }
+
+  /* ---- step ledger ---- */
+  .flow-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1px;
+    background: var(--hairline);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .step {
+    position: relative;
+    display: flex;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+    background: #060708;
+    transition: background-color 0.5s var(--ease-out);
+  }
+
+  .step::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1px;
+    background: var(--color-tusk);
+    opacity: 0;
+    transition: opacity 0.5s var(--ease-out);
+  }
+
+  .step.is-lit {
+    background: #0b0d0f;
+  }
+
+  .step.is-lit::before {
+    opacity: 0.45;
+  }
+
+  .step-n {
+    font-family: var(--font-code);
+    font-size: 0.5625rem;
+    letter-spacing: 0.08em;
+    color: var(--color-ink-400);
+    padding-top: 0.15rem;
+    transition: color 0.5s var(--ease-out);
+  }
+
+  .step.is-lit .step-n {
+    color: var(--color-tusk);
+  }
+
+  .step-text {
+    display: grid;
+    gap: 0.22rem;
+    min-width: 0;
+  }
+
+  .step-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .step-title {
+    font-size: 0.8125rem;
+    font-weight: 420;
+    letter-spacing: -0.005em;
+    color: var(--color-ink-450);
+    transition: color 0.5s var(--ease-out);
+  }
+
+  .step.is-lit .step-title {
+    color: var(--color-tusk);
+  }
+
+  .step-actor {
+    font-family: var(--font-code);
+    font-size: 0.5rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-400);
+  }
+
+  .step-detail {
+    font-size: 0.6875rem;
+    font-weight: 340;
+    line-height: 1.45;
+    color: var(--color-ink-400);
+    text-wrap: pretty;
+    transition: color 0.5s var(--ease-out);
+  }
+
+  .step.is-lit .step-detail {
+    color: var(--color-ink-450);
+  }
+
+  @media (min-width: 620px) {
+    .flow-steps {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .step:last-child {
+      grid-column: span 2;
+    }
+  }
+
+  @media (min-width: 980px) {
+    .flow-steps {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .flow-beam-nums {
+      display: none;
+    }
+
+    .flow-frame {
+      margin-inline: calc(-1 * var(--container-padding) / 2);
+    }
+
+    .node-label-meta {
+      display: none;
+    }
+
+    .node-label::before {
+    content: "";
+    width: 1px;
+    height: 0.55rem;
+    margin: 0 auto 0.18rem;
+    background: var(--color-ink-450);
+    opacity: 0.45;
+  }
+
+  .node-label-title {
+      font-size: 0.5rem;
+      letter-spacing: 0.1em;
+    }
+
+    .step {
+      padding: 0.8rem 0.9rem;
+    }
+  }
+</style>

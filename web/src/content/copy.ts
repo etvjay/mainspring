@@ -65,6 +65,57 @@ export const copy = {
     ],
   },
 
+  flow: {
+    eyebrow: "How a stage settles",
+    heading: "From clause to payout.",
+    body: "The clause becomes a policy. Evidence is sealed and stored. An AI juror rules, a verifier signs, and Arc releases the agreed share.",
+    nodes: [
+      { id: "arc", title: "Arc", meta: "USDC" },
+      { id: "seal", title: "Seal", meta: "Policy" },
+      { id: "walrus", title: "Walrus", meta: "Blob" },
+      { id: "protocol", title: "Protocol", meta: "No cron" },
+      { id: "juror", title: "Juror", meta: "Verdict" },
+      { id: "verifier", title: "Verifier", meta: "EIP-712" },
+    ],
+    steps: [
+      {
+        title: "Register + escrow",
+        actor: "Arc",
+        detail: "Payer locks USDC · stage LOCKED → OPEN",
+      },
+      {
+        title: "Seal",
+        actor: "Seal",
+        detail: "Evidence encrypted under the agreement policy",
+      },
+      {
+        title: "Store",
+        actor: "Walrus · Morse",
+        detail: "Ciphertext published · only the hash is committed",
+      },
+      {
+        title: "Submit proof",
+        actor: "Protocol → Arc",
+        detail: "evidenceHash written · the subscriber sees it, no cron",
+      },
+      {
+        title: "Adjudicate",
+        actor: "AI juror",
+        detail: "Graded verdict, every finding cited",
+      },
+      {
+        title: "Sign",
+        actor: "Verifier",
+        detail: "releaseBps + verdictHash, signed EIP-712",
+      },
+      {
+        title: "Settle + write back",
+        actor: "Arc → Walrus",
+        detail: "Share released to the payee or refunded · receipt written back",
+      },
+    ],
+  },
+
   vision: "Agreements are just the first shape Mainspring takes — SLAs, agent work and procurement run on the same primitive.",
 
   footer: {
