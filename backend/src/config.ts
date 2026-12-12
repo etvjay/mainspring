@@ -67,7 +67,7 @@ export const config = {
      * write that has been accepted but not yet certified. `storageNodeClientOptions.timeout` looks like
      * the knob but only governs direct-to-storage-node requests, which the relay path never makes.
      */
-    writeTimeoutMs: positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 180_000),
+    writeTimeoutMs: positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 240_000),
     /** Attempts per write. A retry after a timed-out upload resumes the registered blob: no second registration. */
     writeAttempts: positiveInt(process.env.WALRUS_WRITE_ATTEMPTS, 2),
     writeBackoffMs: positiveInt(process.env.WALRUS_WRITE_BACKOFF_MS, 2_000),

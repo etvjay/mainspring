@@ -132,8 +132,8 @@ the `bundled-proxy` profile. Point the host proxy at `http://127.0.0.1:8787`, fo
 copy the `/api/events` settings out of `deploy/Caddyfile` — buffering off, no read timeout — or the console's
 live feed drops every thirty seconds. Copy the `/api/evidence/upload` setting too: that route returns only
 after a Walrus registration, upload and certification, so its response budget must exceed
-`WALRUS_WRITE_TIMEOUT_MS × WALRUS_WRITE_ATTEMPTS` (420s with the defaults). nginx's equivalent is
-`proxy_read_timeout 420s;` on the same location.
+`WALRUS_WRITE_TIMEOUT_MS × WALRUS_WRITE_ATTEMPTS` (540s with the defaults). nginx's equivalent is
+`proxy_read_timeout 540s;` on the same location.
 
 ## Path 2 — Fly.io (~$2–6/month for the machine + volume)
 
@@ -425,7 +425,7 @@ What the service now sets, all optional:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `WALRUS_WRITE_TIMEOUT_MS` | `180000` | Per-request timeout for the relay and storage node clients |
+| `WALRUS_WRITE_TIMEOUT_MS` | `240000` | Per-request timeout for the relay and storage node clients |
 | `WALRUS_WRITE_ATTEMPTS` | `2` | Attempts per evidence write; a retry resumes the registered blob, so it costs no second registration |
 | `WALRUS_WRITE_BACKOFF_MS` | `2000` | First backoff, doubled per retry |
 | `WALRUS_FALLBACK_PUBLISHER` | off | On `1`, a failed relay write falls back to a public testnet publisher |

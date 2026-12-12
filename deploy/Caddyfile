@@ -26,7 +26,7 @@
 	reverse_proxy @walrus-write api:4000 {
 		header_up X-Real-IP {remote_host}
 		transport http {
-			read_timeout 420s
+			read_timeout 540s
 		}
 	}
 

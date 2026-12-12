@@ -57,7 +57,7 @@ services:
       WALRUS_AGGREGATOR: ${WALRUS_AGGREGATOR:-https://aggregator.walrus-testnet.walrus.space}
       WALRUS_RELAY: ${WALRUS_RELAY:-https://upload-relay.testnet.walrus.space}
       # The relay client's default is 30s and a testnet upload can outlast it; see docs/DEPLOY.md.
-      WALRUS_WRITE_TIMEOUT_MS: ${WALRUS_WRITE_TIMEOUT_MS:-180000}
+      WALRUS_WRITE_TIMEOUT_MS: ${WALRUS_WRITE_TIMEOUT_MS:-240000}
       WALRUS_WRITE_ATTEMPTS: ${WALRUS_WRITE_ATTEMPTS:-2}
       WALRUS_WRITE_BACKOFF_MS: ${WALRUS_WRITE_BACKOFF_MS:-2000}
       WALRUS_FALLBACK_PUBLISHER: ${WALRUS_FALLBACK_PUBLISHER:-0}
