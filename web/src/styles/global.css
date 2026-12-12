@@ -1,0 +1,225 @@
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/inter-tight/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Tokens — palette, type ramp and spacing lifted from the walrus.xyz @theme
+   block (see handoffs/ui-ref/walrus-re-spec.md §2), with the reference layout's
+   tighter display sizes.
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-midnight: #000000;
+  --color-tusk: #faf8f5;
+
+  --color-ink-100: #14181b;
+  --color-ink-150: #1c2228;
+  --color-ink-200: #252b31;
+  --color-ink-300: #53575a;
+  --color-ink-400: #8e9294;
+  --color-ink-450: #b1b4b6;
+  --color-ink-500: #d0d4d6;
+
+  --color-mint: #98efe4;
+  --color-violet: #cab1ff;
+  --color-yellow: #e8ff75;
+  --color-purple: #613dff;
+
+  --font-display: "Inter Tight Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-code: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-card: 6px;
+  --radius-panel: 24px;
+  --radius-pill: 26px;
+
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+}
+
+:root {
+  --container-max: 64rem;
+  --container-padding: 1.5rem;
+
+  /* desktop-first type scale: the base value is the >=1025px step */
+  --font-size-display-xl: 6rem;
+  --font-size-display-l: 3.4rem;
+  --font-size-display-m: 2.6rem;
+  --font-size-heading-1: 2.25rem;
+  --font-size-heading-2: 1.75rem;
+  --font-size-heading-3: 1.25rem;
+  --font-size-body-xl: 1.3125rem;
+  --font-size-body-l: 1.0625rem;
+  --font-size-body-m: 1rem;
+  --font-size-body-s: 0.875rem;
+
+  --font-title-weight: 450;
+  --font-title-letter-spacing: -0.02em;
+  --font-body-weight: 350;
+
+  --space-xs: 1rem;
+  --space-s: 1.5rem;
+  --space-m: 2.5rem;
+  --space-l: 3.5rem;
+  --space-xl: 5rem;
+  --space-2xl: 7rem;
+
+  --hairline: #1c2228;
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --font-size-display-xl: 4.5rem;
+    --font-size-display-l: 2.75rem;
+    --font-size-display-m: 2.25rem;
+    --font-size-heading-1: 2rem;
+    --font-size-body-l: 1.0625rem;
+
+    --space-xs: 1rem;
+    --space-s: 1.5rem;
+    --space-m: 2rem;
+    --space-l: 2.75rem;
+    --space-xl: 4rem;
+    --space-2xl: 5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --font-size-display-xl: 2.6rem;
+    --font-size-display-l: 2.15rem;
+    --font-size-display-m: 1.9rem;
+    --font-size-heading-1: 1.6rem;
+    --font-size-body-l: 1rem;
+
+    --space-m: 1.75rem;
+    --space-l: 2.25rem;
+    --space-xl: 3rem;
+    --space-2xl: 3.75rem;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-midnight);
+    color: var(--color-tusk);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .lenis.lenis-stopped {
+    overflow: hidden;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body-m);
+    font-weight: var(--font-body-weight);
+    line-height: 1.45;
+    background: var(--color-midnight);
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: var(--color-tusk);
+    color: var(--color-midnight);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-ink-450);
+    outline-offset: 4px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Layout + type utilities
+   --------------------------------------------------------------------------- */
+@utility container-page {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--container-padding);
+}
+
+@utility text-display-l {
+  font-family: var(--font-display);
+  font-size: var(--font-size-display-l);
+  font-weight: var(--font-title-weight);
+  letter-spacing: var(--font-title-letter-spacing);
+  line-height: 1.02;
+}
+
+@utility text-body-l {
+  font-size: var(--font-size-body-l);
+  font-weight: var(--font-body-weight);
+  line-height: 1.55;
+  color: var(--color-ink-450);
+}
+
+@utility eyebrow {
+  font-family: var(--font-code);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-400);
+}
+
+@utility pill-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-tusk);
+  color: var(--color-midnight);
+  padding: 0.8rem 1.75rem;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition:
+    background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pill-cta:hover {
+  background: var(--color-ink-500);
+}
+
+/* ---------------------------------------------------------------------------
+   Motion primitives — Splitting's split contract plus the reveal from-state.
+   --------------------------------------------------------------------------- */
+.splitting .word,
+.word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.splitting .char,
+.char {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+[data-animate="blur-reveal"] {
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .char {
+    will-change: auto;
+  }
+}

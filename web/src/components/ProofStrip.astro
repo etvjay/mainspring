@@ -1,0 +1,103 @@
+---
+import { copy } from "../content/copy";
+
+const marks: Record<string, string> = {
+  Arc: "M4 12a8 8 0 1 1 8 8",
+  Walrus: "M4 15c2.5 0 2.5-6 5-6s2.5 6 5 6 2.5-6 5-6",
+  Sui: "M12 3.5c3.6 4 6 6.6 6 9.4a6 6 0 0 1-12 0c0-2.8 2.4-5.5 6-9.4Z",
+  Seal: "M6 10.5V8a6 6 0 0 1 12 0v2.5M5 10.5h14v9H5z",
+  Morse: "M4 12h4M11 12h1M15 12h5",
+};
+---
+
+<section class="proof">
+  <div class="container-page">
+    <p class="proof-line" data-animate-standalone data-animate="fade-up">{copy.proof.line}</p>
+
+    <ul class="proof-strip" data-animate-standalone data-animate="fade-up">
+      {
+        copy.proof.logos.map((name) => (
+          <li class="proof-cell">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d={marks[name]}
+                fill={name === "Sui" ? "currentColor" : "none"}
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>{name}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .proof {
+    padding-top: clamp(2.5rem, 6vw, 4.5rem);
+  }
+
+  .proof-line {
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 350;
+    color: var(--color-ink-450);
+    margin-bottom: 1.75rem;
+  }
+
+  .proof-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    border-top: 1px solid var(--color-ink-150);
+    border-bottom: 1px solid var(--color-ink-150);
+  }
+
+  .proof-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    height: 4.25rem;
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 420;
+    letter-spacing: -0.01em;
+    color: var(--color-ink-450);
+    border-left: 1px solid var(--color-ink-150);
+  }
+
+  .proof-cell:nth-child(2n + 1) {
+    border-left: 0;
+  }
+
+  .proof-cell svg {
+    opacity: 0.7;
+  }
+
+  @media (max-width: 640px) {
+    .proof-cell:nth-child(n + 3) {
+      border-top: 1px solid var(--color-ink-150);
+    }
+
+    .proof-cell:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 641px) {
+    .proof-strip {
+      grid-template-columns: repeat(5, 1fr);
+    }
+
+    .proof-cell {
+      border-left: 1px solid var(--color-ink-150);
+    }
+
+    .proof-cell:first-child {
+      border-left: 0;
+    }
+  }
+</style>

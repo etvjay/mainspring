@@ -1,0 +1,170 @@
+---
+import { copy } from "../content/copy";
+
+const { eyebrow, headline, subhead, cta } = copy.hero;
+---
+
+<section class="hero" id="top">
+  <div class="container-page hero-copy">
+    <p class="hero-eyebrow eyebrow" data-animate-standalone="immediate" data-animate="fade-up">{eyebrow}</p>
+
+    <div class="hero-chain" data-animate-chain data-animate-chain-stagger="0.4">
+      <h1 class="hero-title" data-animate="blur-reveal">
+        <span class="line">{headline[0]}</span>{" "}<span class="line">{headline[1]}</span>
+      </h1>
+      <p class="hero-sub" data-animate="fade-up">{subhead}</p>
+      <div class="hero-cta" data-animate="fade-up">
+        <a class="pill-cta" href={cta.href}>
+          {cta.label}
+          <span aria-hidden="true" class="arrow">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero-stage" aria-hidden="true">
+    <canvas class="hemisphere" data-hemisphere></canvas>
+  </div>
+</section>
+
+<script>
+  import { mountHemisphere } from "../scripts/hemisphere";
+
+  const canvas = document.querySelector<HTMLCanvasElement>("[data-hemisphere]");
+  const hero = document.querySelector<HTMLElement>(".hero");
+
+  if (canvas) {
+    mountHemisphere(canvas);
+
+    if (hero) {
+      const { gsap } = await import("gsap");
+      const { ScrollTrigger } = await import("gsap/ScrollTrigger");
+      gsap.registerPlugin(ScrollTrigger);
+
+      const state = { tilt: 0 };
+      gsap.to(state, {
+        tilt: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: hero,
+          start: "top top",
+          end: "bottom top",
+          scrub: true,
+          invalidateOnRefresh: true,
+        },
+        onUpdate: () => canvas.dispatchEvent(new CustomEvent("hemisphere:tilt", { detail: state.tilt })),
+      });
+    }
+  }
+</script>
+
+<style>
+  .hero {
+    position: relative;
+    padding-top: clamp(4.75rem, 9vh, 6.75rem);
+    padding-bottom: 0;
+    isolation: isolate;
+  }
+
+  .hero-copy {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--color-ink-200);
+    border-radius: 3px;
+    padding: 0.45rem 0.7rem;
+    margin-bottom: 1.75rem;
+    font-size: 0.625rem;
+    color: var(--color-ink-450);
+    background: rgba(20, 24, 27, 0.55);
+  }
+
+  .hero-chain {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+  }
+
+  .hero-title {
+    max-width: 64rem;
+    margin: 0 auto;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 3.45vw, 3.3rem);
+    font-weight: 460;
+    letter-spacing: -0.028em;
+    line-height: 1.06;
+    color: var(--color-tusk);
+    text-wrap: balance;
+  }
+
+  .hero-title .line {
+    display: inline;
+  }
+
+  .hero-sub {
+    max-width: 33rem;
+    margin-top: 1.6rem;
+    font-size: var(--font-size-body-l);
+    font-weight: 340;
+    line-height: 1.55;
+    color: var(--color-ink-450);
+    text-wrap: pretty;
+  }
+
+  .hero-cta {
+    margin-top: 2rem;
+  }
+
+  .arrow {
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    line-height: 1;
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .pill-cta:hover .arrow {
+    transform: translateX(2px);
+  }
+
+  .hero-stage {
+    position: relative;
+    z-index: 1;
+    height: clamp(300px, 31vw, 440px);
+    margin-top: clamp(-1.5rem, -2vw, -0.5rem);
+    margin-inline: calc(-1 * var(--container-padding));
+    pointer-events: none;
+  }
+
+  .hemisphere {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  @media (min-width: 768px) {
+    .hero-title .line {
+      display: block;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-sub {
+      max-width: 22rem;
+      font-size: 0.9375rem;
+    }
+
+    .hero-stage {
+      height: clamp(230px, 60vw, 300px);
+      margin-top: 1rem;
+    }
+  }
+</style>

@@ -1,8 +1,9 @@
 # Deploying Mainspring
 
 The service is one stateless Node process plus Postgres and a Walrus/Sui wallet it owns. It answers
-`/health`, indexes Arc, and writes receipt blobs. The console is a static build that reads a
-`runtime-config.json` row at run time, so it can point at any API URL without being rebuilt.
+`/health`, indexes Arc, and writes receipt blobs. The React console that used to be published alongside
+it is archived at `legacy/frontend/`; the landing site in `web/` is a static Astro build with no API
+dependency.
 
 Everything here was exercised in this repository: `deploy/Dockerfile` builds and runs healthy as uid 1000,
 `deploy/docker-compose.prod.yml` brings up Postgres, migrates (`{"migrated":["001_init.sql"]}`) and serves,
@@ -94,9 +95,9 @@ Point the console at it: in the static build, `runtime-config.json` sits next to
 
 `apiBase` is read at run time (`lib/runtime-config.ts → apiBase()`), for every request and for the SSE
 stream, so one build serves any host and moving the API needs no rebuild.
-`frontend/scripts/deploy-pages.mjs` and `frontend/scripts/sync-runtime-config.mjs` write that row from
-`handoffs/chain.json`, so a deploy script needs only `apiBase` changed. After editing, hard-reload the
-console: the row is fetched with `cache: "no-store"`, but the HTML may be cached by the host.
+`legacy/frontend/scripts/deploy-pages.mjs` and `legacy/frontend/scripts/sync-runtime-config.mjs` wrote
+that row from `handoffs/chain.json` when the console was the published artefact. The archived console is
+no longer part of the workspace, so that path only applies if the console is restored.
 
 ### The policy compiler is optional and off unless you set it
 
@@ -186,12 +187,11 @@ every `VITE_*` value at build time, so the same source compiled with a different
 address is a different asset. Record the four values below with the hash, or a mismatch cannot be told
 apart from a different configuration.
 
-From a clean clone:
+From a clean clone (archived console; it is not in the pnpm workspace, so install it on its own):
 
 ```bash
 git clone https://github.com/etvjay/mainspring.git && cd mainspring
-pnpm install --frozen-lockfile
-cd frontend
+cd legacy/frontend
 VITE_BASE=/mainspring/ \
 VITE_API_MODE=http \
 VITE_ARC_REGISTRY_ADDRESS=0xda9B33c3122f706EEc69c804ad920736C4499CBf \

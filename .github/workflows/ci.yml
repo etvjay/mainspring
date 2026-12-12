@@ -50,6 +50,28 @@ jobs:
       - run: pnpm -w test
       - run: pnpm -w build
 
+  site:
+    # The landing site has its own lockfile outside the pnpm workspace, so the protocol's audit gate
+    # never sees its (large, marketing-only) dependency tree.
+    name: site (astro build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+
   audit:
     name: audit (security gate)
     runs-on: ubuntu-latest

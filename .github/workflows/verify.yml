@@ -76,7 +76,6 @@ jobs:
           pnpm --filter @mainspring/shared build
           pnpm --filter @mainspring/backend exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-backend.json"
           pnpm --filter @mainspring/shared exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-shared.json"
-          pnpm --filter @mainspring/console exec vitest run --reporter=json --outputFile="${RUNNER_TEMP}/vitest-console.json"
 
       - name: Verify and attest
         env:
@@ -94,7 +93,6 @@ jobs:
             --forge-report "${RUNNER_TEMP}/forge.json" \
             --vitest-report "${RUNNER_TEMP}/vitest-backend.json" \
             --vitest-report "${RUNNER_TEMP}/vitest-shared.json" \
-            --vitest-report "${RUNNER_TEMP}/vitest-console.json" \
             --out "${RUNNER_TEMP}/auto-verify-result.json" \
             ${DRY_RUN}
 

@@ -1,15 +1,14 @@
 name: pages
 
-# Publishes the console (@mainspring/console) to GitHub Pages on every push to main.
+# Publishes the landing site (`web/`, Astro) to GitHub Pages.
 #
-# This is the automated path to https://etvjay.github.io/mainspring/. The manual equivalent is
-# frontend/scripts/deploy-pages.mjs, which pushes frontend/dist to the gh-pages branch; both keep the
-# /mainspring/ base path so the URL in the README and the docs stays valid.
+# The console that used to be published from `frontend/` is archived at `legacy/frontend/` and no
+# longer builds. The deploy is deliberately manual until the owner approves publishing the new site
+# over the existing URL: run this workflow from the Actions tab (workflow_dispatch).
 #
-# Requires the repository's Settings -> Pages -> Source to be "GitHub Actions".
+# Set SITE_URL / SITE_BASE below if the Pages host or subpath changes, so canonical links and asset
+# paths keep resolving.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: build the console
+    name: build the site
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,56 +39,20 @@ jobs:
 
       - name: Build for the /mainspring/ subpath
         env:
-          # Vite inlines both values at build time, so they belong with the build, not with the upload.
-          VITE_BASE: /mainspring/
-          VITE_API_MODE: http
-        run: pnpm --filter @mainspring/console build
+          SITE_URL: https://etvjay.github.io
+          SITE_BASE: /mainspring/
+        run: pnpm --filter @mainspring/site build
 
       - name: Assemble the published artefact
-        env:
-          MAINSPRING_API_BASE: ${{ vars.MAINSPRING_API_BASE }}
-          MAINSPRING_PUBLIC_TOKEN: ${{ vars.MAINSPRING_PUBLIC_TOKEN }}
-          MAINSPRING_DEMO_TOKEN: ${{ vars.MAINSPRING_DEMO_TOKEN }}
-          MAINSPRING_DEMO_AGREEMENT_ID: ${{ vars.MAINSPRING_DEMO_AGREEMENT_ID }}
         run: |
           set -euo pipefail
-          dist=frontend/dist
-
-          # The console reads its API base and role tokens from runtime-config.json at runtime, and that
-          # file is gitignored, so a plain build would fall back to http://localhost:8787 and break the
-          # published site. Regenerate the row from the repository variables when they are set; otherwise
-          # carry the row that is currently published forward, so the site keeps the API and demo scope it
-          # has today. Only draft and sandbox-scoped tokens ever belong in this file — never a party or
-          # verifier token.
-          if [ -n "${MAINSPRING_API_BASE:-}" ]; then
-            node --input-type=module <<'JS' > "${dist}/runtime-config.json"
-          const keep = (key) => (process.env[key] ?? "").trim();
-          const row = { apiBase: keep("MAINSPRING_API_BASE") };
-          for (const [field, key] of [
-            ["publicToken", "MAINSPRING_PUBLIC_TOKEN"],
-            ["demoToken", "MAINSPRING_DEMO_TOKEN"],
-            ["demoAgreementId", "MAINSPRING_DEMO_AGREEMENT_ID"],
-          ]) {
-            if (keep(key)) row[field] = keep(key);
-          }
-          process.stdout.write(`${JSON.stringify(row, null, 2)}\n`);
-          JS
-          else
-            git fetch --depth=1 origin gh-pages
-            git show FETCH_HEAD:runtime-config.json > "${dist}/runtime-config.json"
-            echo "::notice::carried the published runtime-config.json forward; set vars.MAINSPRING_API_BASE to regenerate it"
-          fi
-
-          # Pages serves a static host: a deep link only survives if the host answers an unknown path with
-          # the app shell, and .nojekyll keeps the asset directory names intact.
-          cp "${dist}/index.html" "${dist}/404.html"
-          touch "${dist}/.nojekyll"
-          cat "${dist}/runtime-config.json"
+          # A static host serves an unknown path with 404.html; .nojekyll keeps asset directory names intact.
+          cp web/dist/index.html web/dist/404.html
+          touch web/dist/.nojekyll
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: frontend/dist
-          # .nojekyll starts with a dot, so the archive has to opt in to hidden files.
+          path: web/dist
           include-hidden-files: true
 
   deploy:

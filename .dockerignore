@@ -3,9 +3,9 @@
 .github
 node_modules
 **/node_modules
-frontend/src
-frontend/public
-frontend/dist
+legacy/frontend/src
+legacy/frontend/public
+legacy/frontend/dist
 docs
 reports
 security
