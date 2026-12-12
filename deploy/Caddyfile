@@ -18,6 +18,18 @@
 		}
 	}
 
+	# Evidence upload registers, uploads and certifies a blob before it answers, and the upload relay can
+	# take minutes. Caddy's read timeout is the whole response budget, so this route needs more than the
+	# default or a slow-but-successful write is reported to the caller as a 504. Keep it above
+	# WALRUS_WRITE_TIMEOUT_MS x WALRUS_WRITE_ATTEMPTS.
+	@walrus-write path /api/evidence/upload /api/agreements/*/milestones/*/evidence
+	reverse_proxy @walrus-write api:4000 {
+		header_up X-Real-IP {remote_host}
+		transport http {
+			read_timeout 540s
+		}
+	}
+
 	reverse_proxy api:4000 {
 		header_up X-Real-IP {remote_host}
 		transport http {

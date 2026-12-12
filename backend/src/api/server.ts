@@ -11,6 +11,7 @@ import {
   eip712Domain,
 } from "@mainspring/shared";
 import { logWindowHealth } from "../chain/log-window.ts";
+import { config } from "../config.ts";
 import type { Subscriber } from "../events/subscriber.ts";
 import { processGuards } from "../process-guards.ts";
 import { bus } from "../store/index.ts";
@@ -355,6 +356,14 @@ export function createApi(
             chainLogs: logWindowHealth.snapshot(),
             // Failures the process absorbed instead of dying on, so a silent crash becomes visible.
             guards: processGuards,
+            // The write budget actually in force. The SDK's own relay default (30s) is short enough to
+            // abort a real upload, so an operator needs to read this rather than infer it from an env file.
+            walrus: {
+              relay: config.walrus.relay,
+              writeTimeoutMs: config.walrus.writeTimeoutMs,
+              writeAttempts: config.walrus.writeAttempts,
+              publisherFallback: config.walrus.publisherFallback,
+            },
           });
           return;
         }
