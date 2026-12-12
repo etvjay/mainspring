@@ -14,7 +14,9 @@
 #
 # Point the host proxy at http://127.0.0.1:8787 and forward the same path. Keep the SSE settings from
 # deploy/Caddyfile for /api/events: buffering off, no read timeout, or the console's live feed dies every
-# thirty seconds. API_DOMAIN is then only documentation for the console's runtime-config.json.
+# thirty seconds. Keep the long read timeout for /api/evidence/upload too: that route returns only after a
+# Walrus write, which outlasts a 60s default (nginx: proxy_read_timeout 420s). API_DOMAIN is then only
+# documentation for the console's runtime-config.json.
 
 services:
   api:

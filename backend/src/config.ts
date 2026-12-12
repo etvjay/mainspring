@@ -18,6 +18,12 @@ export function fromRoot(path: string): string {
   return isAbsolute(path) ? path : join(root, path);
 }
 
+/** A positive integer from the environment, or the default. `Number("")` is 0 and `Number("x")` is NaN. */
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   /**
@@ -56,6 +62,22 @@ export const config = {
     aggregator: process.env.WALRUS_AGGREGATOR ?? "https://aggregator.walrus-testnet.walrus.space",
     relay: process.env.WALRUS_RELAY ?? "https://upload-relay.testnet.walrus.space",
     epochs: RETENTION.maxTermEpochs,
+    /**
+     * The upload relay's own default is 30s (`@mysten/walrus` upload-relay client), and it aborts a
+     * write that has been accepted but not yet certified. `storageNodeClientOptions.timeout` looks like
+     * the knob but only governs direct-to-storage-node requests, which the relay path never makes.
+     */
+    writeTimeoutMs: positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 180_000),
+    /** Attempts per write. A retry after a timed-out upload resumes the registered blob: no second registration. */
+    writeAttempts: positiveInt(process.env.WALRUS_WRITE_ATTEMPTS, 2),
+    writeBackoffMs: positiveInt(process.env.WALRUS_WRITE_BACKOFF_MS, 2_000),
+    /**
+     * Off by default. When on and every relay attempt has failed, the blob goes to a public publisher
+     * (testnet only) with `send_object_to` set to our writer, so a demo still publishes. The publisher
+     * signs the registration and pays for it; the write is reported as `via: "publisher"`.
+     */
+    publisherFallback: /^(1|true|yes)$/i.test(process.env.WALRUS_FALLBACK_PUBLISHER ?? ""),
+    publisher: process.env.WALRUS_PUBLISHER ?? "https://publisher.walrus-testnet.walrus.space",
   },
   limits: RETENTION,
   /**

@@ -130,7 +130,10 @@ docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.host.y
 It publishes the API on `127.0.0.1:8787` (override with `API_HOST_PORT`) and parks the bundled Caddy behind
 the `bundled-proxy` profile. Point the host proxy at `http://127.0.0.1:8787`, forwarding the same path, and
 copy the `/api/events` settings out of `deploy/Caddyfile` — buffering off, no read timeout — or the console's
-live feed drops every thirty seconds.
+live feed drops every thirty seconds. Copy the `/api/evidence/upload` setting too: that route returns only
+after a Walrus registration, upload and certification, so its response budget must exceed
+`WALRUS_WRITE_TIMEOUT_MS × WALRUS_WRITE_ATTEMPTS` (420s with the defaults). nginx's equivalent is
+`proxy_read_timeout 420s;` on the same location.
 
 ## Path 2 — Fly.io (~$2–6/month for the machine + volume)
 
@@ -406,6 +409,32 @@ exist in that form. The operational rule that follows:
   suffix reports zero for a funded address.
 - A restart is a fix, not a workaround: the store is the source of truth, the subscriber resumes from
   its cursors, and nothing about an upload is cached across requests.
+
+## The Walrus write timeout is the upload relay's, not the storage nodes'
+
+On 2026-12-11 the deployed API's writes died at ~32.6s with `The operation was aborted due to timeout`,
+which read as our own code failing and was not: a standalone `writeBlob` script with the same key and
+endpoints aborted at the same millisecond. `@mysten/walrus@2.0.5` gives the upload relay client a 30s
+per-request timeout of its own (`dist/upload-relay/client.mjs`, `timeout ?? 3e4`) and passes the
+`uploadRelay` object straight into that client, so `uploadRelay.timeout` is the knob.
+`storageNodeClientOptions.timeout` looks like it and is not: it governs direct-to-storage-node requests,
+which the relay path never makes. The relay client also only relabels `AbortError`, while
+`AbortSignal.timeout` rejects with `TimeoutError`, which is why the message is the bare DOMException.
+
+What the service now sets, all optional:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WALRUS_WRITE_TIMEOUT_MS` | `180000` | Per-request timeout for the relay and storage node clients |
+| `WALRUS_WRITE_ATTEMPTS` | `2` | Attempts per evidence write; a retry resumes the registered blob, so it costs no second registration |
+| `WALRUS_WRITE_BACKOFF_MS` | `2000` | First backoff, doubled per retry |
+| `WALRUS_FALLBACK_PUBLISHER` | off | On `1`, a failed relay write falls back to a public testnet publisher |
+| `WALRUS_PUBLISHER` | `https://publisher.walrus-testnet.walrus.space` | The publisher the fallback uses |
+
+The fallback sends `send_object_to=<writer>`, so the Blob object still lands on the writer, but the
+publisher signs the registration and pays for it. A write that arrives that way is logged and reported as
+`via: "publisher"`. There is no public publisher on mainnet, so this is a demo-path setting, not a
+production one.
 
 ## What it costs
 

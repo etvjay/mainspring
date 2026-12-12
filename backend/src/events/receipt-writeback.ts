@@ -49,7 +49,12 @@ export async function writeReceiptWithRetry(
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const record = { type: "execution-receipt", receipt, appendedAt: new Date().toISOString() };
-      const written = await deps.walrus.write(new TextEncoder().encode(JSON.stringify(record)), { epochs: 5 });
+      // One upload per attempt: this loop, not the uploader, is the receipt retry policy. The uploader's
+      // own resume-retry would multiply the worst case by `WALRUS_WRITE_ATTEMPTS` on a stalled relay.
+      const written = await deps.walrus.write(new TextEncoder().encode(JSON.stringify(record)), {
+        epochs: 5,
+        attempts: 1,
+      });
       deps.store.setWriteback(receipt.eventId, {
         blobId: written.blobId,
         blobObjectId: written.blobObjectId,
