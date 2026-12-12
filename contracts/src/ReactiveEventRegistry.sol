@@ -72,6 +72,21 @@ contract ReactiveEventRegistry {
         uint64 deadline;
     }
 
+    /// @dev The graded payload: the frozen `Attestation` fields plus the release fraction and the
+    ///      commitment to the juror's reasoning. Both extras are signed, so one signature cannot be
+    ///      spent at another fraction or against another verdict.
+    struct GradedAttestation {
+        bytes32 eventId;
+        bytes32 agreementId;
+        uint32 milestoneId;
+        uint8 action;
+        bytes32 evidenceHash;
+        uint64 actionSequence;
+        uint64 deadline;
+        uint16 releaseBps;
+        bytes32 verdictHash;
+    }
+
     struct Stage {
         State state;
         uint256 amount;
@@ -85,12 +100,12 @@ contract ReactiveEventRegistry {
         "EventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline)"
     );
 
-    /// @dev The graded variant, used only by `attestGraded`: identical fields plus the release fraction,
-    ///      so the verifier signs the split it judged. Without it the fraction would be a caller
-    ///      parameter, and anyone holding an APPROVE signature could redirect the stage to
-    ///      10_000 (pay it all) or 0 (refund it all). `ATTESTATION_TYPEHASH` is unchanged.
+    /// @dev The graded variant, used only by `attestGraded`: the frozen fields plus the release fraction
+    ///      and the verdict commitment, so the verifier signs the split it judged. Were the fraction a
+    ///      caller parameter, anyone holding an APPROVE signature could redirect the stage to 10_000
+    ///      (pay it all) or 0 (refund it all). `ATTESTATION_TYPEHASH` is unchanged.
     bytes32 public constant GRADED_ATTESTATION_TYPEHASH = keccak256(
-        "EventAttestationGraded(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline,uint16 releaseBps)"
+        "GradedEventAttestation(bytes32 eventId,bytes32 agreementId,uint32 milestoneId,uint8 action,bytes32 evidenceHash,bytes32 policyHash,uint32 policyVersion,uint64 actionSequence,uint64 deadline,uint16 releaseBps,bytes32 verdictHash)"
     );
 
     IERC20 public immutable usdc;
@@ -149,9 +164,14 @@ contract ReactiveEventRegistry {
         uint64 timestamp
     );
     /// @dev Graded settlement record: how much of the stage went to the payee and how much came back to
-    ///      the payer. `released + refunded == stage.amount` always.
+    ///      the payer, and which signed verdict decided it. `released + refunded == stage.amount` always.
     event StageReleased(
-        bytes32 indexed agreementId, uint32 indexed stageId, uint256 released, uint256 refunded, uint16 releaseBps
+        bytes32 indexed agreementId,
+        uint32 indexed stageId,
+        uint256 released,
+        uint256 refunded,
+        uint16 releaseBps,
+        bytes32 verdictHash
     );
     /// @dev Emitted once, when the last stage settles. `Agreement.completedAt` carries the same instant.
     event AgreementCompleted(bytes32 indexed agreementId, uint64 timestamp);
@@ -286,23 +306,33 @@ contract ReactiveEventRegistry {
 
     /// @notice Settles a stage for a fraction of its amount: an agreement whose deliverable is
     ///         subjective ("good enough", "normal size") can pay 85% without calling the work a failure.
-    /// @param att the attestation fields `attest` consumes; `action` must be APPROVE.
-    /// @param releaseBps share of `stage.amount` owed to the payee, in basis points (0..10000). It is
-    ///        part of the signed payload (`GRADED_ATTESTATION_TYPEHASH`), not a free caller choice.
+    /// @param att the signed graded attestation; `action` must be APPROVE. `releaseBps` is the share of
+    ///        `stage.amount` owed to the payee, in basis points (0..10000), and `verdictHash` is the
+    ///        commitment to the juror's reasoning. Both are inside the signature.
     /// @dev `releaseBps` of the stage is credited to the payee and the undelivered remainder back to
     ///      the payer (see `_settle`): a partial delivery releases the escrow pro rata, it does not lock
     ///      the unmet fraction in the contract. 10_000 is identical to `attest` with APPROVE; 0 settles
     ///      the stage with nothing to the payee and the full amount back to the payer. Rounding down
     ///      leaves the sub-basis-point remainder with the payer, so `released + refunded` is exact.
-    function attestGraded(Attestation calldata att, bytes calldata signature, uint16 releaseBps) external {
-        if (releaseBps > BPS_DENOMINATOR) revert BadReleaseBps();
+    function attestGraded(GradedAttestation calldata att, bytes calldata signature) external {
+        if (att.releaseBps > BPS_DENOMINATOR) revert BadReleaseBps();
         Agreement storage a = agreements[att.agreementId];
-        Stage storage s =
-            _authorize(att, a, _digestGraded(att, a.policyHash, a.policyVersion, releaseBps), signature, true);
-        uint256 released = s.amount * releaseBps / BPS_DENOMINATOR;
+        // The first seven signed fields are the frozen attestation, so the shared guard body can consume
+        // them unchanged; only the digest differs.
+        Attestation memory plain = Attestation(
+            att.eventId,
+            att.agreementId,
+            att.milestoneId,
+            att.action,
+            att.evidenceHash,
+            att.actionSequence,
+            att.deadline
+        );
+        Stage storage s = _authorize(plain, a, _digestGraded(att, a.policyHash, a.policyVersion), signature, true);
+        uint256 released = s.amount * att.releaseBps / BPS_DENOMINATOR;
         uint256 refunded = s.amount - released;
-        _settle(att, a, s, released, refunded);
-        emit StageReleased(att.agreementId, att.milestoneId, released, refunded, releaseBps);
+        _settle(plain, a, s, released, refunded);
+        emit StageReleased(att.agreementId, att.milestoneId, released, refunded, att.releaseBps, att.verdictHash);
     }
 
     /// @dev Every guard a settlement must clear, in one place: the agreement is live, the attestation is
@@ -313,7 +343,7 @@ contract ReactiveEventRegistry {
     ///      actionSequence) so no path can settle twice. `approveOnly` narrows the action set for
     ///      graded settlement.
     function _authorize(
-        Attestation calldata att,
+        Attestation memory att,
         Agreement storage a,
         bytes32 digest,
         bytes calldata signature,
@@ -340,7 +370,7 @@ contract ReactiveEventRegistry {
     ///      escrow is credited — `released` to the payee and `refunded` back to the payer — when the
     ///      policy releases on approval. A record-only policy settles the stage and moves nothing, for
     ///      either path. Then the next stage opens, completion is recorded and the receipt is emitted.
-    function _settle(Attestation calldata att, Agreement storage a, Stage storage s, uint256 released, uint256 refunded)
+    function _settle(Attestation memory att, Agreement storage a, Stage storage s, uint256 released, uint256 refunded)
         private
     {
         uint64 now_ = uint64(block.timestamp);
@@ -390,11 +420,7 @@ contract ReactiveEventRegistry {
         );
     }
 
-    function _digest(Attestation calldata att, bytes32 policyHash, uint32 policyVersion)
-        private
-        view
-        returns (bytes32)
-    {
+    function _digest(Attestation memory att, bytes32 policyHash, uint32 policyVersion) private view returns (bytes32) {
         return _domainHash(
             keccak256(
                 abi.encode(
@@ -413,9 +439,9 @@ contract ReactiveEventRegistry {
         );
     }
 
-    /// @dev Same fields plus the release fraction, under its own typehash, so the two payloads cannot be
-    ///      substituted for one another.
-    function _digestGraded(Attestation calldata att, bytes32 policyHash, uint32 policyVersion, uint16 releaseBps)
+    /// @dev The graded fields plus the release fraction and the verdict commitment, under their own
+    ///      typehash, so the two payloads cannot be substituted for one another.
+    function _digestGraded(GradedAttestation calldata att, bytes32 policyHash, uint32 policyVersion)
         private
         view
         returns (bytes32)
@@ -433,7 +459,8 @@ contract ReactiveEventRegistry {
                     policyVersion,
                     att.actionSequence,
                     att.deadline,
-                    releaseBps
+                    att.releaseBps,
+                    att.verdictHash
                 )
             )
         );

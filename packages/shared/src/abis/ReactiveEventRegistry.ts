@@ -278,7 +278,7 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
       {
         "name": "att",
         "type": "tuple",
-        "internalType": "struct ReactiveEventRegistry.Attestation",
+        "internalType": "struct ReactiveEventRegistry.GradedAttestation",
         "components": [
           {
             "name": "eventId",
@@ -314,6 +314,16 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
             "name": "deadline",
             "type": "uint64",
             "internalType": "uint64"
+          },
+          {
+            "name": "releaseBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "verdictHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
           }
         ]
       },
@@ -321,11 +331,6 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
         "name": "signature",
         "type": "bytes",
         "internalType": "bytes"
-      },
-      {
-        "name": "releaseBps",
-        "type": "uint16",
-        "internalType": "uint16"
       }
     ],
     "outputs": [],
@@ -901,6 +906,12 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
         "type": "uint16",
         "indexed": false,
         "internalType": "uint16"
+      },
+      {
+        "name": "verdictHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
       }
     ],
     "anonymous": false
