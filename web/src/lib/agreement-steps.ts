@@ -6,6 +6,13 @@
  * live agreement view can never disagree about what a run contained.
  */
 import { type WatchFact, type WatchRun, watchFrames } from "../content/watch-demo";
+import {
+  type ChainAgreement,
+  type ChainStage,
+  chainEscrowUnits,
+  chainIso,
+  chainUsdc,
+} from "./chain-agreement";
 
 export type AgreementPhaseId =
   | "register"
@@ -24,7 +31,8 @@ export interface AgreementStep {
   title: string;
   actor: string;
   actorRole: "payer" | "payee" | "juror" | "verifier" | "arc";
-  status: "done" | "pending" | "partial";
+  /** `unknown` is a phase the chain cannot answer: not the same claim as "pending". */
+  status: "done" | "pending" | "partial" | "unknown";
   what: string;
   who: string;
   stored: string;
@@ -137,8 +145,7 @@ export function agreementSummary(run: WatchRun): AgreementSummary {
   };
 }
 
-/** The agreement id in a URL: the query `?id=` or the last segment of `/app/a/<id>`. */
-export function agreementIdFromLocation(pathname: string, search: string, base: string): string | null {
+/** The agreement id in a URL: the query `?id=` or the last segment of `/app/a/<id>`. */export function agreementIdFromLocation(pathname: string, search: string, base: string): string | null {
   const params = new URLSearchParams(search);
   const fromQuery = params.get("id");
   if (fromQuery && /^0x[0-9a-fA-F]{64}$/.test(fromQuery)) return fromQuery.toLowerCase();
@@ -146,4 +153,218 @@ export function agreementIdFromLocation(pathname: string, search: string, base: 
   const path = root && pathname.startsWith(root) ? pathname.slice(root.length) : pathname;
   const match = /\/app\/a\/(0x[0-9a-fA-F]{64})\/?$/.exec(path);
   return match?.[1] ? match[1].toLowerCase() : null;
+}
+
+const ZERO_HASH = `0x${"0".repeat(64)}`;
+
+const addressFact = (chain: ChainAgreement, label: string, address: string, note?: string): WatchFact => ({
+  label,
+  value: address,
+  kind: "address",
+  href: `${chain.explorer}/address/${address}`,
+  ...(note ? { note } : {}),
+});
+
+const stageFacts = (chain: ChainAgreement): WatchFact[] =>
+  chain.stages.map((stage: ChainStage) => ({
+    label: `Stage ${stage.id}`,
+    value: stage.unknownReason ?? stage.state,
+    kind: stage.state === "unknown" ? ("missing" as const) : ("text" as const),
+    note:
+      stage.state === "submitted" || stage.state === "settled"
+        ? `evidence committed${stage.evidenceExpiresAt ? `, retained to ${chainIso(stage.evidenceExpiresAt)}` : ""}`
+        : stage.state === "unknown"
+          ? "the registry did not report this stage's state"
+          : `escrow ${chainUsdc(stage.amountUnits)}`,
+  }));
+
+/**
+ * The same nine phases, built from what the registry stores instead of from a run record.
+ *
+ * This is the path a share link takes after the service has forgotten the run. The chain can settle
+ * five of the phases honestly: registration, the escrow it holds, the document pack commitment, the
+ * countersignature and each stage's state. It cannot name the grade or the transaction that carried
+ * it, so those phases are marked `unknown` with the reason rather than shown as pending — a phase is
+ * never filled in from where it would have been.
+ */
+export function chainAgreementSteps(chain: ChainAgreement): AgreementStep[] {
+  const escrow = chainEscrowUnits(chain);
+  const unknown = chain.stages.filter((stage) => stage.state === "unknown");
+  const stagesKnown = unknown.length === 0 && chain.stages.length > 0;
+  const opened = chain.stages.filter((stage) => stage.state === "open" || stage.state === "submitted" || stage.state === "settled");
+  const submitted = chain.stages.filter((stage) => stage.evidenceHash !== ZERO_HASH);
+  const settled = chain.stages.filter((stage) => stage.state === "settled");
+  const accepted = chain.acceptedAt === null ? null : chain.acceptedAt > 0;
+  const allSettled = chain.stages.length > 0 && settled.length === chain.stages.length;
+  const gradeUnknown = "the juror's grade and its signature are not stored on chain; they travelled in the run record, which this service no longer holds";
+
+  const step = (id: AgreementPhaseId, actor: string, actorRole: AgreementStep["actorRole"], title: string, status: AgreementStep["status"], facts: WatchFact[]): AgreementStep => ({
+    id,
+    label: id === "pack" ? "pin documents" : id === "signature" ? "attest" : id,
+    title,
+    actor,
+    actorRole,
+    status,
+    what: COPY[id].what,
+    who: COPY[id].who,
+    stored: COPY[id].stored,
+    next: COPY[id].next,
+    facts,
+  });
+
+  return [
+    step("register", "Payer", "payer", "The payer registered the clause and locked the escrow", "done", [
+      addressFact(chain, "Payer", chain.payer),
+      addressFact(chain, "Payee", chain.payee),
+      addressFact(chain, "Verifier", chain.verifier, "the trusted oracle that signs settlements"),
+      { label: "Policy hash", value: chain.policyHash, kind: "hash", note: `policy v${chain.policyVersion}, frozen at registration` },
+      {
+        label: "Registered",
+        value: chainIso(chain.createdAt) ?? "unknown",
+        kind: chainIso(chain.createdAt) ? "text" : "missing",
+        note: "read from the agreement on the registry",
+      },
+      {
+        label: "Agreement end",
+        value: chainIso(chain.agreementEnd) ?? "none recorded",
+        kind: chainIso(chain.agreementEnd) ? "text" : "missing",
+        note: `the deadline the registry enforces, with a ${chain.termEpochs}-epoch retention term`,
+      },
+    ]),
+    step("deposit", "Arc", "arc", "The escrow is held by the registry", escrow > 0n ? "done" : "unknown", [
+      { label: "Held", value: chainUsdc(escrow), kind: "amount", note: "the sum of the stage amounts the registry reports" },
+      ...chain.stages.map((stage) => ({
+        label: `Stage ${stage.id} escrow`,
+        value: chainUsdc(stage.amountUnits),
+        kind: "amount" as const,
+      })),
+      addressFact(chain, "Registry", chain.registry),
+    ]),
+    step(
+      "pack",
+      "Storage",
+      "arc",
+      "The agreement's documents are pinned to storage",
+      chain.documentPack ? "done" : chain.documentPackUnknownReason ? "unknown" : "pending",
+      [
+        chain.documentPack
+          ? {
+              label: "Pack hash",
+              value: chain.documentPack,
+              kind: "hash",
+              note: "committed on Arc; the blob ids it folds together are not in this service's memory",
+            }
+          : {
+              label: "Pack hash",
+              value: chain.documentPackUnknownReason ? "unknown" : "not committed",
+              kind: "missing",
+              note:
+                chain.documentPackUnknownReason ??
+                "the registry holds no document pack commitment for this agreement",
+            },
+      ],
+    ),
+    step(
+      "accept",
+      "Payee",
+      "payee",
+      "The counterparty countersigns the registered terms",
+      accepted === null ? "unknown" : accepted ? "done" : "pending",
+      [
+        addressFact(chain, "Must sign", chain.payee, "the agreement's payee"),
+        { label: "Terms hash", value: chain.policyHash, kind: "hash", note: "the policy hash the payer registered" },
+        accepted
+          ? {
+              label: "Signed at",
+              value: chainIso(chain.acceptedAt) ?? "unknown",
+              kind: "text",
+              note: "read from acceptedAt on the registry",
+            }
+          : accepted === null
+            ? {
+                label: "Acceptance",
+                value: "unknown",
+                kind: "missing",
+                note: `the registry did not answer acceptedAt: ${chain.acceptedAtUnknownReason ?? "no reason given"}`,
+              }
+            : {
+                label: "Acceptance",
+                value: "not signed",
+                kind: "missing",
+                note: "acceptedAt is zero; the registry refuses every payee action until it is set",
+              },
+      ],
+    ),
+    step(
+      "open",
+      "Payee",
+      "payee",
+      "The payee opens the stage",
+      stagesKnown ? (opened.length === chain.stages.length ? "done" : opened.length > 0 ? "partial" : "pending") : "unknown",
+      stageFacts(chain),
+    ),
+    step(
+      "evidence",
+      "Payee",
+      "payee",
+      "The payee commits a fingerprint of the evidence",
+      stagesKnown
+        ? submitted.length === chain.stages.length
+          ? "done"
+          : submitted.length > 0
+            ? "partial"
+            : "pending"
+        : "unknown",
+      chain.stages.map((stage) => ({
+        label: `Stage ${stage.id} evidence`,
+        value: stage.evidenceHash === ZERO_HASH ? "not submitted" : stage.evidenceHash,
+        kind: stage.evidenceHash === ZERO_HASH ? ("missing" as const) : ("hash" as const),
+        note:
+          stage.evidenceHash === ZERO_HASH
+            ? "the registry holds no evidence commitment for this stage"
+            : "the commitment on chain; the encrypted file's blob id is not in this service's memory",
+      })),
+    ),
+    step("juror", "Juror", "juror", "The juror grades the evidence against the clause", allSettled ? "partial" : "unknown", [
+      {
+        label: "Grade",
+        value: allSettled ? "executed on chain" : "unknown",
+        kind: allSettled ? "text" : "missing",
+        note: allSettled
+          ? "every stage settled, so a graded attestation was executed; its reasoning and verdict hash are not stored on chain"
+          : gradeUnknown,
+      },
+    ]),
+    step("signature", "Verifier", "verifier", "The verifier signs one graded attestation", allSettled ? "partial" : "unknown", [
+      {
+        label: "Attestation",
+        value: allSettled ? "executed on chain" : "unknown",
+        kind: allSettled ? "text" : "missing",
+        note: allSettled
+          ? "the settlement required a signature from the named verifier; the transaction that carried it is not in this service's memory"
+          : gradeUnknown,
+      },
+    ]),
+    step(
+      "settle",
+      "Arc",
+      "arc",
+      "One transaction releases the graded share and returns the remainder",
+      stagesKnown ? (allSettled ? "done" : settled.length > 0 ? "partial" : "pending") : "unknown",
+      [
+        {
+          label: "Settled stages",
+          value: chain.settledStages === null ? `${settled.length} of ${chain.stages.length}` : `${chain.settledStages} of ${chain.stages.length}`,
+          kind: "text",
+          note: chain.settledStages === null ? "counted from the stage states" : "read from settledStages on the registry",
+        },
+        {
+          label: "Completed",
+          value: chainIso(chain.completedAt) ?? (allSettled ? "unknown" : "not completed"),
+          kind: chainIso(chain.completedAt) ? "text" : "missing",
+          note: "the split and its transaction travelled in the run record, which this service no longer holds",
+        },
+      ],
+    ),
+  ];
 }
