@@ -19,6 +19,7 @@
     "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts",
     "morse:provision": "node --experimental-transform-types --no-warnings scripts/morse-provision.ts",
     "storage:prove": "node --experimental-transform-types --no-warnings scripts/prove-storage.ts",
+    "seal:prove": "node --experimental-transform-types --no-warnings scripts/prove-seal-decrypt.ts",
     "deploy:arc:mainnet": "node --experimental-transform-types --no-warnings scripts/deploy-arc.ts --network mainnet"
   },
   "dependencies": {

@@ -1,0 +1,21 @@
+{
+  "name": "@mainspring/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Browser end-to-end runs against the built site, with a real injected EIP-1193 wallet backed by real keys.",
+  "scripts": {
+    "e2e": "node --experimental-transform-types --no-warnings src/run.ts",
+    "browsers": "playwright install chromium",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "plan:mainnet": "node --experimental-transform-types --no-warnings src/mainnet-plan.ts"
+  },
+  "dependencies": {
+    "playwright": "1.65.2",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3"
+  }
+}

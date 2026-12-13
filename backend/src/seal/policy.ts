@@ -25,7 +25,10 @@ export async function createSealPolicy(
     target: `${config.sui.packageId}::policy::new_policy`,
     arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", members)],
   });
-  tx.setGasBudget(80_000_000n);
+  // The measured cost of this call is 4,321,200 mist (computation 1,000,000 + storage 3,321,200 at
+  // the 1000 mist reference price). The budget was 80_000_000, which the node refuses outright
+  // whenever the writer holds less than it — so a writer with 0.005 SUI could not draft at all.
+  tx.setGasBudget(10_000_000n);
   const result = (await seal.suiClient.core.signAndExecuteTransaction({
     transaction: tx,
     signer: keypair,

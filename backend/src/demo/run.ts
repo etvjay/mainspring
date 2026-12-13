@@ -801,7 +801,9 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
         registry: deps.chain.registry,
         explorer: deps.explorer,
         agreementId,
-        actors: addresses,
+        // The parties this agreement names, not the service's own keys: an acceptance is checked
+        // against this payee, and recording the service's address here refuses the real one.
+        actors: { payer: addresses.payer, payee: payeeAddress, verifier: addresses.verifier },
         clause,
         evidence,
         termsHash: policyHash,
