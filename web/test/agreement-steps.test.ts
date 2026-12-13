@@ -47,9 +47,12 @@ describe("agreement phases", () => {
   it("summarises the split from the run", () => {
     const summary = agreementSummary(RECORDED_RUN);
     expect(summary.escrowUsdc).toBe("0.02");
-    expect(summary.releaseBps).toBe(8333);
+    expect(summary.releaseBps).toBe(10_000);
     expect(summary.settleTx).toBe(RECORDED_RUN.txs.settle);
     expect(Number(summary.releasedUsdc) + Number(summary.refundedUsdc)).toBeCloseTo(0.02, 6);
+    // The recorded run is the first one with a real countersignature, and the view says who signed it.
+    expect(summary.settled).toBe(true);
+    expect(RECORDED_RUN.acceptance?.state).toBe("accepted");
   });
 });
 

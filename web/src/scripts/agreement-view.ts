@@ -512,10 +512,9 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
   stepsBox.replaceChildren(
     ...steps.map((step, index) => {
       const button = el("button", { type: "button", class: "step-link", "data-phase": String(index) });
-      const dot = el("span", {
-        class: "step-dot",
-        "data-state": step.status === "done" ? "done" : "pending",
-      });
+      // A phase is done, still to come, or partly recorded (the commitment landed, its storage leg
+      // did not). The rail says which rather than flattening the third into "pending".
+      const dot = el("span", { class: "step-dot", "data-state": step.status });
       button.append(dot, el("span", {}, step.label));
       button.addEventListener("click", () => {
         active = index;

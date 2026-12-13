@@ -267,7 +267,7 @@ export const copy = {
     meta: {
       title: "Mainspring Protocol",
       line: "Arc testnet, chain 5042002",
-      registry: "0x3ec867e583df3e69a266589c965570b0c29be500",
+      // The address is not copy: it is read from the service at runtime (lib/registry.ts).
       registryLabel: "Registry",
     },
     status: { label: "All systems normal", href: "https://mainspring.64-177-224-185.sslip.io/health" },

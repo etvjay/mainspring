@@ -15,12 +15,19 @@ const API_ENV = (import.meta.env.PUBLIC_API_BASE as string | undefined)?.trim();
 
 export const API_BASE = (API_ENV || "https://mainspring.64-177-224-185.sslip.io").replace(/\/+$/, "");
 
+/**
+ * The registry this build falls back to when the service cannot answer. It is the deployment the
+ * countersigned settlement below ran on; every surface that shows an address reads the live value from
+ * `/health` at runtime and only shows this when that read fails.
+ */
+export const REGISTRY_FALLBACK = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
+
 export const ARC = {
   chainId: 5042002,
   chainName: "Arc testnet",
   rpc: "https://rpc.testnet.arc.io",
   explorer: "https://explorer.testnet.arc.io",
-  registry: "0x3ec867e583df3e69a266589c965570b0c29be500",
+  registry: REGISTRY_FALLBACK,
   domain: { name: "ReactiveEventProtocol", version: "1" },
 } as const;
 

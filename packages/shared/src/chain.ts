@@ -39,11 +39,12 @@ export const REGISTRY_DEPLOYMENT = {
  * The graded registry: the same contract source as `REGISTRY_ADDRESS`, built with
  * `attestGraded` and the `GradedEventAttestation` typehash. The live v1.1 registry above does not
  * expose graded settlement, so anything that pays a fraction (the in-app demo) must target this
- * one. Verified on chain: `GRADED_ATTESTATION_TYPEHASH()` reads 0xeae1b35c… here and reverts on
- * the v1.1 address. Override with `ARC_GRADED_REGISTRY` for a fresh deploy.
+ * one. The default is the countersigning deployment (payee acceptance plus the document pack
+ * commitment, deployed 2026-12-13); `ARC_GRADED_REGISTRY` overrides it for a fresh deploy, and the
+ * service reports whichever it is using at `/health`.
  */
 export const GRADED_REGISTRY_ADDRESS = (env("ARC_GRADED_REGISTRY") ??
-  "0x3ec867e583df3e69a266589c965570b0c29be500") as `0x${string}`;
+  "0x2d5fc950ebf9979e45cda6207af471df22c26089") as `0x${string}`;
 
 export const EIP712_DOMAIN_NAME = "ReactiveEventProtocol";
 export const EIP712_DOMAIN_VERSION = "1";
