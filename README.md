@@ -10,6 +10,9 @@ A payer writes a clause in plain language and locks USDC against it on Arc. The 
 **Site:** https://etvjay.github.io/mainspring/
 **App:** https://etvjay.github.io/mainspring/app/
 **API health:** https://mainspring.64-177-224-185.sslip.io/health
+**Mainnet API health:** https://mainnet.mainspring.64-177-224-185.sslip.io/health — reports `network: mainnet`, chain `5042` and registry `0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7`
+
+The site at https://mainspring-protocol.vercel.app switches between testnet and mainnet in the top bar; the mainnet option reads the mainnet service. The demo runner stays testnet-only by design, so "participate" is a testnet affordance, and live creation on mainnet is funded by the visitor's own wallet.
 
 ## What is built and what is not
 
@@ -28,7 +31,7 @@ Not built, or not shown:
 - **No quorum.** The registry accepts exactly one signature, from the verifier named on the agreement.
 - **Drafting stops when the service wallet runs out of testnet SUI.** Every draft creates a Seal policy object on Sui testnet. The public demo creates no policy object, so it keeps running.
 
-Next, in order, none of it built: a Sui mainnet Seal key server; 2-of-3 verifier authority, which needs a contract change because the registry accepts exactly one signature; and a mainnet service. The reasons are in [docs/MAINNET.md](docs/MAINNET.md) and [docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md).
+Next, in order, none of it built: a Sui mainnet Seal key server; and 2-of-3 verifier authority, which needs a contract change because the registry accepts exactly one signature. The reasons are in [docs/MAINNET.md](docs/MAINNET.md) and [docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md).
 
 ## Judge it in two minutes
 
@@ -100,6 +103,24 @@ The registry never stores the documents. It stores their hashes, so a reader can
 | **Verifier** | Decrypts the evidence on the sealed path, checks `keccak256(manifest)` against the chain, evaluates the policy and signs the graded EIP-712 attestation. | A trusted signer. Whoever holds the verifier key can attest anything the registry will accept. |
 
 ## The paper trail
+
+### The document pack invariant
+
+Every agreement has a document pack of three artifacts: the clause, the compiled policy and the evidence. Each artifact is hashed; the three hashes fold into one pack hash; and the registry stores that pack hash. An agreement without a pack is not a settled agreement, and by this rule cannot be: the pack is what a reader walks from the chain to the documents.
+
+The executed mainnet agreement carries one:
+
+| Item | Value | Network |
+| --- | --- | --- |
+| Agreement | `0x9816c037bb8ec5777238186ec517692bdce9fae8b8bbc7f85e9668f99238fead` | Arc mainnet |
+| Clause | Morse entry 68, blob `lR8i-ISBrsk7mPtFfOXdHpMekBI-Lz9lRc4WstQ82_w` | Walrus mainnet, indexed by Morse on Sui mainnet |
+| Compiled policy | Morse entry 69, blob `WiualhCjw2Vyje-zq1VMrl5GxlwjyMTbHKeAJzZSR-o` | same |
+| Evidence | Morse entry 70, blob `03DIyHosQL3ngC-dUKaf49qGxhxs36zSohbPi7WSiKo` | same |
+| Pack hash | `0x31ba5f2b902fbe5f06e10839ece3063a238418126fc294b994d3e83ff1ba3cc1` | committed on Arc mainnet |
+| Pack commit | tx `0xb1eaa6fbec17960d8274f5b7e8cba66f5661df7a38b83a841498eeb5eacdb6a7`, block `36150072` | Arc mainnet |
+| Morse publication | `0x900ef48fd3584180e1e8ef5c184648788108f78e83c8e7c19c0cdfcb4ec6566d`, collection `evidence` | Sui mainnet |
+
+### A testnet run
 
 One agreement, run on Arc testnet while this README was written. Every value below was read from that run's response and then checked against Arc or the mainnet aggregator.
 
@@ -253,7 +274,7 @@ The demo runs on Arc testnet with funded demo actors. The payer, payee and verif
 - **The public demo stores evidence as plaintext.** Its artifacts say `sealed: false` with the reason: the demo path creates no Seal policy object. The sealed path exists in the service and in the CI verifier, but the public run does not exercise it.
 - **The demo endpoint is rate limited.** Four runs per IP per rolling hour, two concurrent, escrow capped at `0.05` USDC. When the limit is reached the app falls back to recorded runs.
 - **The client is one implementation with no audit.** No third party has reviewed the registry, the service or the Move policy. The repository's own tests and the eval harness are the only checks, and they were written by the same people who wrote the code.
-- **No mainnet service is deployed from this repository.** The mainnet registry and the one settlement exist; the API and the site behind them are testnet builds.
+- **The mainnet service has no demo path.** A mainnet API answers `/health` on chain `5042`, but the demo runner is testnet-only by design: a mainnet agreement is created and funded from the visitor's own wallet, not from keys the service holds.
 
 ## Architecture in the repo
 
