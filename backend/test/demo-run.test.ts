@@ -461,3 +461,193 @@ describe("POST /api/demo/run", () => {
     }
   });
 });
+
+/**
+ * The eval read a mainnet blob behind an artifact labelled `sealed: true` and got 51 bytes of plaintext.
+ * `sealed` is a claim about the bytes, so these cases assert on the bytes the writer was handed and on
+ * what the record then says about them — not on the request that asked for sealing.
+ */
+describe("what the pack says about sealing", () => {
+  interface Stored {
+    artifact: string;
+    askedSealed: boolean;
+    bytes: Uint8Array;
+  }
+
+  const encoder = new TextEncoder();
+
+  /** A runner whose writer is the one under test: `storeDocument` is a dependency, not an option. */
+  const sealingRunner = (storeDocument?: NonNullable<Parameters<typeof createDemoRunner>[0]["storeDocument"]>) => {
+    const { chain } = fakeChain();
+    return createDemoRunner({
+      chain,
+      adjudicate: async () => verdict("release_partial", 7_500) as never,
+      keys: KEYS,
+      explorer: "https://explorer.testnet.arc.io",
+      now: () => 1_800_000_000_000,
+      ...(storeDocument ? { storeDocument } : {}),
+    });
+  };
+
+  const writer = (
+    reply: (call: Stored) => { sealed: boolean; sealReason?: string | null; storedBytes: number },
+  ): { storeDocument: NonNullable<Parameters<typeof createDemoRunner>[0]["storeDocument"]>; calls: Stored[] } => {
+    const calls: Stored[] = [];
+    return {
+      calls,
+      storeDocument: async ({ artifact, bytes, sealed }) => {
+        const answer = reply({ artifact, askedSealed: sealed, bytes });
+        // What the writer actually put in Walrus: a sealed write stores a ciphertext, not the input.
+        const stored = answer.sealed ? new Uint8Array(answer.storedBytes).fill(7) : bytes;
+        calls.push({ artifact, askedSealed: sealed, bytes: stored });
+        return {
+          blobId: `blob-${artifact}`,
+          via: "walrus-mainnet",
+          storage: "walrus-mainnet",
+          readUrl: `https://aggregator.walrus-mainnet.walrus.space/v1/blobs/blob-${artifact}`,
+          sealReason: null,
+          ...answer,
+        };
+      },
+    };
+  };
+
+  const evidenceOf = (result: Awaited<ReturnType<ReturnType<typeof sealingRunner>["run"]>>) =>
+    result.pack.artifacts.find((artifact) => artifact.name === "evidence");
+
+  it("reports the evidence as unsealed when the writer stored the plaintext", async () => {
+    const { storeDocument, calls } = writer((call) => ({
+      sealed: false,
+      sealReason: "this run has no Seal policy object, so the artifact is stored as plaintext",
+      storedBytes: call.bytes.length,
+    }));
+    const r = sealingRunner(storeDocument);
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const evidence = evidenceOf(result);
+    const written = calls.find((call) => call.artifact === "evidence");
+
+    // The bytes that were stored are the evidence itself, byte for byte.
+    expect(written?.askedSealed).toBe(true);
+    expect(Buffer.from(written?.bytes ?? []).toString("utf8")).toBe(EVIDENCE);
+    // And the record says so, while keeping the requirement visible.
+    expect(evidence?.status).toBe("stored");
+    expect(evidence?.sealed).toBe(false);
+    expect(evidence?.sealRequired).toBe(true);
+    expect(evidence?.sealReason).toMatch(/stored as plaintext/);
+  });
+
+  it("reports an artifact as sealed only when the stored bytes are not the plaintext", async () => {
+    const { storeDocument, calls } = writer(() => ({
+      sealed: true,
+      storedBytes: encoder.encode(EVIDENCE).length + 480,
+    }));
+    const r = sealingRunner(storeDocument);
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const evidence = evidenceOf(result);
+    const written = calls.find((call) => call.artifact === "evidence");
+
+    expect(evidence?.sealed).toBe(true);
+    expect(evidence?.sealReason).toBeNull();
+    // The check the eval made: the bytes stored are not the plaintext, and their length says so.
+    expect(written?.bytes.length).toBeGreaterThan(encoder.encode(EVIDENCE).length);
+    expect(Buffer.from(written?.bytes ?? []).toString("utf8")).not.toBe(EVIDENCE);
+  });
+
+  it("downgrades a seal claim whose stored bytes are the same size as the plaintext", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: true, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const evidence = evidenceOf(result);
+
+    expect(evidence?.sealed).toBe(false);
+    expect(evidence?.sealReason).toMatch(/same byte count as the plaintext/);
+  });
+
+  it("never reports an artifact as sealed when nothing was written", async () => {
+    const r = sealingRunner();
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const evidence = evidenceOf(result);
+
+    expect(evidence?.status).toBe("pending");
+    expect(evidence?.sealed).toBe(false);
+    expect(evidence?.sealRequired).toBe(true);
+    expect(evidence?.sealReason).toBeTruthy();
+  });
+
+  it("does not report a storage outage in `pending` when every artifact was stored", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    expect(result.pack.artifacts.every((artifact) => artifact.status === "stored")).toBe(true);
+    expect(result.pending.filter((entry) => entry.step === "store")).toEqual([]);
+  });
+
+  it("reports the artifact's own reason in `pending` when the storage leg failed", async () => {
+    const r = createDemoRunner({
+      chain: fakeChain().chain,
+      adjudicate: async () => verdict("release_partial", 7_500) as never,
+      keys: KEYS,
+      explorer: "https://explorer.testnet.arc.io",
+      now: () => 1_800_000_000_000,
+      storeDocument: async () => {
+        throw new Error("walrus write failed after 1 attempt(s): no slivers");
+      },
+    });
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const store = result.pending.filter((entry) => entry.step === "store");
+    expect(store.length).toBeGreaterThan(0);
+    expect(store[0]?.reason).toMatch(/no slivers/);
+    expect(result.pending.some((entry) => /testnet writes are unavailable/.test(entry.reason))).toBe(false);
+  });
+
+  it("keeps the pack hash and every artifact when the run resumes after the payee signs", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    expect(waiting.pack.packHash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(waiting.pack.committed).toBe(true);
+
+    // What the page does after a reload: complete from the recorded run, not from one artifact.
+    const done = await r.complete(waiting);
+
+    expect(done.pack.packHash).toBe(waiting.pack.packHash);
+    expect(done.pack.packHash).not.toBe(`0x${"0".repeat(64)}`);
+    expect(done.pack.commitTx).toBe(waiting.pack.commitTx);
+    const blobs = Object.fromEntries(done.pack.artifacts.map((artifact) => [artifact.name, artifact.blobId]));
+    expect(blobs.clause).toBe(waiting.pack.artifacts.find((artifact) => artifact.name === "clause")?.blobId);
+    expect(blobs.policy).toBe(waiting.pack.artifacts.find((artifact) => artifact.name === "policy")?.blobId);
+    expect(blobs.evidence).toBe("blob-evidence");
+    expect(done.pack.artifacts.every((artifact) => artifact.status === "stored")).toBe(true);
+    // The countersignature survives the same round trip, with the transaction that carried it.
+    expect(done.acceptance.state).toBe("accepted");
+    expect(done.acceptance.txHash).toBeTruthy();
+  });
+
+  it("says the pack hash is unknown rather than zero when the record does not carry it", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    const trimmed = { ...waiting, pack: undefined } as unknown as typeof waiting;
+    const done = await r.complete(trimmed);
+
+    expect(done.pack.packHash).toBeNull();
+    expect(done.pack.reason).toMatch(/DocumentPackCommitted/);
+    expect(done.pack.artifacts.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the statement in the store step in step with the artifact", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    const store = result.steps.find((step) => step.step === "store");
+    expect((store?.data as { sealed?: boolean } | undefined)?.sealed).toBe(false);
+  });
+});

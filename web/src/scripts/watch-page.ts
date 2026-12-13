@@ -5,6 +5,7 @@
  * service no longer holds it. The chip on the frame always says which one is on screen.
  */
 import { apiJson } from "../lib/api";
+import { readRegistry } from "../lib/registry";
 import {
   RECORDED_RUN,
   type WatchFact,
@@ -151,6 +152,13 @@ export async function mountWatch(root: HTMLElement): Promise<void> {
   if (sourceNote && run.source === "committed") {
     sourceNote.textContent =
       "The service no longer holds this run in its recent ledger, so the playback uses the committed record of the settlement above: the payout, the split, the verdict hash and the settlement transaction. A phase whose transaction was never published says so.";
+  }
+
+  // The record names the registry it ran on. Say so if the service has since moved, rather than let a
+  // reader assume the address below is still the live one.
+  const registry = await readRegistry();
+  if (sourceNote && registry.source === "api" && registry.address.toLowerCase() !== run.registry.toLowerCase()) {
+    sourceNote.textContent = `${sourceNote.textContent} The service now reports ${registry.address} as its registry, so this record is from an earlier deployment.`;
   }
 
   const paintRail = (): void => {

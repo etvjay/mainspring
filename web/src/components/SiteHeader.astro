@@ -1,5 +1,6 @@
 ---
 import { copy } from "../content/copy";
+import NetworkSwitch from "./NetworkSwitch.astro";
 import { withBase } from "../lib/url";
 
 const href = (value: string): string => (value.startsWith("#") ? value : withBase(value));
@@ -19,9 +20,50 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
       }
     </nav>
 
-    <p class="header-status eyebrow">{copy.header.status}</p>
+    <div class="header-side">
+      <p class="header-status eyebrow" data-chain-tag>{copy.header.status}</p>
+      <NetworkSwitch variant="site" />
+      <button class="header-menu" type="button" aria-expanded="false" aria-controls="site-menu" data-menu-button>
+        <span>Menu</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path class="icon-open" d="M2 4.5h12M2 8h12M2 11.5h12" stroke="currentColor" stroke-width="1.4" />
+          <path class="icon-close" d="M3 3l10 10M13 3 3 13" stroke="currentColor" stroke-width="1.4" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="header-drawer" id="site-menu" data-menu-panel hidden>
+    <nav class="container-page drawer-nav" aria-label="Sections">
+      {copy.header.nav.map((item) => <a href={href(item.href)}>{item.label}</a>)}
+    </nav>
+    <p class="container-page drawer-status eyebrow" data-chain-tag>{copy.header.status}</p>
   </div>
 </header>
+
+<script>
+  const header = document.querySelector<HTMLElement>("[data-header]");
+  const button = header?.querySelector<HTMLButtonElement>("[data-menu-button]");
+  const panel = header?.querySelector<HTMLElement>("[data-menu-panel]");
+
+  const setMenu = (open: boolean): void => {
+    if (!header || !button || !panel) return;
+    button.setAttribute("aria-expanded", String(open));
+    header.dataset.menu = open ? "open" : "closed";
+    panel.hidden = !open;
+  };
+
+  button?.addEventListener("click", () => setMenu(button.getAttribute("aria-expanded") !== "true"));
+  panel?.addEventListener("click", (event) => {
+    if (event.target instanceof HTMLAnchorElement) setMenu(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && button?.getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      button.focus();
+    }
+  });
+</script>
 
 <style>
   .site-header {
@@ -83,26 +125,126 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
     color: var(--color-tusk);
   }
 
-  .header-status {
+  .header-side {
     justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .header-status {
     font-size: 0.625rem;
     color: var(--color-ink-400);
     white-space: nowrap;
+  }
+
+  .header-menu {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--color-ink-200);
+    border-radius: 3px;
+    font-family: var(--font-code);
+    font-size: 0.625rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-ink-450);
+    background: rgba(20, 24, 27, 0.55);
+  }
+
+  .header-menu svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+  }
+
+  .header-menu .icon-close,
+  .site-header[data-menu="open"] .header-menu .icon-open {
+    display: none;
+  }
+
+  .site-header[data-menu="open"] .header-menu .icon-close {
+    display: block;
+  }
+
+  .site-header[data-menu="open"] .header-menu {
+    color: var(--color-tusk);
+    border-color: var(--color-ink-400);
+  }
+
+  .header-drawer {
+    border-top: 1px solid var(--color-ink-150);
+    border-bottom: 1px solid var(--color-ink-150);
+    background: rgba(0, 0, 0, 0.92);
+    backdrop-filter: blur(20px);
+    padding-block: 0.75rem 1.25rem;
+  }
+
+  .drawer-nav {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .drawer-nav a {
+    padding-block: 0.85rem;
+    border-bottom: 1px solid var(--color-ink-150);
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    color: var(--color-tusk);
+  }
+
+  .drawer-nav a:last-child {
+    border-bottom: 0;
+  }
+
+  .drawer-status {
+    margin-top: 0.75rem;
+    font-size: 0.625rem;
+    color: var(--color-ink-400);
   }
 
   @media (min-width: 900px) {
     .header-nav {
       display: flex;
     }
+
+    .header-menu,
+    .header-drawer {
+      display: none;
+    }
+
+    .header-status {
+      display: block;
+    }
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 640px) {
     .header-status {
       display: none;
     }
 
     .header-grid {
       grid-template-columns: 1fr auto;
+    }
+
+    .drawer-status {
+      display: block;
+    }
+  }
+
+  /* At the narrowest phones the wordmark, the network switch and the menu have to share 320px. */
+  @media (max-width: 380px) {
+    .header-side {
+      gap: 0.5rem;
+    }
+
+    .header-menu {
+      padding: 0.4rem 0.5rem;
+    }
+
+    .header-menu span {
+      display: none;
     }
   }
 </style>

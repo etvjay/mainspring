@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   AGREEMENT_TERMS_TYPES,
-  ARC_CHAIN,
   ATTESTATION_TYPES,
   type AgreementRecord,
   type AgreementTerms,
@@ -9,11 +8,14 @@ import {
   type EvidenceManifest,
   GRADED_REGISTRY_ADDRESS,
   type MilestoneRecord,
+  NETWORKS,
   REGISTRY_ADDRESS,
   type Rubric,
   type Rule,
   STAGE_STATE_LABEL,
   eip712Domain,
+  parseNetwork,
+  registrationCalls,
   renderRubric,
   rubricHash,
   validateRubric,
@@ -21,13 +23,13 @@ import {
 } from "@mainspring/shared";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
+import { hashTypedData, isAddress, isHex, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
 import { config, fromRoot } from "./config.ts";
 import { createRunLedger } from "./demo/ledger.ts";
-import { type DemoRunInput, type DemoRunResult, type DemoRunner, createDemoRunner } from "./demo/run.ts";
+import { DEMO_CHAIN_ID, type DemoRunInput, type DemoRunResult, type DemoRunner, createDemoRunner } from "./demo/run.ts";
 import { deriveAttestationEventId, deriveHistory, headOf } from "./events/envelope-history.ts";
 import { syncAgreementEnvelopes } from "./events/envelope-sync.ts";
 import { Subscriber } from "./events/subscriber.ts";
@@ -108,13 +110,16 @@ function loadActors(): { payer: string; payee: string; verifier: string } {
 }
 
 function loadRegistry(): `0x${string}` {
-  if (process.env.REGISTRY_ADDRESS) return process.env.REGISTRY_ADDRESS as `0x${string}`;
+  const explicit = process.env.REGISTRY_ADDRESS?.trim();
+  if (explicit) return explicit as `0x${string}`;
   const file = `${config.dataDir}/deployment.json`;
   if (existsSync(file)) {
     const deployment = JSON.parse(readFileSync(file, "utf8")) as { registry: `0x${string}` };
     return deployment.registry;
   }
-  return REGISTRY_ADDRESS;
+  // Each network carries its own compiled deployment, so a mainnet boot never falls back to a testnet
+  // contract. The live boot check below still reads the bytecode and refuses a codeless address.
+  return NETWORKS[config.arc.network].registry.address;
 }
 
 /**
@@ -177,12 +182,15 @@ const arc = new ArcClient(registry);
  * pointed at it would settle nothing after taking the escrow.
  */
 // Composed deployments forward this as an empty string when it is unset, so an empty value has to mean
-// "the compiled default" — the same way REGISTRY_ADDRESS is read below.
+// "the compiled default". The demo always targets the testnet graded deployment.
 const demoRegistry = (process.env.DEMO_REGISTRY_ADDRESS || GRADED_REGISTRY_ADDRESS) as `0x${string}`;
 const demoArc = new ArcClient(demoRegistry);
 let demoRunner: DemoRunner | null | undefined;
 /** Recent runs, kept in memory only: the chain is the durable record, this is what the page reads back. */
 const runLedger = createRunLedger<DemoRunResult>();
+
+/** A 32-byte hex string, compared by length and characters rather than a regex on request input. */
+const isBytes32 = (value: string): boolean => value.length === 66 && isHex(value, { strict: true });
 
 /** 32-byte hex only: a malformed key is refused before any library can quote it back in an error. */
 const isPrivateKey = (value: string | undefined): value is `0x${string}` =>
@@ -198,6 +206,12 @@ function demoKeypair(): { payer: `0x${string}`; payee: `0x${string}`; verifier: 
 
 function demoRunnerFor(): DemoRunner | null {
   if (demoRunner !== undefined) return demoRunner;
+  // The demo spends server-held testnet keys. A mainnet service has no demo, because that would be
+  // someone else's money standing in for the visitor's own escrow.
+  if (config.arc.network !== "testnet") {
+    demoRunner = null;
+    return demoRunner;
+  }
   const keys = demoKeypair();
   if (!keys) {
     demoRunner = null;
@@ -209,11 +223,12 @@ function demoRunnerFor(): DemoRunner | null {
         chain: demoArc,
         adjudicate: (input) => adjudicate(input, { model: requireJuror() }),
         keys,
-        explorer: ARC_CHAIN.explorer,
+        explorer: config.arc.explorer,
         // Pack artifacts go through the same content-addressed path the evidence uses: a Morse entry
-        // when Morse is configured, the raw Walrus writer otherwise. Testnet writes are failing, so
-        // each attempt is bounded and a refusal is reported with its reason. No blob id is invented.
-        storeDocument: async ({ agreementId, artifact, bytes, contentType }) => {
+        // when Morse is configured, the storage client otherwise. Each attempt is bounded and a refusal
+        // is reported with its reason. No blob id is invented, and nothing is called sealed unless it
+        // was: a demo agreement has no Seal policy object, so these bytes go in as written.
+        storeDocument: async ({ agreementId, artifact, bytes, contentType, sealed }) => {
           const write = morse
             ? morse.publishDocument({ agreementId, artifact, bytes, contentType, epochs: 2 }, { attempts: 1 })
             : storage.write(bytes, { epochs: 2, attempts: 1 });
@@ -228,7 +243,20 @@ function demoRunnerFor(): DemoRunner | null {
           ]);
           // The label names the path that ran: `walrus-mainnet` for a bare blob, `morse-<network>` when
           // Morse published it. A mainnet write takes tens of seconds, so the demo's budget is its own.
-          return { blobId: written.blobId, via: written.storage, storage: written.storage, readUrl: written.readUrl };
+          return {
+            blobId: written.blobId,
+            via: written.storage,
+            storage: written.storage,
+            readUrl: written.readUrl,
+            // Nothing is sealed on this path: sealing needs the agreement's Seal policy object, and a demo
+            // agreement has none. The artifact carries `sealRequired` separately, so a reader is told the
+            // evidence was passed inline instead of being shown a privacy property the bytes do not have.
+            sealed: false,
+            sealReason: sealed
+              ? "this run has no Seal policy object, so the artifact is stored as plaintext and the evidence is passed to the juror inline"
+              : null,
+            storedBytes: bytes.length,
+          };
         },
       },
       {
@@ -350,6 +378,26 @@ const api = {
   wallet: () => wallet.get(),
   // Where bytes are written: the network, the aggregator a reader fetches them from, and the signer.
   // Reported so an operator reads the live storage leg instead of inferring it from an env file.
+  // What this instance is pointed at, for the site's network switch. Each network's API reports its own
+  // leg, so the switch never has to infer capability from a build constant.
+  networks: () => ({
+    selected: config.network,
+    arc: {
+      network: config.arc.network,
+      chainId: config.arc.chainId,
+      rpc: config.arc.rpc,
+      explorer: config.arc.explorer,
+      registry,
+      configured: Boolean(registry),
+    },
+    seal: {
+      network: config.sui.network,
+      packageId: config.sui.packageId,
+      available: config.sui.available,
+      unavailableReason: config.sui.unavailableReason,
+    },
+    storage: { network: config.storage.network, aggregator: config.storage.aggregator },
+  }),
   storage: async () => ({
     network: config.storage.network,
     label: storage.storage,
@@ -436,6 +484,17 @@ const api = {
    * here, and the response names the signer the client must hold.
    */
   async draftAgreement(body: Record<string, unknown>) {
+    // The draft and the registration it produces must belong to the same chain. A visitor who picked
+    // mainnet on the site must be refused here rather than handed a testnet registration payload.
+    const requestedNetwork = parseNetwork(typeof body.network === "string" ? body.network : config.network, "network");
+    if (requestedNetwork !== config.network) {
+      throw Object.assign(
+        new Error(
+          `this service is on ${config.network}; a ${requestedNetwork} agreement needs the ${requestedNetwork} service`,
+        ),
+        { status: 409 },
+      );
+    }
     const termEpochs = Number(body.termEpochs ?? config.limits.maxTermEpochs);
     if (!Number.isInteger(termEpochs) || termEpochs < 1 || termEpochs > config.limits.maxTermEpochs) {
       throw Object.assign(new Error(`termEpochs must be 1..${config.limits.maxTermEpochs}`), { status: 400 });
@@ -493,7 +552,10 @@ const api = {
     // policy object first. The demo also caps a single agreement so a mistyped draft cannot sweep the wallet.
     const total = amounts.reduce((sum, a) => sum + a, 0n);
     assertEscrowAllowed({ total, payerBalance: await arc.usdcBalance(payer as `0x${string}`) });
-    const policyObjectId = await createSealPolicy(seal, suiKeypair, commitment, [payee, verifier]);
+    // Seal is a leg of its own: when it is not available on this network the draft still produces a
+    // registration, and it says so, instead of encrypting under a package that cannot decrypt here.
+    const sealAvailable = config.sui.available && Boolean(config.sui.packageId);
+    const policyObjectId = sealAvailable ? await createSealPolicy(seal, suiKeypair, commitment, [payee, verifier]) : "";
 
     const milestone = (id: number): MilestoneRecord => ({
       id,
@@ -521,7 +583,7 @@ const api = {
       // The legacy rule is kept for agreements without a rubric; a rubric agreement ignores it.
       rule: (body.rule as Rule | undefined) ?? { all: [{ field: "metrics.testsPassing", op: ">=", value: 10 }] },
       ...(suppliedRubric ? { rubric: suppliedRubric } : {}),
-      seal: { packageId: config.sui.packageId, policyObjectId, commitment: `0x${commitment.toString("hex")}` },
+      seal: { packageId: config.sui.packageId ?? "", policyObjectId, commitment: `0x${commitment.toString("hex")}` },
       status: "DRAFT",
       createdAt: new Date().toISOString(),
       tx: null,
@@ -543,17 +605,28 @@ const api = {
       agreementEnd,
     };
     const typedData = {
-      domain: eip712Domain(registry),
+      domain: eip712Domain(registry, config.arc.chainId),
       types: AGREEMENT_TERMS_TYPES,
       primaryType: "AgreementTerms" as const,
       message: terms,
       digest: hashTypedData({
-        domain: eip712Domain(registry),
+        domain: eip712Domain(registry, config.arc.chainId),
         types: AGREEMENT_TERMS_TYPES,
         primaryType: "AgreementTerms",
         message: terms,
       }),
     };
+
+    // The wallet's two calls, built here so the page only forwards bytes.
+    const calls = registrationCalls({
+      registry,
+      usdc: config.arc.usdc,
+      agreementId,
+      payee: payee as `0x${string}`,
+      verifier: verifier as `0x${string}`,
+      policy: { policyHash, policyVersion, termEpochs, agreementEnd, flags: releaseOnApproval ? 1 : 0, amounts },
+      total,
+    });
 
     return {
       ...agreement,
@@ -575,8 +648,64 @@ const api = {
         verifier,
       },
       typedData,
-      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+      /**
+       * The two calls the payer's own wallet sends, in order. The page does not encode ABI by hand:
+       * the service builds the calldata and the browser only signs it.
+       */
+      transactions: {
+        chainId: config.arc.chainId,
+        explorer: config.arc.explorer,
+        ...calls,
+        totalEscrow: total.toString(),
+      },
+      sealAvailable,
+      sealUnavailableReason: sealAvailable ? null : config.sui.unavailableReason,
+      sign: { network: NETWORKS[config.arc.network].arc.name, chainId: config.arc.chainId, to: registry },
     };
+  },
+
+  /**
+   * Record the registration a payer's own wallet sent. The chain is the authority: the registry must
+   * name this agreement with this payer before the draft is treated as funded.
+   */
+  async markRegistered(agreementId: string, body: Record<string, unknown>) {
+    if (!isBytes32(agreementId)) {
+      throw Object.assign(new Error("agreement id must be 32-byte hex"), { status: 400 });
+    }
+    const txHash = typeof body.txHash === "string" ? body.txHash.trim() : "";
+    if (!isBytes32(txHash)) {
+      throw Object.assign(new Error("txHash must be a 32-byte transaction hash"), { status: 400 });
+    }
+    if (body.chainId !== undefined && Number(body.chainId) !== config.arc.chainId) {
+      throw Object.assign(new Error(`registered on chain ${body.chainId}, this service serves ${config.arc.chainId}`), {
+        status: 409,
+      });
+    }
+    const agreement = store.getAgreement(agreementId);
+    const receipt = await arc.pub.getTransactionReceipt({ hash: txHash as `0x${string}` });
+    if (!receipt) throw Object.assign(new Error("the registration transaction is not mined yet"), { status: 409 });
+    if (receipt.status !== "success") {
+      throw Object.assign(new Error(`the registration transaction reverted (${txHash})`), { status: 409 });
+    }
+    if (receipt.to?.toLowerCase() !== registry.toLowerCase()) {
+      throw Object.assign(new Error(`the transaction did not call the registry ${registry}`), { status: 400 });
+    }
+    if (receipt.from.toLowerCase() !== agreement.client.toLowerCase()) {
+      throw Object.assign(
+        new Error(`the transaction was sent by ${receipt.from}, not the agreement's payer ${agreement.client}`),
+        { status: 400 },
+      );
+    }
+    const onchain = await arc.agreementOf(agreementId as `0x${string}`);
+    if (!onchain.active || onchain.payer.toLowerCase() !== agreement.client.toLowerCase()) {
+      throw Object.assign(new Error("the registry does not hold an active agreement with this payer"), { status: 409 });
+    }
+    Object.assign(agreement, {
+      status: "FUNDED",
+      tx: { register: txHash, gasUsed: Number(receipt.gasUsed) },
+    });
+    store.putAgreement(agreement);
+    return { ...agreement, chainId: config.arc.chainId, explorer: config.arc.explorer };
   },
 
   /** Deprecated single-call shape kept for local scripts; it drafts only, exactly like the split route. */
@@ -863,12 +992,12 @@ const api = {
       model: selectCompiler().id,
     });
     const typedData = {
-      domain: eip712Domain(registry),
+      domain: eip712Domain(registry, config.arc.chainId),
       types: ATTESTATION_TYPES,
       primaryType: "EventAttestation" as const,
       message: result.attestation,
       digest: hashTypedData({
-        domain: eip712Domain(registry),
+        domain: eip712Domain(registry, config.arc.chainId),
         types: ATTESTATION_TYPES,
         primaryType: "EventAttestation",
         message: result.attestation,
@@ -879,7 +1008,7 @@ const api = {
       // Only the verifier's key may sign this; the console checks before it asks for a signature.
       expectedSigner: agreement.verifier,
       typedData,
-      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+      sign: { network: NETWORKS[config.arc.network].arc.name, chainId: config.arc.chainId, to: registry },
     };
   },
 
@@ -1010,9 +1139,9 @@ const api = {
         content: adjudication.content,
         attestationPayload: payload,
         // What a graded registry verifies; releaseBps and verdictHash are inside the signature.
-        typedData: gradedTypedData(eip712Domain(registry), payload),
+        typedData: gradedTypedData(eip712Domain(registry, config.arc.chainId), payload),
         // The frozen v1.1 struct over the same base fields — signable against today's registry.
-        baseTypedData: frozenTypedData(eip712Domain(registry), payload),
+        baseTypedData: frozenTypedData(eip712Domain(registry, config.arc.chainId), payload),
       };
     };
 
@@ -1036,7 +1165,7 @@ const api = {
       ...result,
       previousEventId,
       expectedSigner: agreement.verifier,
-      sign: { network: ARC_CHAIN.name, chainId: ARC_CHAIN.id, to: registry },
+      sign: { network: NETWORKS[config.arc.network].arc.name, chainId: config.arc.chainId, to: registry },
       ...(appeal ? { appeal } : {}),
     };
   },
@@ -1139,14 +1268,17 @@ const api = {
 
   demoStatus() {
     const keys = demoKeypair();
+    const testnet = config.arc.network === "testnet";
     return {
-      configured: Boolean(keys),
+      configured: Boolean(keys) && testnet,
+      available: testnet,
+      reason: testnet ? null : "the demo runner is testnet only; a mainnet agreement is funded by the visitor's wallet",
       missingKeys: keys
         ? []
         : ["DEMO_PAYER_KEY", "DEMO_PAYEE_KEY", "DEMO_VERIFIER_KEY"].filter((name) => !process.env[name]),
-      chainId: ARC_CHAIN.id,
+      chainId: DEMO_CHAIN_ID,
       registry: demoRegistry,
-      explorer: ARC_CHAIN.explorer,
+      explorer: config.arc.explorer,
       defaultReleaseUsdc: "0.02",
       maxReleaseUsdc: "0.05",
       // How many recent runs a page can still replay. In memory, so a restart empties it.
@@ -1199,6 +1331,36 @@ const api = {
   },
 };
 
+/**
+ * One live read before serving: the RPC must answer the chain the config declares, and the registry
+ * must have code. An unreachable RPC is a warning, because a network blip must not stop the service; a
+ * wrong chain or a codeless registry is fatal, because both would sign against the wrong contract.
+ */
+async function verifyLiveNetwork(): Promise<void> {
+  const chainId = await Promise.race([
+    arc.pub.getChainId(),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no answer within 10s")), 10_000).unref()),
+  ]).catch((error: unknown) => {
+    console.warn(JSON.stringify({ bootCheck: "rpc-unreachable", rpc: config.arc.rpc, error: String(error) }));
+    return null;
+  });
+  if (chainId === null) return;
+  if (Number(chainId) !== config.arc.chainId) {
+    fail(
+      `ARC_RPC ${config.arc.rpc} answers chain ${chainId}, but ${config.arc.network} is chain ${config.arc.chainId}`,
+    );
+  }
+  const code = await arc.pub.getCode({ address: registry }).catch(() => null);
+  if (code === null) {
+    console.warn(JSON.stringify({ bootCheck: "registry-read-failed", registry }));
+    return;
+  }
+  if (!code || code === "0x") {
+    fail(`no contract at REGISTRY_ADDRESS ${registry} on chain ${config.arc.chainId}`);
+  }
+}
+await verifyLiveNetwork();
+
 subscriber.start();
 // Check the writer's funding at boot and every 10 minutes after: the warnings go to the log as well as
 // to /health, so a drying wallet shows up even when nobody is reading the endpoint.
@@ -1224,7 +1386,8 @@ server.listen(config.port, () => {
       storageWriter: storage.address,
       storage: { network: storage.network, label: storage.storage, aggregator: storage.aggregator },
       morsePublication: morse?.publicationId ?? null,
-      chainId: ARC_CHAIN.id,
+      network: config.network,
+      chainId: config.arc.chainId,
       signs: false,
     }),
   );

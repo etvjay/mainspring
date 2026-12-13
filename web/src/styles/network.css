@@ -1,0 +1,120 @@
+/* The network switch. Small enough for a header, explicit enough that the choice reads as money. */
+.net-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-items: flex-start;
+}
+
+.net-switch-label {
+  font-size: 0.5625rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-ink-400);
+}
+
+.net-switch-options {
+  display: inline-flex;
+  border: 1px solid rgba(235, 240, 231, 0.22);
+  border-radius: 999px;
+  padding: 2px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.net-switch-options button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.32rem 0.72rem;
+  font: inherit;
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-450);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.net-switch-options button:hover {
+  color: var(--color-tusk);
+}
+
+.net-switch-options button[data-active="true"] {
+  background: var(--color-tusk);
+  color: var(--color-midnight);
+}
+
+.net-switch-options button[data-active="true"][data-network-option="mainnet"] {
+  background: #f0d9a8;
+  color: #1b1206;
+}
+
+.net-switch-caption {
+  font-size: 0.625rem;
+  line-height: 1.4;
+  color: var(--color-ink-400);
+  max-width: 22rem;
+}
+
+.net-switch--site {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.net-switch--site .net-switch-options {
+  align-self: flex-end;
+}
+
+.net-switch--site .net-switch-label {
+  display: none;
+}
+
+.net-switch--site .net-switch-caption {
+  display: none;
+}
+
+.net-switch--panel {
+  gap: 0.45rem;
+}
+
+/* The settings card already has a "Network" heading; do not repeat the label under it. */
+.net-switch--panel .net-switch-label {
+  display: none;
+}
+
+.net-switch--panel .net-switch-options {
+  border-color: rgba(0, 0, 0, 0.15);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.net-switch--panel .net-switch-options button {
+  color: var(--color-ink-500, #444);
+  font-size: 0.75rem;
+}
+
+.net-switch--panel .net-switch-options button[data-active="true"] {
+  background: var(--color-midnight);
+  color: var(--color-tusk);
+}
+
+.net-switch--panel .net-switch-caption {
+  color: var(--color-ink-500, #444);
+  font-size: 0.75rem;
+  max-width: none;
+}
+
+.net-switch--app .net-switch-label {
+  display: none;
+}
+
+.net-switch--app .net-switch-caption {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .net-switch--site .net-switch-options button {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.625rem;
+  }
+}

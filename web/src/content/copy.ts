@@ -4,7 +4,7 @@
 
 export const copy = {
   meta: {
-    title: "Mainspring — agreements that settle themselves",
+    title: "Mainspring: agreements that settle themselves",
     description:
       "Money moves on the conditions people actually write. Evidence is sealed on Walrus, settlement lands on Arc, and an AI juror under a verifier's signature rules the parts no code can judge.",
   },
@@ -24,7 +24,7 @@ export const copy = {
     eyebrow: "AI-adjudicated escrow · Arc × Walrus",
     headline: ["The deal is the contract.", "The judge is AI. The money is on-chain."],
     subhead:
-      "Money moves on the conditions people actually write — subjective, conditional, private. Evidence is sealed on Walrus, settlement lands on Arc, and an AI juror, under a verifier's signature, rules the parts no code can judge.",
+      "Money moves on the conditions people actually write: subjective, conditional, private. Evidence is sealed on Walrus, settlement lands on Arc, and an AI juror, under a verifier's signature, rules the parts no code can judge.",
     cta: { label: "Create an agreement", href: "/app/" },
   },
 
@@ -55,7 +55,7 @@ export const copy = {
         shape: "triangle",
         title: "Privacy",
         meta: "Seal",
-        body: "Seal threshold encryption keeps the file closed to everyone the policy does not name — including the operator.",
+        body: "Seal threshold encryption keeps the file closed to everyone the policy does not name, the operator included.",
       },
       {
         shape: "hexagon",
@@ -266,11 +266,11 @@ export const copy = {
     wordmark: "Mainspring",
     meta: {
       title: "Mainspring Protocol",
-      line: "Arc testnet, chain 5042002",
+      line: "Arc · testnet or mainnet, your choice",
       // The address is not copy: it is read from the service at runtime (lib/registry.ts).
       registryLabel: "Registry",
     },
-    status: { label: "All systems normal", href: "https://mainspring.64-177-224-185.sslip.io/health" },
+    status: { label: "Service status", href: "https://mainspring.64-177-224-185.sslip.io/health" },
     social: [
       { label: "GitHub", href: "https://github.com/etvjay/mainspring" },
       { label: "Status", href: "https://mainspring.64-177-224-185.sslip.io/health" },
@@ -299,8 +299,8 @@ export const copy = {
         title: "Settlement",
         links: [
           { label: "Arc", href: "https://arc.io" },
-          { label: "Arc explorer", href: "https://testnet.arcscan.app" },
-          { label: "Live juror", href: "https://mainspring.64-177-224-185.sslip.io/health" },
+          { label: "Arc explorer", href: "https://explorer.testnet.arc.io" },
+          { label: "Service health", href: "https://mainspring.64-177-224-185.sslip.io/health" },
         ],
       },
       {
@@ -313,7 +313,7 @@ export const copy = {
       },
     ],
     note: "Escrow, evidence and adjudication on Arc × Walrus.",
-    legal: "Testnet software. No mainnet funds are at risk.",
+    legal: "Testnet: practice USDC, no real value. Mainnet: real USDC from your own wallet.",
     copyright: "2026 Mainspring. All rights reserved.",
   },
 } as const;

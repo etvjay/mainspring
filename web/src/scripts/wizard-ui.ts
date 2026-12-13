@@ -8,14 +8,19 @@
  * A template is a shortcut inside step one, never a gate in front of it: the clause field is empty on
  * arrival and a blank agreement can be written and registered without touching an example.
  */
-import { ApiError, apiJson } from "../lib/api";
+import { ApiError, apiJson, publicTokenFor } from "../lib/api";
+import { NETWORKS } from "../content/networks";
+import { apiBaseFor, arcFor } from "../content/settled";
+import { selectedNetwork } from "../lib/network-store";
+import { type Call, formatUsdcUnits, sendCall, usdcBalanceOf, waitForReceipt } from "../lib/registration";
 import { type TemplateId, TEMPLATES } from "../content/templates";
 import { STEP_COPY } from "../content/wizard-copy";
-import { agreementPath } from "../lib/url";
+import { agreementPath, withBase } from "../lib/url";
 import { isArc } from "../lib/wallet";
 import { participationBlocked, walletStore } from "../lib/wallet-store";
 import {
   MAX_AMOUNT_USDC,
+  MAX_CLAUSE_CHARS,
   type WizardData,
   type WizardStepId,
   WIZARD_STEPS,
@@ -40,6 +45,20 @@ import {
 import { rememberAgreement } from "../lib/runs";
 
 export type WizardMode = "create" | "participate";
+
+interface DraftResult {
+  agreementId: string;
+  transactions: {
+    chainId: number;
+    explorer: string;
+    approve: Call;
+    register: Call;
+    totalEscrow: string;
+  };
+  sealAvailable: boolean;
+  sealUnavailableReason: string | null;
+  [key: string]: unknown;
+}
 
 interface RunResult {
   agreementId: string;
@@ -277,7 +296,11 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     usePaste.addEventListener("click", () => {
       if (pasted.trim().length === 0) return;
       state = applyPaste(state, pasted);
-      pasteNote = `Using the ${state.data.clause.length} characters you pasted, unchanged.`;
+      const pastedLength = state.data.clause.length;
+      pasteNote =
+        pastedLength > MAX_CLAUSE_CHARS
+          ? `Using the ${pastedLength} characters you pasted, unchanged. That is over the ${MAX_CLAUSE_CHARS} character limit, so the agreement cannot be registered until you shorten it.`
+          : `Using the ${pastedLength} characters you pasted, unchanged.`;
       touched.add("clause");
       touched.add("title");
       render();
@@ -361,6 +384,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     row.append(payerField, payeeField);
 
     const wallet = walletStore.get();
+    const network = NETWORKS[selectedNetwork()].arc;
     const banner = el("div", { class: "banner", "data-tone": wallet.status === "connected" ? "live" : "warn" });
     banner.append(
       el("span", { class: "banner-title" }, wallet.status === "connected" ? "Your wallet" : "No wallet connected"),
@@ -369,9 +393,9 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         {},
         wallet.status === "connected" && wallet.address
           ? isArc(wallet.chainId)
-            ? `Connected on Arc testnet as ${wallet.address}. It defaults to the payer above. On this testnet build the demo's funded wallet signs the registration; your wallet proves who you are.`
-            : `Connected as ${wallet.address}, but on chain ${wallet.chainId ?? "?"}. Switch to Arc testnet before registering; the escrow can only settle on chain 5042002.`
-          : "You can fill both addresses by hand. A wallet is not required to register a testnet agreement; it is required to participate in the demo.",
+            ? `Connected on ${network.name} as ${wallet.address}. It defaults to the payer above, and this wallet pays the escrow itself.`
+            : `Connected as ${wallet.address}, but on chain ${wallet.chainId ?? "?"}. Switch to ${network.name} (chain ${network.chainId}) before registering; the escrow settles there and nowhere else.`
+          : `Connect a wallet on ${network.name}. A live agreement is funded by your own wallet on ${network.name}, never by a demo key.`,
       ),
     );
 
@@ -386,7 +410,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     wrap.append(row, banner, el("p", { class: "label" }, "What becomes public, and what stays sealed"), disclosureList);
 
     if (wallet.status === "connected" && wallet.chainId !== null && !isArc(wallet.chainId)) {
-      const switchButton = el("button", { type: "button", class: "btn" }, "Switch to Arc testnet");
+      const switchButton = el("button", { type: "button", class: "btn" }, `Switch to ${network.name}`);
       switchButton.addEventListener("click", () => {
         root.querySelector<HTMLElement>("[data-wallet-open]")?.click();
       });
@@ -452,7 +476,11 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       fieldLabel("The evidence", "what the juror reads"),
       evidence,
       el("span", { class: "problem" }),
-      el("span", { class: "hint" }, "Only a fingerprint of this text is committed on Arc. The text is sealed before storage."),
+      el(
+        "span",
+        { class: "hint" },
+        "Only a fingerprint of this text is committed on Arc. Whether the stored copy is a ciphertext is reported per artifact after the run: a demo agreement has no Seal policy object, so its evidence is stored as plaintext and says so.",
+      ),
     );
 
     wrap.append(ruleField, evidenceField);
@@ -488,7 +516,12 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       });
       presets.append(preset);
     }
-    amountField.append(fieldLabel("Escrow", "max 0.05 USDC on testnet"), amount, presets, el("span", { class: "problem" }));
+    amountField.append(
+      fieldLabel("Escrow", selectedNetwork() === "mainnet" ? "max 0.05 USDC, real money" : "max 0.05 USDC, practice"),
+      amount,
+      presets,
+      el("span", { class: "problem" }),
+    );
 
     const dateField = el("div", { class: "field", "data-field": "date" });
     const date = el("input", { class: "inp mono", type: "date", "aria-label": "Due date" });
@@ -509,7 +542,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       el(
         "span",
         {},
-        "The testnet runner registers a one day term and a fixed window for evidence. The date above is part of the agreement text the juror reads, and it is not enforced by the contract on this build.",
+        `The ${selectedNetwork() === "mainnet" ? "mainnet" : "testnet"} registration buys ${NETWORKS[selectedNetwork()].storage.epochLabel} of storage per epoch. The date above is part of the agreement text the juror reads, and it is not enforced by the contract on this build.`,
       ),
     );
 
@@ -548,7 +581,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         "span",
         {},
         live
-          ? `The demo's funded payer registers the terms and escrows ${data.amountUsdc} USDC. The agreement then waits: the counterparty at ${data.payee || "the address above"} opens the link, reads this text, and signs. Nothing starts until they do.`
+          ? `Your wallet approves and registers the terms, and ${data.amountUsdc} USDC moves from your own balance into escrow on ${NETWORKS[selectedNetwork()].arc.name}. The agreement then waits: the counterparty at ${data.payee || "the address above"} opens the link, reads this text, and signs. Nothing starts until they do.`
           : "The demo's funded parties play both sides: the payer registers and escrows, the counterparty signs, the evidence is graded and the escrow settles. The counterparty's signature here is played by the demo party, and the page says so.",
       ),
     );
@@ -623,6 +656,18 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     }
   };
 
+  /** The service answers refusals in lowercase fragments; make them a sentence without changing the fact. */
+  const plainRefusal = (error: ApiError): string => {
+    const sentence = error.message.replace(/^./, (first) => first.toUpperCase());
+    return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  };
+
+  /** Seconds are the service's unit, not a person's. */
+  const waitLabel = (seconds: number): string => {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    return minutes === 1 ? "Try again in about a minute." : `Try again in about ${minutes} minutes.`;
+  };
+
   const showRunState = (tone: "live" | "warn" | "bad", title: string, message: string): void => {
     if (!runBox) return;
     runBox.hidden = false;
@@ -630,8 +675,168 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     runBox.replaceChildren(el("span", { class: "banner-title" }, title), el("span", {}, message));
   };
 
+  const failureMessage = (error: unknown): string =>
+    error instanceof ApiError
+      ? `${plainRefusal(error)}${error.retryAfterSeconds ? ` ${waitLabel(error.retryAfterSeconds)}` : ""}`
+      : error instanceof Error
+        ? error.message
+        : String(error);
+
+  /** The live path: the service drafts, the visitor's wallet approves and registers, and the chain pays. */
+  const submitWithWallet = async (): Promise<void> => {
+    const network = selectedNetwork();
+    const arc = arcFor(network);
+    const wallet = walletStore.get();
+    const blocked = participationBlocked(wallet);
+    if (blocked) {
+      showRunState("warn", `Connect a wallet on ${arc.chainName}`, blocked);
+      root.querySelector<HTMLElement>("[data-wallet-open]")?.click();
+      return;
+    }
+    if (!wallet.address || !wallet.provider) return;
+    if (!apiBaseFor(network)) {
+      showRunState(
+        "bad",
+        `The ${network} service is not live yet`,
+        `No agreement was created and no wallet was asked to sign. The site knows the ${network} chain, but no service for it is configured in this build.`,
+      );
+      return;
+    }
+
+    const wanted = BigInt(Math.round(Number(state.data.amountUsdc) * 1_000_000));
+    const balance = await usdcBalanceOf(arc.rpc, NETWORKS[network].arc.usdc, wallet.address);
+    if (balance === null) {
+      showRunState(
+        "warn",
+        "USDC balance not readable",
+        `The service could not read your USDC balance on ${arc.chainName}. Your wallet will still refuse a payment it cannot make; nothing is sent until you confirm there.`,
+      );
+    } else if (balance < wanted) {
+      showRunState(
+        "bad",
+        "Your wallet cannot fund this escrow",
+        `It holds ${formatUsdcUnits(balance)} USDC and the escrow is ${state.data.amountUsdc} USDC on ${arc.chainName}. No demo wallet stands in for you; top up the wallet or lower the escrow.`,
+      );
+      return;
+    }
+
+    busy = true;
+    refresh();
+    showRunState("live", "Drafting", "The service is building the registration. Your wallet signs next.");
+    try {
+      const dueMs = new Date(`${state.data.dueDate}T23:59:59Z`).getTime();
+      const agreementEndDays = Math.max(1, Math.ceil((dueMs - Date.now()) / 86_400_000));
+      const epochSeconds = NETWORKS[network].storage.epochSeconds;
+      const termEpochs = Math.min(53, Math.max(1, Math.ceil((agreementEndDays * 86_400) / epochSeconds) + 1));
+      const draft = await apiJson<DraftResult>(
+        "/api/agreements/draft",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            network,
+            title: state.data.title,
+            payer: wallet.address,
+            contractor: state.data.payee,
+            amounts: [state.data.amountUsdc],
+            termEpochs,
+            agreementEndDays,
+            releaseOnApproval: true,
+          }),
+        },
+        60_000,
+      );
+
+      showRunState(
+        "live",
+        "Approve the escrow",
+        `Confirm the USDC approval in your wallet. The registry pulls ${state.data.amountUsdc} USDC only when the registration lands.`,
+      );
+      const approveHash = await sendCall(wallet.provider, wallet.address, draft.transactions.approve);
+      const approval = await waitForReceipt(arc.rpc, approveHash);
+      if (approval.status !== "success") throw new Error(`the USDC approval reverted (${approveHash})`);
+
+      showRunState("live", "Register the clause", "The approval landed. Confirm the registration in your wallet.");
+      const registerHash = await sendCall(wallet.provider, wallet.address, draft.transactions.register);
+      const receipt = await waitForReceipt(arc.rpc, registerHash);
+      if (receipt.status !== "success") throw new Error(`the registration reverted (${registerHash})`);
+
+      await apiJson(
+        `/api/agreements/${draft.agreementId}/registered`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ txHash: registerHash, chainId: arc.chainId }),
+        },
+        30_000,
+      );
+
+      rememberAgreement({
+        agreementId: draft.agreementId,
+        source: "wallet",
+        runId: `wallet_${registerHash.slice(2, 14)}`,
+        title: state.data.title || "Untitled agreement",
+        templateId: state.data.templateId,
+        amountUsdc: state.data.amountUsdc,
+        settled: false,
+        releasedUsdc: "0",
+        refundedUsdc: "0",
+        createdAt: new Date().toISOString(),
+        awaitingAcceptance: true,
+      });
+      showRunState(
+        "live",
+        "Registered",
+        `Your own wallet funded the escrow on ${arc.chainName}. Opening the agreement, which waits for the counterparty to sign.`,
+      );
+      // The demo view reads the run ledger, which a wallet registration is not in. The record lookup
+      // reads the service and the chain directly, so it is the honest page for this agreement.
+      location.href = withBase(`/app/viewer/?id=${draft.agreementId}`);
+    } catch (error) {
+      busy = false;
+      refresh();
+      showRunState(
+        "bad",
+        "The registration stopped",
+        `${failureMessage(error)} No later step ran. ${draftNoteFor(network)}`,
+      );
+    }
+  };
+
+  const draftNoteFor = (network: string): string =>
+    publicTokenFor(network === "mainnet" ? "mainnet" : "testnet")
+      ? "Nothing was recorded from a failure."
+      : "This site build has no public drafting token, so the service refused the draft; set PUBLIC_API_TOKEN and rebuild the site.";
+
   const submit = async (): Promise<void> => {
     if (busy) return;
+
+    if (live) {
+      const network = selectedNetwork();
+      const token = publicTokenFor(network);
+      // Testnet has a working server-funded demo; without a drafting token this build keeps it, and says
+      // so. Mainnet never falls back to a demo wallet: the visitor's wallet is the only payer.
+      if (network === "testnet" && !token) {
+        await submitDemo(network);
+        return;
+      }
+      await submitWithWallet();
+      return;
+    }
+
+    await submitDemo(selectedNetwork());
+  };
+
+  /** The demo runner: testnet only, server-held capped keys, and labelled as such by every surface. */
+  const submitDemo = async (network: "testnet" | "mainnet"): Promise<void> => {
+    if (network !== "testnet") {
+      showRunState(
+        "bad",
+        "No demo on mainnet",
+        "A mainnet agreement is paid by your own wallet. There is no server-held key that funds a mainnet clause.",
+      );
+      return;
+    }
     const blocked = mode === "participate" ? participationBlocked(walletStore.get()) : null;
     if (blocked) {
       showRunState("warn", "Connect a wallet on Arc testnet", blocked);
@@ -646,8 +851,8 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       "live",
       live ? "Registering" : "Running",
       live
-        ? "Registering the terms, pinning the agreement and funding the escrow. About twenty seconds; then it waits for the counterparty."
-        : "Registering the agreement, funding the escrow, pinning its documents, then the counterparty signs, the evidence is graded and the escrow settles. About twenty seconds.",
+        ? "This build has no drafting token, so the testnet demo's funded payer registers the terms and escrows the money. When it lands, the agreement opens and shows who must sign."
+        : "Registering the agreement, funding the escrow, pinning its documents, then the counterparty signs, the evidence is graded and the escrow settles. Each step is reported as it lands.",
     );
 
     try {
@@ -663,6 +868,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       keepLastRun(result);
       rememberAgreement({
         agreementId: result.agreementId,
+        source: "demo",
         runId: result.runId,
         title: state.data.title || "Untitled agreement",
         templateId: state.data.templateId,
@@ -684,16 +890,10 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     } catch (error) {
       busy = false;
       refresh();
-      const message =
-        error instanceof ApiError
-          ? `${error.message}${error.retryAfterSeconds ? ` Try again in ${error.retryAfterSeconds}s.` : ""}`
-          : error instanceof Error
-            ? error.message
-            : String(error);
       showRunState(
         "bad",
         "The run stopped",
-        `${message} No later step ran. The agreement view would show the step that failed; here nothing was recorded, so there is nothing to open.`,
+        `${failureMessage(error)} No later step ran. The agreement view would show the step that failed; here nothing was recorded, so there is nothing to open.`,
       );
     }
   };
@@ -724,4 +924,21 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
   };
 
   render();
+
+  // Say it before the visitor fills five steps: a mainnet website without a mainnet service can show
+  // the flow but cannot create an agreement, and nothing here will quietly use the testnet one.
+  const network = selectedNetwork();
+  if (network === "mainnet" && !apiBaseFor("mainnet")) {
+    showRunState(
+      "warn",
+      "No mainnet service is configured in this build",
+      "You can read the flow and the numbers below, but registration will not run and no wallet will be asked to sign. The testnet service is live; switch back in the top bar to create an agreement today.",
+    );
+  } else if (network === "mainnet") {
+    showRunState(
+      "live",
+      "Mainnet: your wallet pays",
+      "The escrow comes from your own wallet in real USDC. There is no faucet and no demo wallet. Seal stays on Sui testnet for now; the clause and the ciphertext are on Arc and Walrus mainnet.",
+    );
+  }
 }

@@ -1,6 +1,7 @@
 ---
 import { copy } from "../../content/copy";
 import { withBase } from "../../lib/url";
+import NetworkSwitch from "../NetworkSwitch.astro";
 import { ARC } from "../../content/settled";
 
 interface Props {
@@ -33,9 +34,10 @@ const nav = [
     </nav>
 
     <div class="app-header-side">
+      <NetworkSwitch variant="app" />
       <p class="app-chain-tag">
         <span class="app-chain-dot" aria-hidden="true"></span>
-        {ARC.chainName} · {ARC.chainId}
+        <span data-chain-tag>{ARC.chainName} · {ARC.chainId}</span>
       </p>
       <a class="app-back" href={withBase("/")}>← Site</a>
     </div>

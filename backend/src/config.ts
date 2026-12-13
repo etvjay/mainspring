@@ -1,7 +1,14 @@
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARC_CHAIN, RETENTION } from "@mainspring/shared";
+import {
+  NETWORKS,
+  type NetworkName,
+  type NetworkSelection,
+  RETENTION,
+  assertNetwork,
+  parseNetwork,
+} from "@mainspring/shared";
 
 /** Walks up to the workspace root so `data/` means one place whether run from the root or a package. */
 function repoRoot(start: string): string {
@@ -24,40 +31,132 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
 
-/** The two Walrus/Sui networks this service distinguishes. */
-export type SuiNetwork = "mainnet" | "testnet";
+/** The two networks this service distinguishes. */
+export type SuiNetwork = NetworkName;
 
 /**
- * The network the storage leg writes to.
- *
- * Writes moved to Walrus **mainnet** while Seal's policy package stays on Sui **testnet**, so this is
- * deliberately independent of `sui.network`. `STORAGE_NETWORK=testnet` restores the single-network
- * behaviour exactly (relay, aggregator, timeouts and all). Anything else is refused at boot: a typo that
- * quietly resolved to a guess would write bytes to a chain nobody chose.
+ * Parse a storage network. An unset value is the deployment's default: mainnet, because this service's
+ * bytes already live there. When NETWORK is set the default follows it, so `NETWORK=testnet` pins every
+ * leg to testnet unless STORAGE_NETWORK says otherwise.
  */
-export function storageNetwork(raw: string | undefined): SuiNetwork {
+export function storageNetwork(raw: string | undefined, fallback: SuiNetwork = "mainnet"): SuiNetwork {
   const value = (raw ?? "").trim().toLowerCase();
-  if (!value) return "mainnet";
+  if (!value) return fallback;
   if (value === "mainnet" || value === "testnet") return value;
   throw new Error(`STORAGE_NETWORK must be "mainnet" or "testnet" (got "${raw}")`);
 }
 
-const suiRpc = process.env.SUI_RPC ?? "https://fullnode.testnet.sui.io:443";
-const walrusAggregator = process.env.WALRUS_AGGREGATOR ?? "https://aggregator.walrus-testnet.walrus.space";
-const walrusRelay = process.env.WALRUS_RELAY ?? "https://upload-relay.testnet.walrus.space";
-const walrusWriteTimeoutMs = positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 240_000);
-/** The mainnet upload relay, measured at 10.2s for a small blob from the API's machine. */
-const MAINNET_UPLOAD_RELAY = "https://upload-relay.mainnet.walrus.space";
-const storageNet = storageNetwork(process.env.STORAGE_NETWORK);
+/**
+ * The default network every leg inherits. `NETWORK=mainnet` moves Arc, Seal (`SEAL_NETWORK`) and storage
+ * (`STORAGE_NETWORK`) together unless a leg is explicitly overridden, and an unset value is testnet, so a
+ * service never reaches a real chain because a variable was missing.
+ */
+const network = parseNetwork(process.env.NETWORK);
+const arcNetwork = parseNetwork(process.env.ARC_NETWORK ?? network, "ARC_NETWORK");
+const sealNetwork = parseNetwork(process.env.SEAL_NETWORK ?? network, "SEAL_NETWORK");
+const storageNet = storageNetwork(process.env.STORAGE_NETWORK, process.env.NETWORK ? network : "mainnet");
+const morseNet = parseNetwork(process.env.MORSE_NETWORK ?? storageNet, "MORSE_NETWORK");
+
+const arcDef = NETWORKS[arcNetwork].arc;
+const sealDef = NETWORKS[sealNetwork].seal;
+const storageDef = NETWORKS[storageNet].storage;
+const morseDef = NETWORKS[morseNet].morse;
+
+/** A composed deployment forwards unset variables as empty strings, which are the same as unset. */
+const envText = (name: string): string | undefined => {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+};
+
+const arcRpc = envText("ARC_RPC") ?? arcDef.rpc;
+const arcWs = envText("ARC_WS") ?? arcDef.ws;
+const arcExplorer = envText("ARC_EXPLORER") ?? arcDef.explorer;
+const arcUsdc = envText("ARC_USDC") ?? arcDef.usdc;
+const suiRpc = envText("SUI_RPC") ?? sealDef.rpc;
+/** A mainnet Seal package has no compiled default; null means the leg is not available there. */
+const sealPackageId = envText("SEAL_PACKAGE_ID") ?? sealDef.packageId;
+/** An operator-supplied key server set, for a network whose compiled list is empty (mainnet). */
+const sealKeyServers = (process.env.SEAL_KEY_SERVERS ?? "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
+const sealKeyServerIds = sealKeyServers.length > 0 ? sealKeyServers : sealDef.keyServerIds;
+const sealAvailable = Boolean(sealPackageId) && sealKeyServerIds.length > 0;
+const sealUnavailableReason = sealAvailable
+  ? null
+  : sealPackageId
+    ? `a ${sealNetwork} Seal package is configured but no key server is`
+    : sealDef.unavailableReason;
+const storageRpc = envText("STORAGE_SUI_RPC") ?? storageDef.suiRpc;
+const storageAggregator = envText("STORAGE_AGGREGATOR") ?? storageDef.aggregator;
+/** Blank is meaningful here: no relay means direct-to-storage-node writes. */
+const storageRelay = process.env.STORAGE_RELAY !== undefined ? process.env.STORAGE_RELAY.trim() : storageDef.relay;
+const morsePublication = envText("MORSE_PUBLICATION_ID") ?? morseDef.publicationId;
+/** A compiled deployment per network; REGISTRY_ADDRESS overrides it for a fresh deploy. */
+const registryEnv = envText("REGISTRY_ADDRESS") ?? NETWORKS[arcNetwork].registry.address;
+
 const storageOnMainnet = storageNet === "mainnet";
+
+/**
+ * The pairings that are allowed to differ are declared ones: storage on mainnet while Seal stays on
+ * testnet is recorded here and reported by `/health`. A mainnet RPC with a testnet explorer, a mainnet
+ * Seal package with a testnet key server, or a mainnet relay with a testnet SUI node is refused.
+ */
+const selection: NetworkSelection = {
+  network,
+  arc: {
+    network: arcNetwork,
+    chainId: arcDef.chainId,
+    rpc: arcRpc,
+    explorer: arcExplorer,
+    usdc: arcUsdc,
+    registry: registryEnv,
+  },
+  seal: {
+    network: sealNetwork,
+    packageId: sealPackageId,
+    keyServerIds: sealKeyServerIds,
+    rpc: suiRpc,
+  },
+  storage: {
+    network: storageNet,
+    suiRpc: storageRpc,
+    aggregator: storageAggregator,
+    relay: storageRelay,
+  },
+  morse: {
+    network: morseNet,
+    publicationId: morsePublication,
+  },
+};
+
+/** Fails the boot with every mismatch at once, before any client is constructed. */
+assertNetwork(selection);
+
+/**
+ * Mainnet asks for mainnet Seal by default. When the policy package and key server are not there, a
+ * boot that quietly fell back would encrypt under a testnet identity while claiming to be mainnet, so
+ * the operator has to say `SEAL_NETWORK=testnet` to declare that split.
+ */
+if (network === "mainnet" && sealNetwork === "mainnet" && !sealAvailable) {
+  throw new Error(
+    `NETWORK=mainnet but Seal is not available on mainnet: ${sealUnavailableReason}. Publish the policy package and configure a mainnet key server, or set SEAL_NETWORK=testnet to declare the split.`,
+  );
+}
 
 export const config = {
   port: Number(process.env.PORT ?? 4000),
+  /** The default network, and the per-leg networks the service actually runs on. */
+  network,
+  networks: {
+    arc: arcNetwork,
+    seal: sealNetwork,
+    storage: storageNet,
+    morse: morseNet,
+  },
   /**
    * One token per authority. Mutations must present one as `x-api-token`; a party token can
    * register, evidence and withdraw but never attest, and only the verifier token can attest.
-   * `API_TOKEN` is a development convenience that grants both. With none set the API signs on
-   * behalf of any caller — acceptable on localhost, never behind a public URL.
    */
   apiTokens: {
     party: process.env.API_TOKEN_PARTY ?? null,
@@ -74,99 +173,81 @@ export const config = {
   dataDir: process.env.DATA_DIR ? fromRoot(process.env.DATA_DIR) : join(root, "data"),
   databaseUrl: process.env.DATABASE_URL ?? null,
   arc: {
-    rpc: ARC_CHAIN.rpc,
-    chainId: ARC_CHAIN.id,
-    usdc: ARC_CHAIN.usdc as `0x${string}`,
+    network: arcNetwork,
+    rpc: arcRpc,
+    ws: arcWs,
+    chainId: arcDef.chainId,
+    explorer: arcExplorer,
+    usdc: arcUsdc as `0x${string}`,
     /** Arc's mempool rejects anything under 20 Gwei; 30 Gwei keeps headroom. */
     maxFeePerGas: 30_000_000_000n,
   },
   /**
-   * The Seal leg: threshold decryption runs `seal_approve` against a **testnet** policy package, so the
-   * client that reads Seal objects and key servers stays on testnet whatever the storage network is.
+   * The Seal leg: threshold decryption runs `seal_approve` against the policy package on this Sui
+   * network. It is its own selection because the package can stay on testnet while storage moves.
    */
   sui: {
-    network: "testnet" as SuiNetwork,
+    network: sealNetwork,
     rpc: suiRpc,
-    packageId: process.env.SEAL_PACKAGE_ID ?? "0x9b5adb9c0d9ec20944014ebdf07eb7915a1471122c7a2c5b41574c2ce54e2af0",
+    packageId: sealPackageId,
+    keyServerIds: sealKeyServerIds,
+    available: sealAvailable,
+    unavailableReason: sealUnavailableReason,
   },
   /**
-   * The storage leg: its own network, node, aggregator and writer key. Every byte this service stores —
-   * pack artifacts, the sealed evidence ciphertext, execution receipts — goes through a client built
-   * from this block, never through the Seal client. Mainnet has its own upload relay, which measured
-   * 10.2s for a small blob against 27.8s direct-to-node, and direct writes failed on one shard set
-   * entirely; `STORAGE_RELAY=` selects the direct path.
+   * The storage leg: its own network, node, aggregator and writer key. Every byte this service stores
+   * goes through a client built from this block, never through the Seal client.
    */
   storage: {
     network: storageNet,
-    rpc: process.env.STORAGE_SUI_RPC ?? (storageOnMainnet ? "https://fullnode.mainnet.sui.io:443" : suiRpc),
-    aggregator:
-      process.env.STORAGE_AGGREGATOR ??
-      (storageOnMainnet ? "https://aggregator.walrus-mainnet.walrus.space" : walrusAggregator),
+    rpc: storageRpc,
+    aggregator: storageAggregator,
     /** A host means the upload relay; empty means direct-to-storage-node writes. */
-    relay: process.env.STORAGE_RELAY ?? (storageOnMainnet ? MAINNET_UPLOAD_RELAY : walrusRelay),
-    writeTimeoutMs: positiveInt(
-      process.env.STORAGE_WRITE_TIMEOUT_MS,
-      storageOnMainnet ? 180_000 : walrusWriteTimeoutMs,
-    ),
+    relay: storageRelay,
+    writeTimeoutMs: positiveInt(process.env.STORAGE_WRITE_TIMEOUT_MS, storageOnMainnet ? 180_000 : 240_000),
     /** The key that signs storage writes. Unset means the same `SUI_KEY_FILE` writer holds the WAL. */
     keyFile: process.env.STORAGE_KEY_FILE ?? null,
-    /**
-     * How long one demo document-pack write may take before that artifact is reported `pending` with its
-     * reason. A mainnet write takes tens of seconds (measured 27.8s for a small blob), so the old 12s cap
-     * would report a healthy write as a failure.
-     */
     stepTimeoutMs: positiveInt(process.env.STORAGE_STEP_TIMEOUT_MS, storageOnMainnet ? 120_000 : 12_000),
   },
   walrus: {
-    aggregator: walrusAggregator,
-    relay: walrusRelay,
+    aggregator: NETWORKS.testnet.storage.aggregator,
+    relay: NETWORKS.testnet.storage.relay,
     epochs: RETENTION.maxTermEpochs,
-    /**
-     * The upload relay's own default is 30s (`@mysten/walrus` upload-relay client), and it aborts a
-     * write that has been accepted but not yet certified. `storageNodeClientOptions.timeout` looks like
-     * the knob but only governs direct-to-storage-node requests, which the relay path never makes.
-     */
+    /** The relay aborts an accepted write that is not certified inside this budget. */
     writeTimeoutMs: positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 240_000),
     /** Attempts per write. A retry after a timed-out upload resumes the registered blob: no second registration. */
     writeAttempts: positiveInt(process.env.WALRUS_WRITE_ATTEMPTS, 2),
     writeBackoffMs: positiveInt(process.env.WALRUS_WRITE_BACKOFF_MS, 2_000),
     /**
      * Off by default. When on and every relay attempt has failed, the blob goes to a public publisher
-     * (testnet only) with `send_object_to` set to our writer, so a demo still publishes. The publisher
-     * signs the registration and pays for it; the write is reported as `via: "publisher"`.
+     * (testnet only) with `send_object_to` set to our writer, so a demo still publishes.
      */
     publisherFallback: /^(1|true|yes)$/i.test(process.env.WALRUS_FALLBACK_PUBLISHER ?? ""),
     publisher: process.env.WALRUS_PUBLISHER ?? "https://publisher.walrus-testnet.walrus.space",
   },
   /**
    * Morse is the CMS/storage kit the execution receipts are published through, so the audit trail is
-   * content on Walrus "through Morse" (a publication → collection → entry), not a bare blob. The write
-   * still goes to Walrus, so the relay budget and attempt count are the Walrus ones above.
-   *
-   * `enabled` needs a publication AND the publisher cap that grants write access to it; a half-config is
-   * reported at boot rather than silently dropped. Off when both are unset, so the service keeps running
-   * on the raw Walrus path with no Morse deployment.
+   * content on Walrus "through Morse" (a publication, collection, entry), not a bare blob.
    */
   morse: {
-    network: process.env.MORSE_NETWORK ?? "testnet",
-    publicationId: process.env.MORSE_PUBLICATION_ID ?? null,
+    network: morseNet,
+    publicationId: morsePublication,
     publisherCapId: process.env.MORSE_PUBLISHER_CAP_ID ?? null,
-    collection: process.env.MORSE_COLLECTION ?? "receipts",
-    evidenceCollection: process.env.MORSE_EVIDENCE_COLLECTION ?? "evidence",
+    collection: process.env.MORSE_COLLECTION ?? morseDef.collection,
+    evidenceCollection: process.env.MORSE_EVIDENCE_COLLECTION ?? morseDef.evidenceCollection,
     /** The tip cap for the upload relay, in MIST. The relay charges a small tip per upload. */
     relayTipMaxMist: positiveInt(process.env.MORSE_RELAY_TIP_MAX_MIST, 100_000_000),
     /**
      * Off by default. When a Morse write has exhausted its attempts and this is on, the receipt falls
-     * back to the raw Walrus blob the service wrote before Morse existed. The writeback records which
-     * path produced it, so a fallback is visible, never passed off as a Morse entry.
+     * back to the raw Walrus blob. The writeback records which path produced it.
      */
     fallbackRawWalrus: /^(1|true|yes)$/i.test(process.env.MORSE_FALLBACK_RAW_WALRUS ?? ""),
   },
   limits: RETENTION,
+  /** The selection the boot check validated, exposed so `/health` reports the same values it checked. */
+  selection,
   /**
-   * Trust anchors for sourced clauses: producer id (`github:owner/repo`) → HMAC secret. A producer
-   * with no entry here cannot satisfy a sourced clause, because an unverified event is not evidence.
-   * Parsed from `POLICY_PRODUCER_SECRETS` as JSON; malformed JSON is an empty map, never a crash.
+   * Trust anchors for sourced clauses: producer id (`github:owner/repo`) to HMAC secret.
    */
   producerSecrets: ((): Record<string, string> => {
     const raw = process.env.POLICY_PRODUCER_SECRETS;

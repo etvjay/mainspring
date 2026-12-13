@@ -58,9 +58,17 @@ services:
       DEMO_REGISTRY_ADDRESS: ${DEMO_REGISTRY_ADDRESS:-}
       API_TOKEN_PUBLIC: ${API_TOKEN_PUBLIC:-}
       PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-6}
-      # Chain and storage. REGISTRY_ADDRESS overrides the address compiled into the source tree.
+      # The default network every leg inherits. NETWORK=mainnet moves Arc, Seal and storage together;
+      # a leg may be overridden explicitly (SEAL_NETWORK, STORAGE_NETWORK) and the API refuses a pairing
+      # whose chain id, explorer or key server belongs to the other network.
+      NETWORK: ${NETWORK:-testnet}
+      # Chain and storage. REGISTRY_ADDRESS overrides the compiled deployment for that network.
       REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}
       ARC_RPC: ${ARC_RPC:-https://rpc.testnet.arc.io}
+      ARC_EXPLORER: ${ARC_EXPLORER:-}
+      SEAL_NETWORK: ${SEAL_NETWORK:-testnet}
+      # Operator-supplied key server object ids, comma separated, for a network with no compiled list.
+      SEAL_KEY_SERVERS: ${SEAL_KEY_SERVERS:-}
       SUI_RPC: ${SUI_RPC:-https://fullnode.testnet.sui.io:443}
       WALRUS_AGGREGATOR: ${WALRUS_AGGREGATOR:-https://aggregator.walrus-testnet.walrus.space}
       WALRUS_RELAY: ${WALRUS_RELAY:-https://upload-relay.testnet.walrus.space}

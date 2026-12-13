@@ -4,8 +4,7 @@
  * Nothing here fetches a number. The list comes from what this browser recorded when a run finished,
  * and each row links back to the agreement view, which re-reads the service.
  */
-import { agreementPath } from "../lib/url";
-import { loadRecent } from "../lib/runs";
+import { loadRecent, recordPath } from "../lib/runs";
 import { mountWallet } from "./wallet-ui";
 
 const setDrawer = (shell: HTMLElement, open: boolean) => {
@@ -33,7 +32,7 @@ function paintRecent(shell: HTMLElement): void {
     const item = document.createElement("li");
     const link = document.createElement("a");
     link.className = "side-item";
-    link.href = agreementPath(row.agreementId);
+    link.href = recordPath(row);
     const name = document.createElement("span");
     name.className = "side-item-name";
     name.textContent = row.title || "Untitled agreement";

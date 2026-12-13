@@ -44,5 +44,5 @@ export async function sendAcceptance(args: SendAcceptanceArgs): Promise<string> 
 /** The link a payer sends their counterparty: the agreement, opened on the signing panel. */
 export function counterpartyLink(origin: string, base: string, agreementId: string): string {
   const root = base.replace(/\/+$/, "");
-  return `${origin.replace(/\/+$/, "")}${root}/app/a/${agreementId}?sign=1`;
+  return `${origin.replace(/\/+$/, "")}${root}/app/a/?id=${agreementId}&sign=1`;
 }

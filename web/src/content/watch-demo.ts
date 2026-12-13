@@ -9,6 +9,8 @@
  * than filled with a plausible hash.
  */
 
+import { REGISTRY_FALLBACK } from "./settled";
+
 export interface WatchCitation {
   ref: string;
   excerpt: string;
@@ -32,13 +34,20 @@ export interface WatchPackArtifact {
   status: "stored" | "pending";
   via: string | null;
   blobId: string | null;
+  /** What happened to the stored bytes: true only when they came out of `seal.encrypt`. */
   sealed: boolean;
+  /** What the artifact asked for. Sealed can be false while this is true, and then the reason says why. */
+  sealRequired?: boolean;
+  sealReason?: string | null;
   reason: string | null;
 }
 
 export interface WatchPack {
   version: number;
-  packHash: string;
+  /** The committed pack hash. Null means the record did not carry it; the reason says why. */
+  packHash: string | null;
+  /** Why the pack hash is unknown, when it is. */
+  reason?: string | null;
   committed: boolean;
   commitTx: string | null;
   commitReason: string | null;
@@ -97,7 +106,7 @@ export const RECORDED_RUN: WatchRun = {
   agreementId: "0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
   runId: "demo_c50e42b197bd",
   chainId: 5042002,
-  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+  registry: REGISTRY_FALLBACK,
   explorer: "https://explorer.testnet.arc.io",
   escrowUsdc: "0.02",
   releasedUsdc: "0.02",
@@ -319,6 +328,8 @@ const percent = (bps: number): string => `${(bps / 100).toFixed(bps % 100 === 0 
 /** The seven frames, in the order the chain enforces them. */
 export function watchFrames(run: WatchRun): WatchFrame[] {
   const storePending = run.pending.find((entry) => entry.step === "store");
+  const evidenceArtifact = run.pack?.artifacts.find((artifact) => artifact.name === "evidence");
+  const evidenceStored = evidenceArtifact?.status === "stored";
   const verdict = run.verdict;
   /**
    * Nothing after the countersignature can be shown as having happened before it did. A registry that
@@ -380,13 +391,19 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
         ? [
             {
               label: "Pack hash",
-              value: pack.packHash,
-              kind: "hash",
-              note: pack.committed ? "committed on Arc" : "not committed",
+              value: pack.packHash ?? "unknown",
+              kind: pack.packHash ? "hash" : "missing",
+              note: pack.packHash
+                ? pack.committed
+                  ? "committed on Arc"
+                  : "not committed"
+                : (pack.reason ?? "the record did not carry it"),
             },
             ...(pack.commitTx
               ? [{ label: "Pack tx", value: pack.commitTx, kind: "tx" as const, href: txHref(run, pack.commitTx) }]
               : []),
+            // `sealed` is what happened to the bytes, not what the artifact asked for: a plaintext blob
+            // is never labelled as a ciphertext, and the reason travels when sealing was required.
             ...pack.artifacts.map((artifact) => ({
               label: `${artifact.name}${artifact.sealed ? " (sealed)" : ""}`,
               value:
@@ -394,7 +411,11 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
                   ? (artifact.blobId ?? "stored")
                   : `pending: ${artifact.reason ?? "no reason reported"}`,
               kind: artifact.status === "stored" ? ("hash" as const) : ("missing" as const),
-              note: artifact.via ? `via ${artifact.via}` : undefined,
+              note: artifact.sealRequired && !artifact.sealed
+                ? `plaintext${artifact.sealReason ? `: ${artifact.sealReason}` : ""}`
+                : artifact.via
+                  ? `via ${artifact.via}`
+                  : undefined,
             })),
           ]
         : [{ label: "Document pack", value: "not part of this record", kind: "missing" as const }],
@@ -460,18 +481,31 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
     {
       id: "evidence",
       verb: "submit proof",
-      title: "The evidence is committed, its ciphertext would go to Walrus",
+      title: "The evidence is committed, and the stored copy says what it is",
       actor: "Payee",
       actorRole: "payee",
       status: !signed ? "pending" : storePending ? "partial" : "done",
       narration: storePending
         ? `The payee submits a fingerprint of the evidence, so anyone can check that the text the juror read is the text that was committed. The storage leg stayed pending: ${storePending.reason}.`
-        : "The payee submits a fingerprint of the evidence to the registry, and the sealed ciphertext is written to Walrus under the agreement's retention window.",
+        : evidenceStored && evidenceArtifact?.sealed
+          ? "The payee submits a fingerprint of the evidence to the registry, and the sealed ciphertext is written to Walrus under the agreement's retention window."
+          : `The payee submits a fingerprint of the evidence to the registry, and the evidence is written to Walrus. The artifact reports these bytes are not a ciphertext: ${evidenceArtifact?.sealReason ?? "no seal result was reported"}.`,
       facts: [
         txFact(run, "Submit tx", run.txs.submit),
         ...(storePending
           ? [{ label: "Walrus", value: "pending", kind: "missing" as const, note: storePending.reason }]
-          : []),
+          : evidenceStored
+            ? [
+                {
+                  label: "Stored bytes",
+                  value: evidenceArtifact?.sealed ? "sealed ciphertext" : "plaintext",
+                  kind: "text" as const,
+                  note: evidenceArtifact?.sealed
+                    ? "the writer reported a seal result"
+                    : (evidenceArtifact?.sealReason ?? "no seal result was reported"),
+                },
+              ]
+            : []),
       ],
     },
     {
