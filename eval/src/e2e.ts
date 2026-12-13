@@ -50,6 +50,7 @@ export const REGISTRY_ABI = [
     ],
     outputs: [],
   },
+  { type: "function", name: "acceptAgreement", stateMutability: "nonpayable", inputs: [{ name: "agreementId", type: "bytes32" }, { name: "termsHash", type: "bytes32" }], outputs: [] },
   { type: "function", name: "openStage", stateMutability: "nonpayable", inputs: [{ name: "agreementId", type: "bytes32" }, { name: "stageId", type: "uint32" }], outputs: [] },
   {
     type: "function",
@@ -209,6 +210,8 @@ export interface Flow {
   /** True once the writeback wait has expired; the second attestation does not wait again. */
   writebackTimedOut: boolean;
   agreementId: Hex;
+  /** The payee's own acceptAgreement transaction on the countersigning registry, when it ran. */
+  acceptTx?: Hex;
   title: string;
   policy: { hash: string; version: number; termEpochs: number; stageCount: number; flags: number } | null;
   stages: StageObservation[];
@@ -463,6 +466,12 @@ export async function runFlow(ctx: Context): Promise<Flow> {
     const escrowAfter = await escrowOf();
     flow.payerEscrowAfter = escrowAfter.toString();
     flow.escrowBalanceDelta = (escrowAfter - escrowBefore).toString();
+
+    // The countersigning registry refuses every payee action until the payee accepts the registered
+    // terms hash. This is the payee's own transaction, signed with the payee key, exactly as a person
+    // would from their wallet.
+    const accept = await send(payee, registry, encodeFunctionData({ abi: REGISTRY_ABI, functionName: "acceptAgreement", args: [agreementId, policyHash2] }));
+    flow.acceptTx = accept.hash;
 
     let lastAttestation: { attestation: AttestationPayload; signature: Hex } | null = null;
     const outsiderKey = privateKeyToAccount(`0x${"11".repeat(32)}` as Hex);

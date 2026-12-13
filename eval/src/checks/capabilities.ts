@@ -14,7 +14,7 @@
  * the registry, and the bytes the storage network actually serves back.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -26,6 +26,7 @@ import {
   toHex,
   type Hex,
 } from "viem";
+import { createPublicClient, http } from "viem";
 import type { Context } from "../context.ts";
 import type { CriterionResult } from "../types.ts";
 import { excerpt, getLogsChunked, run, short } from "../util.ts";
@@ -127,6 +128,17 @@ export interface PackRead {
   containsEvidencePlaintext: boolean;
 }
 
+export interface ResumeRead {
+  ok: boolean;
+  detail: string;
+  agreementId: string;
+  acceptedInRecord: boolean;
+  chainPackHash: string | null;
+  reads: Array<{ packHash: string | null; commitTx: string | null; artifacts: Array<{ name: string; status: string; blobId: string | null }> }>;
+  identical: boolean;
+  evidence: string[];
+}
+
 export interface CapabilityRead {
   health: Record<string, unknown> | null;
   healthError: string;
@@ -158,6 +170,7 @@ export interface CapabilityRead {
     problems?: string[];
     attempts?: Array<{ n: number; status: string; detail: string; clauses?: number; policyHash?: string; digestMatches?: boolean }>;
   } | null;
+  resume: ResumeRead | null;
   rubricDurability: { ok: boolean; detail: string; evidence: string[] } | null;
   events: {
     registeredTxFrom: string | null;
@@ -223,6 +236,7 @@ async function observe(ctx: Context): Promise<CapabilityRead> {
     recomputedPackHash: null,
     artifacts: [],
     compile: null,
+    resume: null,
     rubricDurability: null,
     events: null,
   };
@@ -254,11 +268,7 @@ async function observe(ctx: Context): Promise<CapabilityRead> {
     read.demoSource = `reused the run this harness recorded at ${new Date(cachedRun.at).toISOString()} (the service allows four runs an hour per address); every chain read and artifact fetch below is fresh`;
   } else {
     try {
-      const res = await fetchJson(
-        `${ctx.deployment.apiBase}/api/demo/run`,
-        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clause: CLAUSE, evidence: EVIDENCE, releaseAmountUsdc: "0.02" }) },
-        600_000,
-      );
+      const res = await postWithRetry(`${ctx.deployment.apiBase}/api/demo/run`, { clause: CLAUSE, evidence: EVIDENCE, releaseAmountUsdc: "0.02" }, 600_000);
       if (res.status >= 400) {
         read.demoError = `POST /api/demo/run -> HTTP ${res.status}: ${excerpt(JSON.stringify(res.body), 400)}`;
       } else {
@@ -518,6 +528,7 @@ async function observe(ctx: Context): Promise<CapabilityRead> {
     read.compile = { ok: false, error: (error as Error).message.slice(0, 300), attempts };
   }
 
+  read.resume = await resumeProbe(ctx);
   read.rubricDurability = await rubricDurability(ctx);
   return read;
 }
@@ -631,6 +642,111 @@ const row = (id: string, group: CriterionResult["group"], text: string, check: s
   evidence: [],
 });
 
+/**
+ * P25 — sealed evidence decrypts byte-exactly. The repository's own proof script creates a fresh Seal
+ * policy object on Sui testnet, fetches the ciphertext from the storage network, decrypts it under the
+ * writer's identity and compares the bytes with the manifest it rebuilds from the same inputs. Only
+ * `byteEqual: true` with matching sha256 counts.
+ */
+async function sealRoundTrip(ctx: Context): Promise<CriterionResult> {
+  const t0 = Date.now();
+  const r = row("P25", "protocol", "Sealed evidence decrypts byte-exactly for the authorised identity", "seal:prove recovers the manifest from the stored ciphertext; sha256 equals the rebuilt original");
+  r.command = "pnpm --filter @mainspring/backend seal:prove";
+  if (process.env.EVAL_SKIP_SEAL === "1") {
+    r.reason = "EVAL_SKIP_SEAL=1";
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+  // The proof signs one Sui testnet transaction as the storage writer, so it needs that key. The
+  // eval reads it from the crew drive when the host has not been given one; no key is ever printed.
+  const keyFile = process.env.EVAL_SUI_KEY_FILE ?? (existsSync(join(process.env.HOME ?? "", ".capy/drive/captain-captain/handoffs/server-keys/sui-writer.key")) ? join(process.env.HOME ?? "", ".capy/drive/captain-captain/handoffs/server-keys/sui-writer.key") : "");
+  if (!keyFile) {
+    r.reason = "no Sui writer key on this machine (set EVAL_SUI_KEY_FILE); seal:prove signs one policy transaction";
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+  // The Sui gRPC simulate call fails transiently under load; one retry, then it is reported as it is.
+  let res = await run("pnpm", ["--filter", "@mainspring/backend", "seal:prove"], { cwd: ctx.root, env: { SUI_KEY_FILE: keyFile }, timeoutMs: 600_000 });
+  if (res.code !== 0) {
+    await new Promise((r) => setTimeout(r, 5000));
+    res = await run("pnpm", ["--filter", "@mainspring/backend", "seal:prove"], { cwd: ctx.root, env: { SUI_KEY_FILE: keyFile }, timeoutMs: 600_000 });
+  }
+  const text = `${res.stdout}\n${res.stderr}`;
+  const start = text.lastIndexOf("\n{");
+  type SealProof = { byteEqual?: boolean; blobId?: string; policyObjectId?: string; policyTx?: string; recovered?: { bytes?: number; sha256?: string }; rebuiltReferenceBytes?: { bytes?: number; sha256?: string }; ciphertext?: { bytes?: number; sha256?: string; http?: number } };
+  let parsed: SealProof | null = null;
+  if (start >= 0) {
+    try {
+      parsed = JSON.parse(text.slice(start + 1)) as SealProof;
+    } catch {
+      parsed = null;
+    }
+  }
+  r.evidence.push(excerpt(`exit ${res.code}\n${text}`, 1200));
+  if (res.code !== 0 || !parsed) {
+    r.observed = `the proof did not complete (exit ${res.code})`;
+    r.reason = excerpt(text, 400);
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+  const ok = parsed.byteEqual === true && Boolean(parsed.recovered?.sha256) && parsed.recovered?.sha256 === parsed.rebuiltReferenceBytes?.sha256;
+  r.observed = `ciphertext ${parsed.ciphertext?.bytes}B from HTTP ${parsed.ciphertext?.http}; recovered ${parsed.recovered?.bytes}B sha256 ${parsed.recovered?.sha256}; rebuilt ${parsed.rebuiltReferenceBytes?.bytes}B sha256 ${parsed.rebuiltReferenceBytes?.sha256}; byteEqual ${parsed.byteEqual}`;
+  return { ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : `byteEqual=${parsed.byteEqual} sha256 match=${parsed.recovered?.sha256 === parsed.rebuiltReferenceBytes?.sha256}`, durationMs: Date.now() - t0 };
+}
+
+/**
+ * P26 — a settlement executed on Arc mainnet. Read-only: this harness holds no mainnet key and sends
+ * nothing there. It reads one agreement the owner already settled and reports the facts the chain
+ * keeps, labelled as one executed run rather than a tested capability.
+ */
+async function mainnetSettlement(ctx: Context): Promise<CriterionResult> {
+  const t0 = Date.now();
+  const r = row("P26", "protocol", "A settlement executed on Arc mainnet", "chain 5042: the named agreement registers, is countersigned, settles and pays out (one executed run, not a tested capability)");
+  const agreementId = (process.env.EVAL_MAINNET_AGREEMENT ?? "0x9816c037bb8ec5777238186ec517692bdce9fae8b8bbc7f85e9668f99238fead") as Hex;
+  // The mainnet deployment is a different registry from the testnet one in the handoff.
+  const registry = (process.env.EVAL_MAINNET_REGISTRY ?? "0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7") as `0x${string}`;
+  const rpc = process.env.EVAL_MAINNET_RPC ?? "https://rpc.mainnet.arc.io";
+  r.command = `eth_chainId + getLogs on ${rpc} at registry ${registry} for ${agreementId} (read-only)`;
+  const client = createPublicClient({ chain: { id: 5042, name: "Arc mainnet", nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } }, transport: http(rpc, { timeout: 30_000 }) });
+  try {
+    const chainId = await client.getChainId();
+    r.evidence.push(`eth_chainId -> ${chainId}; registry under test ${registry}`);
+    if (chainId !== 5042) throw new Error(`expected chain 5042, got ${chainId}`);
+    const head = await client.getBlockNumber();
+    const from = head > 60_000n ? head - 60_000n : 0n;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const readEvents = async <T>(event: any): Promise<T[]> => {
+      const out = await getLogsChunked<T>(
+        (a, b) => client.getLogs({ address: registry, event, args: { agreementId }, fromBlock: a, toBlock: b }) as unknown as Promise<T[]>,
+        from,
+        head,
+        8000n,
+      );
+      if (out.failures.length) r.evidence.push(`windows that failed: ${out.failures.join("; ")}`);
+      return out.logs;
+    };
+    const registered = await readEvents<{ transactionHash: string }>(AGREEMENT_REGISTERED);
+    const accepted = await readEvents<{ transactionHash: string }>(AGREEMENT_ACCEPTED);
+    const releasedLogs = await readEvents<{ args: { released?: bigint; refunded?: bigint; releaseBps?: number; verdictHash?: string }; transactionHash: string }>(STAGE_RELEASED);
+    const released = releasedLogs.at(-1);
+    const agreement = (await client.readContract({ address: registry, abi: ABI, functionName: "agreements", args: [agreementId] })) as readonly [string, string, string, string, number, number, number, bigint, bigint, number, boolean];
+    r.evidence.push(`register tx ${registered[0]?.transactionHash ?? "(none)"}; countersign tx ${accepted[0]?.transactionHash ?? "(none)"}`);
+    r.evidence.push(`agreement: payer ${agreement[0]}, payee ${agreement[1]}, verifier ${agreement[2]}, policyHash ${agreement[3]}, active ${agreement[10]}`);
+    if (released) {
+      const receipt = await client.getTransactionReceipt({ hash: released.transactionHash as Hex }).catch(() => null);
+      r.evidence.push(`settle tx ${released.transactionHash} -> ${receipt ? `${receipt.status} in block ${receipt.blockNumber}` : "not found"}; released ${released.args.released} refunded ${released.args.refunded} at ${released.args.releaseBps} bps, verdictHash ${released.args.verdictHash}`);
+      const pending = await client.readContract({ address: registry, abi: [{ type: "function", name: "pendingWithdrawals", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] }] as const, functionName: "pendingWithdrawals", args: [agreement[1] as `0x${string}`] }).catch(() => null);
+      r.evidence.push(`pendingWithdrawals(payee) -> ${pending ?? "(unread)"}`);
+      const ok = registered.length > 0 && accepted.length > 0 && receipt?.status === "success" && Number(released.args.released) > 0;
+      r.observed = `registered=${registered.length > 0}, countersigned=${accepted.length > 0}, settled ${receipt?.status} at block ${receipt?.blockNumber}, released ${released.args.released} / refunded ${released.args.refunded}`;
+      return { ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : "the mainnet run is missing a registration, a countersignature, a successful settlement or a payout", durationMs: Date.now() - t0 };
+    }
+    r.observed = "no StageReleased on that agreement in the last 60k mainnet blocks";
+    r.reason = "no settlement event found";
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  } catch (error) {
+    r.reason = (error as Error).message.slice(0, 300);
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+}
+
 export async function protocolCapabilityChecks(ctx: Context): Promise<CriterionResult[]> {
   const t0 = Date.now();
   const read = await capabilityProbe(ctx);
@@ -724,6 +840,23 @@ export async function protocolCapabilityChecks(ctx: Context): Promise<CriterionR
   }
   results.push(r22);
 
+  // P24 — a countersigned run survives a reload.
+  const r24 = row("P24", "protocol", "A countersigned run survives a reload", "resume the recorded run twice after acceptance: the committed pack hash equals documentPack(id) and all three artifact references are intact");
+  r24.command = `POST /api/demo/run {awaitSignature:true}; POST /api/demo/agreements/:id/acceptance; GET /api/demo/agreements/:id twice; eth_call documentPack(id)`;
+  if (!read.resume) {
+    r24.reason = "the resume probe did not run";
+  } else {
+    r24.evidence.push(...read.resume.evidence);
+    r24.observed = read.resume.detail;
+    r24.verdict = read.resume.ok ? "pass" : read.resume.detail && /EVAL_SKIP|HTTP 429|HTTP 5\d\d/.test(read.resume.detail) ? "blocked" : "fail";
+    if (r24.verdict !== "pass") r24.reason = read.resume.detail;
+  }
+  results.push(r24);
+
+  // P25, P26 — the Seal round trip and the one mainnet settlement.
+  results.push(await sealRoundTrip(ctx));
+  results.push(await mainnetSettlement(ctx));
+
   // P23 — the network split.
   const r23 = row("P23", "protocol", "Storage is Walrus mainnet while Seal stays on Sui testnet", "/health storage.network=mainnet, storage.seal.network=testnet; a stored artifact reads back from the mainnet aggregator");
   const health = read.health as { storage?: { network?: string; label?: string; aggregator?: string; seal?: { network?: string; rpc?: string } } } | null;
@@ -747,6 +880,133 @@ export async function protocolCapabilityChecks(ctx: Context): Promise<CriterionR
 
   for (const r of results) r.durationMs = Math.round((Date.now() - t0) / results.length);
   return results;
+}
+
+/**
+ * S8 — the sealed flag is derived from what was written, not from intent. An artifact is honest when
+ * `sealed: true` accompanies bytes that are ciphertext (they do not hash to the plaintext commitment)
+ * and `sealed: false` accompanies bytes that are the plaintext. A flag that contradicts its bytes is
+ * the defect: it is the difference between "we seal" and "we say we seal".
+ */
+async function sealedHonesty(ctx: Context): Promise<CriterionResult> {
+  const t0 = Date.now();
+  const read = await capabilityProbe(ctx);
+  const r = row("S8", "security", "The sealed flag is derived from what was written", "the artifact's sealed flag agrees with the stored bytes (plaintext vs ciphertext)");
+  r.command = "compare each artifact's sealed flag with the bytes its readUrl serves";
+  const evidenceArt = read.demo?.pack?.artifacts.find((a) => a.name === "evidence");
+  const wire = read.artifacts.find((a) => a.name === "evidence");
+  if (!evidenceArt) {
+    r.reason = `no evidence artifact in the pack (${read.demoError || "demo run did not complete"})`;
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+  r.evidence.push(`evidence artifact: sealed=${evidenceArt.sealed} status=${evidenceArt.status} reason=${evidenceArt.reason ?? "(none)"}`);
+  if (!wire?.stored) {
+    r.observed = `the flag is ${evidenceArt.sealed} but no stored bytes were served this run (${evidenceArt.status})`;
+    r.reason = `no stored bytes to compare the flag with (write ${evidenceArt.status})`;
+    return { ...r, verdict: "blocked", durationMs: Date.now() - t0 };
+  }
+  const isPlaintext = wire.containsEvidencePlaintext || wire.keccakLocal.toLowerCase() === evidenceArt.hash.toLowerCase();
+  r.evidence.push(`stored bytes: ${wire.bytes}B, keccak ${wire.keccakLocal}, equals the plaintext commitment ${wire.keccakLocal.toLowerCase() === evidenceArt.hash.toLowerCase()}, contains the plaintext ${wire.containsEvidencePlaintext}`);
+  const honest = evidenceArt.sealed ? !isPlaintext : isPlaintext;
+  r.observed = `sealed=${evidenceArt.sealed}, stored bytes are ${isPlaintext ? "plaintext" : "ciphertext"} — flag ${honest ? "agrees with" : "contradicts"} the bytes`;
+  return { ...r, verdict: honest ? "pass" : "fail", reason: honest ? undefined : `sealed=${evidenceArt.sealed} but the bytes are ${isPlaintext ? "plaintext" : "ciphertext"}`, durationMs: Date.now() - t0 };
+}
+
+/**
+ * P24 — a countersigned run survives a reload. One run stops at the payee's signature, the payee
+ * signs, and the run is then loaded twice from the service. Both loads must carry the committed pack
+ * hash, the commit transaction and every stored artifact's blob id, and the hash must be the one Arc
+ * holds. This is the read for the regression in #36: a resumed page that rebuilt the pack from the
+ * evidence artifact alone answered with a zero hash and lost the other two blob ids.
+ */
+/** A 5xx from the service is infrastructure, not a verdict: one retry, then say so. */
+async function postWithRetry(url: string, body: unknown, timeoutMs: number, attempts = 3): Promise<{ status: number; body: unknown }> {
+  let res = await fetchJson(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, timeoutMs);
+  // The service signs with a shared key and races its own nonce when two runs overlap
+  // ("replacement transaction underpriced"). That is its defect, not a verdict: space the attempts.
+  for (let attempt = 1; attempt < attempts && res.status >= 500; attempt++) {
+    await new Promise((r) => setTimeout(r, 10_000 * attempt));
+    res = await fetchJson(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, timeoutMs);
+  }
+  return res;
+}
+
+async function resumeProbe(ctx: Context): Promise<ResumeRead> {
+  const read: ResumeRead = { ok: false, detail: "", agreementId: "", acceptedInRecord: false, chainPackHash: null, reads: [], identical: false, evidence: [] };
+  if (process.env.EVAL_SKIP_RESUME === "1") {
+    read.detail = "EVAL_SKIP_RESUME=1";
+    return read;
+  }
+  try {
+    // Let the previous run's last transaction mine before the service takes a new nonce.
+    await new Promise((r) => setTimeout(r, 12_000));
+    const created = await postWithRetry(`${ctx.deployment.apiBase}/api/demo/run`, { clause: CLAUSE, evidence: EVIDENCE, releaseAmountUsdc: "0.02", awaitSignature: true }, 420_000);
+    if (created.status >= 400) {
+      read.detail = `POST /api/demo/run (awaitSignature) -> HTTP ${created.status}: ${excerpt(JSON.stringify(created.body), 300)}`;
+      return read;
+    }
+    const body = created.body as { agreementId?: string; awaitingAcceptance?: boolean; actors?: { payee?: string } };
+    read.agreementId = body.agreementId ?? "";
+    const payee = body.actors?.payee ?? "";
+    read.evidence.push(`run parked at ${read.agreementId} awaiting the payee's signature: ${Boolean(body.awaitingAcceptance)} (payee ${payee || "(none)"})`);
+    if (!read.agreementId) {
+      read.detail = "the service returned no agreement id";
+      return read;
+    }
+
+    // The endpoint records the payee's signature and then completes the run with the payee's key, so
+    // the request names the signer and the service refuses anyone else.
+    const accepted = await postWithRetry(`${ctx.deployment.apiBase}/api/demo/agreements/${read.agreementId}/acceptance`, { signer: payee, decision: "accept" }, 420_000);
+    read.evidence.push(`POST /api/demo/agreements/${read.agreementId}/acceptance -> HTTP ${accepted.status}`);
+    if (accepted.status >= 400) {
+      read.detail = `the payee could not countersign: HTTP ${accepted.status} ${excerpt(JSON.stringify(accepted.body), 200)}`;
+      return read;
+    }
+
+    type Load = { acceptance?: { state?: string; txHash?: string }; pack?: { packHash?: string | null; commitTx?: string | null; artifacts?: Array<{ name: string; status: string; blobId: string | null }> } };
+    for (const n of [1, 2]) {
+      const load = await fetchJson(`${ctx.deployment.apiBase}/api/demo/agreements/${read.agreementId}`, {}, 120_000);
+      if (load.status >= 400) {
+        read.detail = `load ${n} -> HTTP ${load.status}: ${excerpt(JSON.stringify(load.body), 200)}`;
+        return read;
+      }
+      const l = load.body as Load;
+      if (l.acceptance?.state === "accepted") read.acceptedInRecord = true;
+      read.reads.push({
+        packHash: l.pack?.packHash ?? null,
+        commitTx: l.pack?.commitTx ?? null,
+        artifacts: (l.pack?.artifacts ?? []).map((a) => ({ name: a.name, status: a.status, blobId: a.blobId })),
+      });
+      read.evidence.push(`load ${n}: acceptance ${l.acceptance?.state ?? "(none)"} tx ${l.acceptance?.txHash ?? "(none)"}; packHash ${l.pack?.packHash ?? "(none)"}; commitTx ${l.pack?.commitTx ?? "(none)"}; artifacts ${(l.pack?.artifacts ?? []).map((a) => `${a.name}:${a.status}:${a.blobId ?? "-"}`).join(", ") || "(none)"}`);
+    }
+
+    read.chainPackHash = (await ctx.arc
+      .readContract({ address: ctx.deployment.registry, abi: ABI, functionName: "documentPack", args: [read.agreementId as Hex] })
+      .catch(() => null)) as string | null;
+    read.evidence.push(`eth_call documentPack(${read.agreementId}) -> ${read.chainPackHash ?? "(read failed)"}`);
+
+    const [a, b] = read.reads;
+    const same = Boolean(a && b) && JSON.stringify(a) === JSON.stringify(b);
+    read.identical = same;
+    const live = a?.artifacts.filter((art) => art.status === "stored") ?? [];
+    const hashAgrees = Boolean(a?.packHash) && Boolean(read.chainPackHash) && String(a?.packHash ?? "").toLowerCase() === String(read.chainPackHash).toLowerCase();
+    const blobsKept = live.length > 0 && live.every((art) => Boolean(art.blobId)) && (b?.artifacts ?? []).filter((art) => art.status === "stored").every((art) => Boolean(art.blobId));
+    read.ok = Boolean(a?.packHash) && hashAgrees && same && blobsKept && read.acceptedInRecord;
+    read.detail = read.ok
+      ? `two loads after countersign agree; packHash equals documentPack(id); ${live.length} stored artifacts keep their blob ids`
+      : !a?.packHash
+        ? "a load after countersign carries no pack hash"
+        : !hashAgrees
+          ? `the loaded pack hash ${a?.packHash ?? "(none)"} is not documentPack(id) ${read.chainPackHash ?? "(unread)"}`
+          : !same
+            ? "the two loads disagree"
+            : !blobsKept
+              ? "a stored artifact lost its blob id across the reload"
+              : "the acceptance record did not survive the reload";
+  } catch (error) {
+    read.detail = (error as Error).message.slice(0, 300);
+  }
+  return read;
 }
 
 /**
@@ -828,15 +1088,15 @@ export async function liveFlowChecks(ctx: Context): Promise<CriterionResult[]> {
 }
 
 export async function securityCapabilityChecks(ctx: Context): Promise<CriterionResult[]> {
+  const [read, honesty] = await Promise.all([capabilityProbe(ctx), sealedHonesty(ctx)]);
   const t0 = Date.now();
-  const read = await capabilityProbe(ctx);
   const r = row("S7", "security", "Evidence is sealed before it reaches public storage", "evidence artifact marked sealed; stored bytes do not contain the plaintext");
   r.command = `GET the evidence artifact's readUrl and search the bytes for the submitted text`;
   const evidence = read.demo?.pack?.artifacts.find((a) => a.name === "evidence");
   const wire = read.artifacts.find((a) => a.name === "evidence");
   if (!evidence) {
     r.reason = `no evidence artifact in the pack (${read.demoError || "demo run did not complete"})`;
-    return [{ ...r, verdict: "blocked", durationMs: Date.now() - t0 }];
+    return [{ ...r, verdict: "blocked", durationMs: Date.now() - t0 }, honesty];
   }
   r.evidence.push(`evidence artifact: sealed=${evidence.sealed} status=${evidence.status} storage=${evidence.storage} blob=${evidence.blobId} reason=${evidence.reason ?? "(none)"}`);
   if (evidence.status === "stored" && wire) {
@@ -844,9 +1104,11 @@ export async function securityCapabilityChecks(ctx: Context): Promise<CriterionR
     r.evidence.push(`plaintext "${EVIDENCE}" appears in the stored bytes: ${wire.containsEvidencePlaintext}`);
     r.observed = `sealed=${evidence.sealed}, ciphertext ${wire.bytes}B, plaintext present=${wire.containsEvidencePlaintext}`;
     const ok = evidence.sealed && !wire.containsEvidencePlaintext && wire.bytes > 0;
-    return [{ ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : `sealed=${evidence.sealed} plaintextInStorage=${wire.containsEvidencePlaintext}`, durationMs: Date.now() - t0 }];
+    return [{ ...r, verdict: ok ? "pass" : "fail", reason: ok ? undefined : `sealed=${evidence.sealed} plaintextInStorage=${wire.containsEvidencePlaintext}`, durationMs: Date.now() - t0 }, honesty];
   }
   r.observed = `the pack marks the evidence sealed=${evidence.sealed} but the write is ${evidence.status} (${evidence.reason ?? "no reason given"})`;
-  r.reason = `no stored ciphertext to inspect: the evidence write is ${evidence.status}`;
-  return [{ ...r, verdict: evidence.sealed ? "blocked" : "fail", durationMs: Date.now() - t0 }];
+  // Nothing reached storage, so there are no bytes to judge. That is unmeasured, not a fail: the
+  // failure here is the write, and saying "unsealed" about bytes that do not exist would be a guess.
+  r.reason = `no stored bytes to inspect: the evidence write is ${evidence.status} — ${evidence.reason ?? "no reason given"}`;
+  return [{ ...r, verdict: "blocked", durationMs: Date.now() - t0 }, honesty];
 }

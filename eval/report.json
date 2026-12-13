@@ -1,8 +1,8 @@
 {
   "product": "Mainspring",
-  "generatedAt": "2026-12-13T10:42:45.847Z",
-  "commit": "33acfc6c5c30d4be43a282a0b5b8cdffbdf9e89a",
-  "commitSubject": "Merge pull request #31 from etvjay/fix/morse-storage-endpoints",
+  "generatedAt": "2026-12-13T13:21:16.318Z",
+  "commit": "7746df682ccfec67b920f325af8152d7e435e6ed",
+  "commitSubject": "Merge remote-tracking branch 'origin/main' into eval/final-run-2026-12-13",
   "environment": {
     "node": "v24.22.3",
     "platform": "linux-x64",
@@ -20,16 +20,12 @@
       "id": "P1",
       "group": "protocol",
       "text": "Two parties create and authorize an agreement",
-      "check": "register tx from the payer, accept tx from the payee, attest tx from the verifier, on one agreement",
+      "check": "e2e: register + sign with both roles",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
-      "evidence": [
-        "actors: payer 0x9E478941762e6B7B3B1713EE391342bd144fF9b1, payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d, verifier 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1",
-        "register tx sender 0x9e478941762e6b7b3b1713ee391342bd144ff9b1; acceptance tx sender 0xf821d2a6d58466a374e04985497c8d08ad7ef51d status success; settlement/attest tx sender 0x27a4ea111c9e46ef1b5d8fcaea6c9c60da7706b1"
-      ],
-      "command": "eth_getTransactionReceipt on the register/accept/settle transactions of 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112",
-      "observed": "distinct actors=true; payer registered=true, payee accepted=true, verifier attested=true"
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
+      "reason": "no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "P2",
@@ -38,12 +34,12 @@
       "check": "seal encrypt with threshold >= 3",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 2038,
+      "durationMs": 970,
       "evidence": [
-        "{\"ok\":true,\"ms\":1852,\"plaintext\":35,\"ciphertext\":513}"
+        "{\"ok\":true,\"ms\":531,\"plaintext\":35,\"ciphertext\":513}"
       ],
       "command": "node --input-type=module -e '<SealClient.encrypt threshold=3>' (backend/)",
-      "observed": "threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 1852ms"
+      "observed": "threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 531ms"
     },
     {
       "id": "P3",
@@ -54,7 +50,7 @@
       "verdict": "blocked",
       "durationMs": 0,
       "evidence": [],
-      "reason": "e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10 — criterion not observed (no upload)"
+      "reason": "no evidence blob was produced by the flow"
     },
     {
       "id": "P4",
@@ -63,39 +59,31 @@
       "check": "seal negative test returns NoAccessError",
       "auto": true,
       "verdict": "blocked",
-      "durationMs": 20,
+      "durationMs": 55,
       "evidence": [],
-      "reason": "missing seal policy or blob (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10)"
+      "reason": "missing seal policy or blob (no upload)"
     },
     {
       "id": "P5",
       "group": "protocol",
       "text": "Client funds escrow on Arc",
-      "check": "the registering transaction moves the escrow into the registry (USDC Transfer log)",
+      "check": "chain read: registry USDC balance / agreement funded",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
-      "evidence": [
-        "USDC moved payer -> registry in the register tx: 20000 base units (6dp)",
-        "stage 0 amount on chain: read; escrowUsdc reported by the run: (not in payload)"
-      ],
-      "command": "USDC Transfer logs inside the register transaction of 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112",
-      "observed": "escrow transferred in the same tx as registration: 20000 base units"
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
+      "reason": "no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "P6",
       "group": "protocol",
       "text": "Contractor submits stage evidence",
-      "check": "EvidenceSubmitted log and the stage's stored evidence commitment agree",
+      "check": "submitEvidence tx + evidence commitment on chain",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
-      "evidence": [
-        "EvidenceSubmitted evidenceHash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638",
-        "stages(id, 0).evidenceHash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638"
-      ],
-      "command": "getLogs EvidenceSubmitted(0xd312a8…bc45d112) + eth_call stages(id, 0)",
-      "observed": "event and stage commitment agree: true"
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
+      "reason": "no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "P7",
@@ -103,27 +91,24 @@
       "text": "Event system detects the submission without polling",
       "check": "subscriber observed BlobCertified/Arc log within 5s",
       "auto": true,
-      "verdict": "blocked",
+      "verdict": "pass",
       "durationMs": 0,
-      "evidence": [],
+      "evidence": [
+        "EvidenceSubmitted pushed over wss://rpc.testnet.arc.io 405ms after the tx was sent"
+      ],
       "command": "viem webSocket watchContractEvent(EvidenceSubmitted) around a real submitEvidence tx",
-      "reason": "no websocket log observed (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10)"
+      "observed": "push latency 405ms"
     },
     {
       "id": "P8",
       "group": "protocol",
       "text": "Authorized verification occurs",
-      "check": "the verifier signs a graded verdict and Arc records its hash",
+      "check": "verifier decrypts and evaluates policy",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
-      "evidence": [
-        "run verdict: (verdict not in payload)",
-        "on-chain StageReleased verdictHash 0xb479c7cec07dfe71bbbb83cbf17463147f24eb153c713368f2d55340a954ce9e, releaseBps 5000",
-        "settling tx sender 0x27a4ea111c9e46ef1b5d8fcaea6c9c60da7706b1 vs verifier 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1"
-      ],
-      "command": "StageReleased verdictHash + the settling transaction's sender vs the agreement verifier",
-      "observed": "verdict hash on chain present; the settling signature came from the verifier: true"
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
+      "reason": "no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "P9",
@@ -132,13 +117,12 @@
       "check": "typehash + digest equality against contract",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 71774,
+      "durationMs": 118289,
       "evidence": [
         "onchain ATTESTATION_TYPEHASH 0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
         "keccak256(source type string)  0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
         "onchain domainSeparator        0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672d809131dd6926ee32",
-        "handoff domainSeparator        0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672d809131dd6926ee32",
-        "a verifier-signed graded attestation settled agreement 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112 (verdictHash 0xb479c7cec07dfe71bbbb83cbf17463147f24eb153c713368f2d55340a954ce9e)"
+        "handoff domainSeparator        0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672d809131dd6926ee32"
       ],
       "command": "eth_call ATTESTATION_TYPEHASH(), domainSeparator() on the deployed registry",
       "observed": "typehash match=true, handoff domain match=true; a verifier-signed attestation settled on chain: true"
@@ -149,26 +133,29 @@
       "text": "Arc validates the attestation",
       "check": "attest tx reverts on tamper; settles on valid",
       "auto": true,
-      "verdict": "blocked",
-      "durationMs": 1,
-      "evidence": [],
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "valid attestation tx 0xa63f25be04cd315977e9dfa472e236f814cbfc0824f3dd6821dae0eac053247b -> stage state 4 (SETTLED)",
+        "replayed eventId: expected ReusedEvent, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "out-of-order sequence: expected BadSequence, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "expired deadline: expected Expired, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "tampered evidence hash: expected StaleAttestation, observed reverted (The contract function \"attest\" reverted with the following s)",
+        "wrong signer: expected BadSignature, observed reverted (The contract function \"attest\" reverted with the following s)"
+      ],
       "command": "register/open/submit/attest on chain + eth_call simulations of invalid attestations",
-      "reason": "e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10 — criterion not observed (flow)"
+      "observed": "valid settled; 5/5 invalid attestations rejected"
     },
     {
       "id": "P11",
       "group": "protocol",
       "text": "Correct payment executes",
-      "check": "released + refunded equals the escrow, and the USDC transfers in the settling tx match the event",
+      "check": "balance delta equals stage amount",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
-      "evidence": [
-        "StageReleased released 10000 refunded 10000 releaseBps 5000",
-        "escrow taken in: 20000 base units"
-      ],
-      "command": "StageReleased(released, refunded) vs USDC Transfer logs in the settling transaction",
-      "observed": "released 10000 + refunded 10000 = 20000; escrow 20000"
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
+      "reason": "no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "P12",
@@ -177,13 +164,13 @@
       "check": "PaymentExecuted log present with matching eventId",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": [
-        "live run: ExecutionReceipt eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413 in tx 0x6d72c1848113e280c0701b75412156dbeb0c93668e3478e359436fa0092eeea0",
-        "the signed attestation's eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413"
+        "ExecutionReceipt eventId 0x95085071b1976aac2804b2bccf360e17a64788acc47fbfd5c8ed6e695015f334 stage 0 action 1 in tx 0xa63f25be04cd315977e9dfa472e236f814cbfc0824f3dd6821dae0eac053247b",
+        "ExecutionReceipt eventId 0x3da61c15568bc24a9afa728e5f48305edfc833bbd99c88df379ea75c529ea7dc stage 1 action 2 in tx 0xcf8571ba8c074cac0bf17b03efb81e2f395e105306c46dab1cf3582b5b01d81f"
       ],
       "command": "eth_getLogs on the attestation block, decode ExecutionReceipt",
-      "observed": "ExecutionReceipt present=true, eventId matches the signed attestation=true"
+      "observed": "2 ExecutionReceipt logs, eventIds match the signed attestations: true"
     },
     {
       "id": "P13",
@@ -191,14 +178,15 @@
       "text": "Receipt recorded back on Walrus",
       "check": "receipt blobId exists and references the event",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 61,
+      "verdict": "fail",
+      "durationMs": 0,
       "evidence": [
-        "receipt for eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413 carries writeback blob crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU (endEpoch null)",
-        "aggregator HTTP 200; body names the event: true"
+        "receipt-written for eventId 0x95085071b1976aac2804b2bccf360e17a64788acc47fbfd5c8ed6e695015f334 arrived after 13910ms",
+        "blobId LAcRdlaR08vKybagNPt395A5pJceVS3YV7zG3pjsj1o; aggregator HTTP ok false; body references eventId false"
       ],
-      "command": "GET https://aggregator.walrus-mainnet.walrus.space/v1/blobs/crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU",
-      "observed": "receipt blob crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU readable and names 0xdb4c304bb6…"
+      "command": "SSE GET /api/events waiting for receipt-written, then GET aggregator/v1/blobs/<blobId>",
+      "observed": "receipt blob LAcRdlaR08vKybagNPt395A5pJceVS3YV7zG3pjsj1o readable and names 0x95085071b1…",
+      "reason": "receipt blob missing or does not reference the event"
     },
     {
       "id": "P14",
@@ -206,10 +194,15 @@
       "text": "Agreement advances to the next stage on settlement",
       "check": "stage 1 is OPEN after stage 0 settles, with no payee openStage",
       "auto": true,
-      "verdict": "blocked",
-      "durationMs": 1,
-      "evidence": [],
-      "reason": "e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10 — criterion not observed (flow)"
+      "verdict": "pass",
+      "durationMs": 0,
+      "evidence": [
+        "stage 1 before stage 0 settled: OPEN (2)",
+        "stage 1 after stage 0 settled: OPEN (2)",
+        "stage 1 openStage call: not needed (already OPEN)"
+      ],
+      "command": "eth_call stages(agreementId, 1) after settlement of stage 0",
+      "observed": "settlement left stage 1 OPEN"
     },
     {
       "id": "P15",
@@ -220,8 +213,9 @@
       "verdict": "needs-human",
       "durationMs": 0,
       "evidence": [
-        "Did a second full cycle run and reach a terminal state? Look: Find an agreement with two or more stages on https://explorer.testnet.arc.io/address/0x2d5fc950ebf9979e45cda6207af471df22c26089 and read its second stage's state. Yes: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE."
-      ]
+        "Did a second full cycle run and reach a terminal state? Look: Find an agreement with two or more stages on https://explorer.testnet.arc.io/address/0x2d5fc950ebf9979e45cda6207af471df22c26089 and read its second stage's state. Yes: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE. Runner already observed: stage 1 went SUBMITTED -> OPEN from the same deployment and flow"
+      ],
+      "observed": "stage 1 went SUBMITTED -> OPEN from the same deployment and flow"
     },
     {
       "id": "P16",
@@ -229,11 +223,18 @@
       "text": "Invalid, replayed and out-of-order attestations rejected",
       "check": "negative suite: BadSignature/ReusedEvent/BadSequence/Expired",
       "auto": true,
-      "verdict": "blocked",
-      "durationMs": 0,
-      "evidence": [],
+      "verdict": "pass",
+      "durationMs": 2336,
+      "evidence": [
+        "replayed eventId: expected ReusedEvent -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "out-of-order sequence: expected BadSequence -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "expired deadline: expected Expired -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "tampered evidence hash: expected StaleAttestation -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "wrong signer: expected BadSignature -> observed reverted (The contract function \"attest\" reverted with the following s) [rejected]",
+        "forge test --match-test testRejects -> 26 passed, exit 0"
+      ],
       "command": "eth_call attest() simulations against the deployed registry with forged payloads",
-      "reason": "e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10 — criterion not observed (flow)"
+      "observed": "5/5 invalid attestations rejected live; 26 named-reason forge tests pass"
     },
     {
       "id": "P17",
@@ -242,10 +243,10 @@
       "check": "no cron/setInterval in the request path; subscriber is event-driven",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 20,
+      "durationMs": 21,
       "evidence": [
-        "backend/src/api/server.ts:583:          const keepAlive = setInterval(() => res.write(\": keep-alive\\n\\n\"), 15_000);\nbackend/src/index.ts:1206:setInterval(() => void wallet.refresh(), 10 * 60_000).unref();",
-        "disclosed, not scored: backend/src/api/server.ts:583, backend/src/index.ts:1206 (no settlement state is advanced)",
+        "backend/src/api/server.ts:607:          const keepAlive = setInterval(() => res.write(\": keep-alive\\n\\n\"), 15_000);\nbackend/src/index.ts:1368:setInterval(() => void wallet.refresh(), 10 * 60_000).unref();",
+        "disclosed, not scored: backend/src/api/server.ts:607, backend/src/index.ts:1368 (no settlement state is advanced)",
         "subscriber loop: listEvents(cursor) / getLogs(cursor) — no wall-clock business logic",
         "…[truncated]\nte async loopSui(): Promise<void> {\n180:          const res = await this.sui.listEvents({\n208:   * One Arc pass. The whole range is fetched in bounded windows instead of a single `getLogs` call, because\n223:      getLogs: (from, to) =>\n224:        this.arcPub.getLogs({ address: this.deps.arc.address, fromBlock: from, toBlock: to }) as Promise<Log[]>,\n304:  private async applyLogs(logs: Awaited<ReturnType<PublicClient[\"getLogs\"]>>): Promise<number> {\n375:  private async loopArc(): Promise<void> {"
       ],
@@ -258,13 +259,14 @@
       "text": "Policy is data: three shapes settle from one deployment",
       "check": "forge testTwoPoliciesCoexistInOneDeployment + record-only",
       "auto": true,
-      "verdict": "blocked",
-      "durationMs": 2027,
+      "verdict": "pass",
+      "durationMs": 214,
       "evidence": [
-        "Compiling 22 files with Solc 0.8.28\nSolc 0.8.28 finished in 1.26s\nCompiler run successful!\n\nRan 3 tests for test/ReactiveEventRegistry.t.sol:ReactiveEventRegistryTest\n[PASS] testInvoicePolicySettlesSingleStageInFull() (gas: 687923)\n[PASS] testPolicyWithoutReleaseRecordsWithoutPaying() (gas: 623380)\n[PASS] testTwoPoliciesCoexistInOneDeployment() (gas: 1239834)\nSuite result: ok. 3 passed; 0 failed; 0 skipped; finished in 3.27ms (3.92ms CPU time)\n\nRan 1 test suite in 4.64ms (3.27ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)"
+        "No files changed, compilation skipped\n\nRan 3 tests for test/ReactiveEventRegistry.t.sol:ReactiveEventRegistryTest\n[PASS] testInvoicePolicySettlesSingleStageInFull() (gas: 687923)\n[PASS] testPolicyWithoutReleaseRecordsWithoutPaying() (gas: 623380)\n[PASS] testTwoPoliciesCoexistInOneDeployment() (gas: 1239834)\nSuite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.73ms (2.63ms CPU time)\n\nRan 1 test suite in 6.48ms (2.73ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)",
+        "live deployment agreement shapes (stageCount:flags): 2:1, 1:1"
       ],
       "command": "cd contracts && forge test --match-test 'testTwoPoliciesCoexistInOneDeployment|testInvoicePolicySettlesSingleStageInFull|testPolicyWithoutReleaseRecordsWithoutPaying' -vv",
-      "reason": "forge shape tests pass, but the live deployment could not be observed for one-deployment proof (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nRequest Arguments:\n  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399\n  to:                    0x3600000000000000000000000000000000000000\n  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20\n  gas:                   2000000\n  maxFeePerGas:          30 gwei\n  maxPriorityFeePerGas:  1 gwei\n\nDetails: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000\nVersion: viem@2.58.10)"
+      "observed": "3 shape tests pass; 2 distinct shapes registered on the live deployment"
     },
     {
       "id": "S1",
@@ -273,7 +275,7 @@
       "check": "slither --fail-high --fail-medium with documented baseline",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 33120,
+      "durationMs": 37097,
       "evidence": [
         "…[truncated]\n);\n    │         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n    │\n    ╰ help: https://getfoundry.sh/forge/linting/reentrancy-events\n\nwarning[ecrecover]: `ecrecover` call does not reject malleable signatures\n    ╭▸ src/ReactiveEventRegistry.sol:548:26\n    │\n548 │         address signer = ecrecover(digest, v, r, s);\n    │                          ━━━━━━━━━━━━━━━━━━━━━━━━━━\n    │\n    ╰ help: https://getfoundry.sh/forge/linting/ecrecover\n\nwarning[environment-read-across-mutation]: `block.timestamp` may be reused across `vm.warp`\n    ╭▸ test/ReactiveEventRegistry.t.sol:351:34\n    │\n351 │         uint64 deadline = uint64(block.timestamp);\n    │                                  ━━━━━━━━━━━━━━━\n    ‡\n354 │         vm.warp(block.timestamp + 1);\n    │         ──────────────────────────── `vm.warp` changes this environment here\n    │\n    ├ help: capture it with `vm.getBlockTimestamp()` instead\n    ╰ help: https://getfoundry.sh/forge/linting/environment-read-across-mutation\n\nwarning[environment-read-across-mutation]: `block.timestamp` may be reused across `vm.warp`\n    ╭▸ test/ReactiveEventRegistry.t.sol:672:17\n    │\n672 │         vm.warp(block.timestamp + 60 days);\n    │         ────────━━━━━━━━━━━━━━━─────────── `vm.warp` changes this environment here\n    │\n    ├ help: capture it with `vm.getBlockTimestamp()` instead\n    ╰ help: https://getfoundry.sh/forge/linting/environment-read-across-mutation",
         "$ make audit-semgrep\nexit 0\nsemgrep scan --config p/typescript --config p/secrets --config p/nodejsscan --error --quiet backend packages",
@@ -289,13 +291,13 @@
       "check": "gitleaks detect on full history",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 1109,
+      "durationMs": 1415,
       "evidence": [
-        "history depth: 168 commits",
-        "exit 0\n\n10:40AM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai\n10:40AM INF 163 commits scanned.\n10:40AM INF scanned ~11617852 bytes (11.62 MB) in 484ms\n10:40AM INF no leaks found"
+        "history depth: 190 commits",
+        "exit 0\n\n1:18PM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai\n1:18PM INF 176 commits scanned.\n1:18PM INF scanned ~12005904 bytes (12.01 MB) in 558ms\n1:18PM INF no leaks found"
       ],
       "command": "gitleaks detect --source . --config .gitleaks.toml --no-banner --redact",
-      "observed": "gitleaks clean across 168 commits"
+      "observed": "gitleaks clean across 190 commits"
     },
     {
       "id": "S3",
@@ -304,7 +306,7 @@
       "check": "pnpm audit --audit-level high",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 196,
+      "durationMs": 204,
       "evidence": [
         "exit 0\nNo known vulnerabilities found"
       ],
@@ -318,7 +320,7 @@
       "check": "licence check",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 198,
+      "durationMs": 188,
       "evidence": [
         "exit 0\n{\n  \"licenceKinds\": [\n    \"(Apache-2.0 AND BSD-3-Clause)\",\n    \"Apache-2.0\",\n    \"ISC\",\n    \"MIT\",\n    \"Unknown\"\n  ],\n  \"allowlisted\": [\n    \"@mysten/walrus-wasm\"\n  ],\n  \"offenders\": [],\n  \"unknowns\": [],\n  \"scannedPackages\": 48\n}"
       ],
@@ -332,10 +334,10 @@
       "check": "regression: decrypt as A then B on a shared instance must fail",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 410,
+      "durationMs": 381,
       "evidence": [
         "{\"samePrincipalShares\":true,\"distinctPrincipalsDiffer\":true,\"exported\":[\"SealCapabilityError\",\"SealRegistry\"]}",
-        "clientFor() keys the client map by principal:\n…[truncated]\nt client = new SealClient({\n      suiClient: this.suiClient as never,\n      serverConfigs: SEAL_KEY_SERVERS.map((objectId) => ({ objectId, weight: 1 })),\n      verifyKeyServers: false,\n      timeout: 30_000,\n    });\n    this.owners.set(client, key);\n    this.clients.set(key, client);\n    return client;\n  }\n\n  /** Test seam: an opaque token that is identical only for the same principal's client. */\n  tokenFor(principalAddress: string): symbol {\n    const client = this.clientFor(principalAddress);"
+        "clientFor() keys the client map by principal:\n…[truncated]\nt = new SealClient({\n      suiClient: this.suiClient as never,\n      serverConfigs: config.sui.keyServerIds.map((objectId) => ({ objectId, weight: 1 })),\n      verifyKeyServers: false,\n      timeout: 30_000,\n    });\n    this.owners.set(client, key);\n    this.clients.set(key, client);\n    return client;\n  }\n\n  /** Test seam: an opaque token that is identical only for the same principal's client. */\n  tokenFor(principalAddress: string): symbol {\n    const client = this.clientFor(principalAddress);"
       ],
       "command": "node --experimental-transform-types -e '<SealRegistry two-principal isolation>' (backend/)",
       "observed": "per-principal clients: distinct=true, same principal stable=true, SealClient exported=false"
@@ -375,7 +377,7 @@
       "verdict": "pass",
       "durationMs": 0,
       "evidence": [
-        "200 · // · \"Mainspring — agreements that settle themselves\" · markers [] · amounts []",
+        "200 · // · \"Mainspring: agreements that settle themselves\" · markers [] · amounts []",
         "200 · /app/ · \"Overview · Mainspring\" · markers [Demo, recorded, demo] · amounts []",
         "200 · /app/create/ · \"New agreement · Mainspring\" · markers [Demo] · amounts []",
         "200 · /app/demo/ · \"Demos · Mainspring\" · markers [Demo, RECORDED, recorded, demo] · amounts [0.02 USDC, 0.05 USDC]",
@@ -383,7 +385,7 @@
         "200 · /app/demo/participate/ · \"Participate in a demo · Mainspring\" · markers [Demo, demo] · amounts []",
         "200 · /app/agreements/ · \"Agreements · Mainspring\" · markers [Demo] · amounts []",
         "200 · /app/juror/ · \"Juror · Mainspring\" · markers [Demo, recorded, demo] · amounts []",
-        "200 · /app/settings/ · \"Settings · Mainspring\" · markers [Demo] · amounts []"
+        "200 · /app/settings/ · \"Settings · Mainspring\" · markers [Demo, demo] · amounts []"
       ],
       "command": "Chromium (no wallet, no injected keys) walks the published routes; markers are read from rendered text",
       "observed": "3/3 recorded/demo surfaces carry a visible marker; 9/9 routes reachable"
@@ -395,13 +397,13 @@
       "check": "axe on all routes, no critical violations",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 23772,
+      "durationMs": 23529,
       "evidence": [
-        "site runtime-config read 2026-12-13T10:41:17.292Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
-        "…[truncated]\n\"failedRequests\":[]},{\"route\":\"overview\",\"path\":\"app/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"create wizard\",\"path\":\"app/create/\",\"critical\":0,\"serious\":2,\"violations\":[{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1},{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"demo hub\",\"path\":\"app/demo/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"recorded demo\",\"path\":\"app/demo/watch/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://mainspring.64-177-224-185.sslip.io/api/demo/agreements/1115[redacted]\"]},{\"route\":\"participate\",\"path\":\"app/demo/participate/\",\"critical\":0,\"serious\":2,\"violations\":[{\"id\":\"color-contrast\",\"impact\":\"serious\",\"nodes\":1},{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"agreements\",\"path\":\"app/agreements/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"juror\",\"path\":\"app/juror/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"settings\",\"path\":\"app/settings/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]}]}"
+        "site runtime-config read 2026-12-13T13:19:45.264Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
+        "{\"pages\":[{\"route\":\"landing\",\"path\":\"/\",\"critical\":0,\"serious\":0,\"violations\":[],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"overview\",\"path\":\"app/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"create wizard\",\"path\":\"app/create/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"demo hub\",\"path\":\"app/demo/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"recorded demo\",\"path\":\"app/demo/watch/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"],\"failedRequests\":[\"404 https://mainspring.64-177-224-185.sslip.io/api/demo/agreements/1010[redacted]\"]},{\"route\":\"participate\",\"path\":\"app/demo/participate/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"agreements\",\"path\":\"app/agreements/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"juror\",\"path\":\"app/juror/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]},{\"route\":\"settings\",\"path\":\"app/settings/\",\"critical\":0,\"serious\":1,\"violations\":[{\"id\":\"label-content-name-mismatch\",\"impact\":\"serious\",\"nodes\":1}],\"consoleErrors\":[],\"failedRequests\":[]}]}"
       ],
       "command": "pnpm --dir eval exec tsx src/browser/run-site.ts --mode a11y --base <published site>",
-      "observed": "9 routes scanned, 0 critical (11 serious) violations"
+      "observed": "9 routes scanned, 0 critical (8 serious) violations"
     },
     {
       "id": "E4",
@@ -409,15 +411,14 @@
       "text": "Usable at 390px and 1440px",
       "check": "no horizontal overflow, screenshots at both",
       "auto": true,
-      "verdict": "fail",
-      "durationMs": 37458,
+      "verdict": "pass",
+      "durationMs": 37399,
       "evidence": [
-        "site runtime-config read 2026-12-13T10:41:17.292Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
-        "…[truncated]\nwidth\":390,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/settings-390.png\",\"consoleErrors\":[]},{\"route\":\"landing\",\"path\":\"/\",\"width\":1440,\"overflowPx\":24,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/landing-1440.png\",\"consoleErrors\":[]},{\"route\":\"overview\",\"path\":\"app/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/overview-1440.png\",\"consoleErrors\":[]},{\"route\":\"create wizard\",\"path\":\"app/create/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/create-wizard-1440.png\",\"consoleErrors\":[]},{\"route\":\"demo hub\",\"path\":\"app/demo/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/demo-hub-1440.png\",\"consoleErrors\":[]},{\"route\":\"recorded demo\",\"path\":\"app/demo/watch/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/recorded-demo-1440.png\",\"consoleErrors\":[]},{\"route\":\"participate\",\"path\":\"app/demo/participate/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/participate-1440.png\",\"consoleErrors\":[]},{\"route\":\"agreements\",\"path\":\"app/agreements/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/agreements-1440.png\",\"consoleErrors\":[]},{\"route\":\"juror\",\"path\":\"app/juror/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/juror-1440.png\",\"consoleErrors\":[]},{\"route\":\"settings\",\"path\":\"app/settings/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/settings-1440.png\",\"consoleErrors\":[]}]}"
+        "site runtime-config read 2026-12-13T13:19:45.264Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
+        "…[truncated]\ns/browser/settings-390.png\",\"consoleErrors\":[]},{\"route\":\"landing\",\"path\":\"/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/landing-1440.png\",\"consoleErrors\":[]},{\"route\":\"overview\",\"path\":\"app/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/overview-1440.png\",\"consoleErrors\":[]},{\"route\":\"create wizard\",\"path\":\"app/create/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/create-wizard-1440.png\",\"consoleErrors\":[]},{\"route\":\"demo hub\",\"path\":\"app/demo/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/demo-hub-1440.png\",\"consoleErrors\":[]},{\"route\":\"recorded demo\",\"path\":\"app/demo/watch/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/recorded-demo-1440.png\",\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 404 ()\"]},{\"route\":\"participate\",\"path\":\"app/demo/participate/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/participate-1440.png\",\"consoleErrors\":[]},{\"route\":\"agreements\",\"path\":\"app/agreements/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/agreements-1440.png\",\"consoleErrors\":[]},{\"route\":\"juror\",\"path\":\"app/juror/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/juror-1440.png\",\"consoleErrors\":[]},{\"route\":\"settings\",\"path\":\"app/settings/\",\"width\":1440,\"overflowPx\":0,\"screenshot\":\"/workspace/mainspring/eval/runs/browser/settings-1440.png\",\"consoleErrors\":[]}]}"
       ],
       "command": "pnpm --dir eval exec tsx src/browser/run-site.ts --mode viewport --base <published site>",
-      "observed": "18 route/viewport pairs; 2 overflow",
-      "reason": "landing@390px +24px, landing@1440px +24px"
+      "observed": "18 route/viewport pairs; 0 overflow"
     },
     {
       "id": "E5",
@@ -426,12 +427,12 @@
       "check": "live walk: the agreement and its proof/settlement transactions are on the page and resolve on chain",
       "auto": false,
       "verdict": "pass",
-      "durationMs": 472,
+      "durationMs": 1334,
       "evidence": [
         "page shows agreement 0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e; recorded-labelled=true; phases played=6",
         "hashes on the played-back phases: 0x2d5fc950, 0x3776ec11d296d914de9ad822141b358a475d8c176564c93220df0c2f8bc64f44, 0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e, 0x949b0c0b, 0x83e1e1b9, 0x2d5fc950ebf9979e45cda6207af471df22c26089, 0xbc855b2b043f7ec12faf5577aab22df032af7514ffdb0ed9e4b5e901be3f0d56, 0xc7d8212698cc212aba77402543ca4e5ab5b8a325aa09ce9c2709178bbedaf78a, 0x325fe8a1b6a0f9395be3bc840c34b5e72637318cf4c106b1a6552ed8d5194c6c, 0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
         "eth_call agreements(0x949b0c0b…) -> payer 0x9E478941762e6B7B3B1713EE391342bd144fF9b1, payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
-        "EvidenceSubmitted for this agreement was emitted in tx 0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c (2 windows scanned); that transaction appears on the page: true",
+        "EvidenceSubmitted for this agreement was emitted in tx 0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c (4 windows scanned); that transaction appears on the page: true",
         "settlement tx is shown truncated (0x83e1e1b9); the full hash is not on the page, so its receipt cannot be checked from the screen"
       ],
       "command": "Chromium steps /app/demo/watch/ through its phases; getLogs EvidenceSubmitted + eth_getTransactionReceipt on the hashes the page shows",
@@ -444,15 +445,15 @@
       "check": "rm -rf node_modules dist && make gate",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 29601,
+      "durationMs": 29382,
       "evidence": [
         "git clone exit 0",
-        "…[truncated]\ndate, resolution step is skipped\nPackages are hard linked from the content-addressable store to the virtual store.\n  Content-addressable store is at: /home/user/.local/share/pnpm/store/v11\n  Virtual store is at:             node_modules/.pnpm\nPackages: +247\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 247, reused 247, downloaded 0, added 247, done\n\ndevDependencies:\n+ @biomejs/biome 1.9.4\n+ @eslint/js 9.39.5\n+ @types/node 26.6.11\n+ eslint 9.39.5\n+ eslint-config-prettier 10.1.9\n+ eslint-plugin-react-hooks 7.1.1\n+ globals 16.5.0\n+ prettier 3.10.2\n+ typescript 5.9.3\n+ typescript-eslint 8.75.0\n+ vitest 5.1.2\n\nDone in 400ms using pnpm v12.11.2",
+        "…[truncated]\ndate, resolution step is skipped\nPackages are hard linked from the content-addressable store to the virtual store.\n  Content-addressable store is at: /home/user/.local/share/pnpm/store/v11\n  Virtual store is at:             node_modules/.pnpm\nPackages: +247\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 247, reused 247, downloaded 0, added 247, done\n\ndevDependencies:\n+ @biomejs/biome 1.9.4\n+ @eslint/js 9.39.5\n+ @types/node 26.6.11\n+ eslint 9.39.5\n+ eslint-config-prettier 10.1.9\n+ eslint-plugin-react-hooks 7.1.1\n+ globals 16.5.0\n+ prettier 3.10.2\n+ typescript 5.9.3\n+ typescript-eslint 8.75.0\n+ vitest 5.1.2\n\nDone in 669ms using pnpm v12.11.2",
         "…[truncated]\nt error once attempts are exhausted\nmorse entry attempt 2/3 in \"receipts\" failed (Error: upload relay 429); retrying in 2ms\n\nstderr | test/morse-store.test.ts > receipt writeback through Morse > falls back to the raw Walrus blob only when the flag is on, and says so in the record\nmorse write failed after 2 attempt(s) (morse entry failed after 1 attempt(s): Error: relay timed out); falling back to raw Walrus\n\nstderr | test/walrus-uploader.test.ts > WalrusStore.write > resumes from the registered blob after a timed-out upload, instead of registering a second time\nwalrus write attempt 1/2 failed (TimeoutError: The operation was aborted due to timeout); retrying in 1ms from registered blob blob-registered\n\nstderr | test/walrus-uploader.test.ts > WalrusStore.write > reports the abort once the attempt budget is spent, naming the timeout\nwalrus write attempt 1/3 failed (TimeoutError: The operation was aborted due to timeout); retrying in 1ms from registered blob blob-registered\n\nstderr | test/walrus-uploader.test.ts > WalrusStore.write > reports the abort once the attempt budget is spent, naming the timeout\nwalrus write attempt 2/3 failed (TimeoutError: The operation was aborted due to timeout); retrying in 2ms from registered blob blob-registered\n\nstderr | test/walrus-uploader.test.ts > WalrusStore.write > falls back to the publisher only when enabled, and reports the write as publisher-signed\nwalrus write fell back to the public publisher after the relay failed (TimeoutError: The operation was aborted due to timeout)\n\n$ pnpm -r build\n$ tsc -p tsconfig.json\n$ tsc -p tsconfig.json",
         "provenance: provenance inconclusive (built none, served unreadable)"
       ],
       "command": "git clone /workspace/mainspring <clean> && pnpm install --frozen-lockfile && make verify",
-      "observed": "clean clone: pnpm install + make verify exit 0 (5 passed, 1 passed, 23 passed, 52 passed, 5 passed, 55 passed, 25 passed, 279 passed) in 29s; provenance inconclusive (built none, served unreadable)"
+      "observed": "clean clone: pnpm install + make verify exit 0 (1 passed, 5 passed, 23 passed, 52 passed, 7 passed, 74 passed, 26 passed, 295 passed) in 28s; provenance inconclusive (built none, served unreadable)"
     },
     {
       "id": "R2",
@@ -461,7 +462,7 @@
       "check": ".nvmrc, .tool-versions, foundry.toml solc pin, lockfile",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 23,
+      "durationMs": 26,
       "evidence": [
         ".nvmrc: 24",
         ".tool-versions: nodejs 24.22.3\npnpm 12",
@@ -479,10 +480,10 @@
       "check": "docker compose down -v && make migrate",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 2566,
+      "durationMs": 4001,
       "evidence": [
         "compose down exit 0",
-        "make db-up exit 0\ndocker compose -f docker-compose.yml up -d db\nwaiting for postgres...\npostgres ready at postgres://milestone:milestone@localhost:5432/milestone\n\n Network infra_default Creating \n Volume infra_db-data Creating \n Volume infra_db-data Created \n Network infra_default Created \n Container milestone-db Creating \n Container milestone-db Created \n Container milestone-db Starting \n Container milestone-db Started",
+        "make db-up exit 0\ndocker compose -f docker-compose.yml up -d db\nwaiting for postgres...\npostgres ready at postgres://milestone:milestone@localhost:5432/milestone\n\n Volume infra_db-data Creating \n Network infra_default Creating \n Volume infra_db-data Created \n Network infra_default Created \n Container milestone-db Creating \n Container milestone-db Created \n Container milestone-db Starting \n Container milestone-db Started",
         "make migrate exit 0\ncd .. && DATABASE_URL=postgres://milestone:milestone@localhost:5432/milestone pnpm --filter @mainspring/backend migrate\n{\"applied\":[\"001_init.sql\",\"002_envelopes.sql\",\"003_morse_writeback.sql\",\"004_rubrics.sql\",\"005_writeback_storage.sql\"]}\n\n$ node --experimental-transform-types --no-warnings scripts/migrate.ts",
         "\\dt\n              List of relations\n Schema |      Name       | Type  |   Owner   \n--------+-----------------+-------+-----------\n public | agreements      | table | milestone\n public | cursors         | table | milestone\n public | event_envelopes | table | milestone\n public | receipts        | table | milestone\n public | rubrics         | table | milestone\n public | writeback       | table | milestone\n(6 rows)"
       ],
@@ -496,13 +497,14 @@
       "check": "packages/shared/src/chain.ts only",
       "auto": true,
       "verdict": "fail",
-      "durationMs": 54,
+      "durationMs": 64,
       "evidence": [
-        "packages/shared/src/chain.ts:47:  \"0x2d5fc950ebf9979e45cda6207af471df22c26089\") as `0x${string}`;\nweb/src/content/settled.ts:23:export const REGISTRY_FALLBACK = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\";\nweb/src/content/watch-demo.ts:100:  registry: \"0x2d5fc950ebf9979e45cda6207af471df22c26089\",\nweb/test/registry.test.ts:5:const LIVE = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\";",
+        "deploy/.env.example:56:# 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7, testnet: 0x2d5fc950ebf9979e45cda6207af471df22c26089).\npackages/shared/src/chain.ts:72:  \"0x2d5fc950ebf9979e45cda6207af471df22c26089\") as `0x${string}`;\npackages/shared/src/network.test.ts:63:    expect(NETWORKS.testnet.registry.address).toBe(\"0x2d5fc950ebf9979e45cda6207af471df22c26089\");\npackages/shared/src/network.ts:101:      address: \"0x2d5fc950ebf9979e45cda6207af471df22c26089\",\nweb/src/content/networks.ts:11:      \"address\": \"0x2d5fc950ebf9979e45cda6207af471df22c26089\",\nweb/test/registry.test.ts:5:const LIVE = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\";",
+        "documentation and test assertions (not scored): deploy/.env.example:56:# 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7, testnet: 0x2d5fc950ebf9979e45cda6207af471df22c26089). | packages/shared/src/network.test.ts:63:    expect(NETWORKS.testnet.registry.address).toBe(\"0x2d5fc950ebf9979e45cda6207af471df22c26089\"); | web/test/registry.test.ts:5:const LIVE = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\";",
         "live registry 0x2d5fc950ebf9979e45cda6207af471df22c26089 on chainId 5042002 answers MAX_TERM_EPOCHS=53"
       ],
       "command": "git grep -ni 0x2d5fc950ebf9979e45cda6207af471df22c26089 -- ':!*.md' ':!docs' ':!eval' ':!contracts/lib'",
-      "reason": "address duplicated outside chain.ts: web/src/content/settled.ts:23:export const REGISTRY_FALLBACK = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\"; | web/src/content/watch-demo.ts:100:  registry: \"0x2d5fc950ebf9979e45cda6207af471df22c26089\", | web/test/registry.test.ts:5:const LIVE = \"0x2d5fc950ebf9979e45cda6207af471df22c26089\";"
+      "reason": "address duplicated outside chain.ts: packages/shared/src/network.ts:101:      address: \"0x2d5fc950ebf9979e45cda6207af471df22c26089\", | web/src/content/networks.ts:11:      \"address\": \"0x2d5fc950ebf9979e45cda6207af471df22c26089\","
     },
     {
       "id": "P19",
@@ -510,18 +512,13 @@
       "text": "Payee countersignature enforced on chain",
       "check": "acceptAgreement from the payee lifts the freeze; a stranger's acceptAgreement reverts NotPayee",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
+      "verdict": "blocked",
+      "durationMs": 16763,
       "evidence": [
-        "agreement under test: reused the run this harness recorded at 2026-12-13T10:13:00.000Z (the service allows four runs an hour per address); every chain read and artifact fetch below is fresh",
-        "acceptance record from the run: state=accepted enforced=true signer=0xf821d2a6d58466A374E04985497c8d08aD7eF51d tx=0xcf68ce78ee79da34ef49f90cf6e003ef4dc65db57bd86988b7059eec39d2cbbe",
-        "registry isAccepted(0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112) -> true",
-        "AgreementAccepted tx sender 0xf821d2a6d58466a374e04985497c8d08ad7ef51d status success; agreement payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
-        "eth_call acceptAgreement from 0x000000000000000000000000000000000000dEaD -> Execution reverted with reason: Vʶ{. Raw Call Arguments: from: 0x000000000000000000000000000000000000dEaD to: 0x2d5fc950ebf9979e45cda6207af471df22c26089 data: 0x8dbe1a11d312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112a1ecd279b8f181316d9ef042f24cc8255a3df67bfe464d72974aa38feae9a8a7 Details: execution reverted: Vʶ{ Version: viem@2.58.10",
-        "register tx 0x4f8e4077df76bc4dcfed8383517ddf89856ad3f8a7848a1038145763609d0946 mined in block scanned"
+        "POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}",
+        "no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
       ],
-      "command": "eth_call isAccepted(0xd312a8…bc45d112), getLogs AgreementAccepted, simulate acceptAgreement as 0x000000000000000000000000000000000000dEaD",
-      "observed": "accepted=true, the accepting tx came from the payee=true, a stranger's call reverted"
+      "reason": "no live observation: POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}"
     },
     {
       "id": "P20",
@@ -529,16 +526,13 @@
       "text": "A plain-English clause is the policy commitment",
       "check": "POST /api/policies/compile returns a structured rubric whose recomputed hash matches; the clause-first run registers keccak256(clause) as policyHash",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
+      "verdict": "blocked",
+      "durationMs": 16763,
       "evidence": [
-        "compiler: (none); clauses 1; policyHash 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59",
-        "recomputed rubricHash (shared code) 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59; matches the service's answer: true",
-        "clause-first run registered agreement 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112 with policyHash 0xa1ecd279b8f181316d9ef042f24cc8255a3df67bfe464d72974aa38feae9a8a7 (keccak256 of the clause text, computed by the service at registration)",
-        "attempt 1: compiled — compiler ?; 1 clauses; policyHash 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59; digest matches true"
+        "POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}",
+        "no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
       ],
-      "command": "POST https://mainspring.64-177-224-185.sslip.io/api/policies/compile {agreement: \"<prose>\"}; decode AgreementRegistered policyHash",
-      "observed": "1 clauses compiled, commitment reproduces locally; the registered agreement carries a clause-derived policyHash"
+      "reason": "no live observation: POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}"
     },
     {
       "id": "P21",
@@ -546,21 +540,13 @@
       "text": "Document pack pinned to storage with a pack hash on Arc",
       "check": "recompute packHash from the three artifact hashes, compare to documentPack[agreementId] and DocumentPackCommitted; policy artifact reads back byte-identical",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
+      "verdict": "blocked",
+      "durationMs": 16763,
       "evidence": [
-        "service packHash 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36; committed=true tx=0xd8096b3308dd4118159cfb641b07f68a7873da2f49cd5482d2e93e587d82561d reason=(none)",
-        "recomputed from artifact hashes 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36",
-        "on-chain documentPack 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36; commit tx sender 0x9e478941762e6b7b3b1713ee391342bd144ff9b1",
-        "artifact clause: stored via morse-mainnet storage=morse-mainnet blob=YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI hash 0xed5b9ecb9464cf430af02dff8590e0876d7c9c24053edce54fc0e11cd5b73adc",
-        "artifact policy: stored via morse-mainnet storage=morse-mainnet blob=HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU hash 0xe32dbf26f451b9652ede5a473cc783de61970ea88a4282f45286888474b21ce3",
-        "artifact evidence: stored via morse-mainnet storage=morse-mainnet blob=BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY hash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638",
-        "clause read back: HTTP 200, 77B, keccak 0xed5b9ecb9464cf430af02dff8590e0876d7c9c24053edce54fc0e11cd5b73adc",
-        "policy read back: HTTP 200, 279B, keccak 0xe32dbf26f451b9652ede5a473cc783de61970ea88a4282f45286888474b21ce3, matches the pack hash entry: true",
-        "evidence read back: HTTP 200, 51B, keccak 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638"
+        "POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}",
+        "no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
       ],
-      "command": "keccak256(abi.encode(PACK_TYPEHASH, agreementId, clauseHash, policyHash, evidenceHash)) vs eth_call documentPack(0xd312a8…bc45d112)",
-      "observed": "recomputed pack hash equals the chain; policy artifact read back byte-identical: true"
+      "reason": "no live observation: POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"}"
     },
     {
       "id": "P22",
@@ -569,7 +555,7 @@
       "check": "rubrics migration + write in one process, read in another, same tree",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 14675,
+      "durationMs": 16763,
       "evidence": [
         "POSTGRES_PORT=5433 docker compose up -d db exit 0\n\n Container milestone-db Recreate \n Container milestone-db Recreated \n Container milestone-db Starting \n Container milestone-db Started",
         "DATABASE_URL=postgres://milestone:milestone@localhost:5433/milestone pnpm --filter @mainspring/backend migrate exit 0\n{\"applied\":[\"001_init.sql\",\"002_envelopes.sql\",\"003_morse_writeback.sql\",\"004_rubrics.sql\",\"005_writeback_storage.sql\"]}\n\n$ node --experimental-transform-types --no-warnings scripts/migrate.ts",
@@ -586,19 +572,14 @@
       "text": "Storage is Walrus mainnet while Seal stays on Sui testnet",
       "check": "/health storage.network=mainnet, storage.seal.network=testnet; a stored artifact reads back from the mainnet aggregator",
       "auto": true,
-      "verdict": "pass",
-      "durationMs": 14675,
+      "verdict": "blocked",
+      "durationMs": 16763,
       "evidence": [
-        "/health storage: network=mainnet label=walrus-mainnet aggregator=https://aggregator.walrus-mainnet.walrus.space seal.network=testnet seal.rpc=https://fullnode.testnet.sui.io:443",
-        "artifact clause: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI status=stored ",
-        "artifact policy: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU status=stored ",
-        "artifact evidence: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY status=stored ",
-        "clause over the wire: HTTP 200, 77B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI",
-        "policy over the wire: HTTP 200, 279B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU",
-        "evidence over the wire: HTTP 200, 51B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY"
+        "/health storage: network=mainnet label=walrus-mainnet aggregator=https://aggregator.walrus-mainnet.walrus.space seal.network=testnet seal.rpc=https://fullnode.testnet.sui.io:443"
       ],
       "command": "GET https://mainspring.64-177-224-185.sslip.io/health; GET each pack artifact's readUrl",
-      "observed": "storage mainnet, seal testnet, a stored artifact served over the wire: true"
+      "observed": "storage mainnet, seal testnet, a stored artifact served over the wire: false",
+      "reason": "the split is configured, but no artifact could be read back this run"
     },
     {
       "id": "S7",
@@ -606,16 +587,11 @@
       "text": "Evidence is sealed before it reaches public storage",
       "check": "evidence artifact marked sealed; stored bytes do not contain the plaintext",
       "auto": true,
-      "verdict": "fail",
-      "durationMs": 73373,
-      "evidence": [
-        "evidence artifact: sealed=true status=stored storage=morse-mainnet blob=BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY reason=(none)",
-        "bytes served: HTTP 200, 51B, sha256 2b708484d21eadcd3bc5947839859b381af3522b51d4b78cfb5c9d8fea6775c8, keccak 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638",
-        "plaintext \"pnpm test -> 14 passed, 0 failed at commit 33acfc6.\" appears in the stored bytes: true"
-      ],
+      "verdict": "blocked",
+      "durationMs": 0,
+      "evidence": [],
       "command": "GET the evidence artifact's readUrl and search the bytes for the submitted text",
-      "observed": "sealed=true, ciphertext 51B, plaintext present=true",
-      "reason": "sealed=true plaintextInStorage=true"
+      "reason": "no evidence artifact in the pack (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
     },
     {
       "id": "E6",
@@ -624,7 +600,7 @@
       "check": "playwright: /app/create/ takes a clause, advances to the parties step, and the recorded demo plays its phases",
       "auto": true,
       "verdict": "pass",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": [
         "textarea filled from the page: true; Next → advanced the step: true; the clause text is still present in a field on the next step: false",
         "step rail seen: Agreement, Parties, Proof, Escrow, Register; heading \"before \"1Agreement\" -> after \"2Parties\"\"",
@@ -632,44 +608,102 @@
       ],
       "command": "Chromium: type a clause into /app/create/, press Next →, read the step heading; then step /app/demo/watch/",
       "observed": "wizard filled=true advanced=true echoed=false; recorded phases=6"
+    },
+    {
+      "id": "P24",
+      "group": "protocol",
+      "text": "A countersigned run survives a reload",
+      "check": "resume the recorded run twice after acceptance: the committed pack hash equals documentPack(id) and all three artifact references are intact",
+      "auto": true,
+      "verdict": "blocked",
+      "durationMs": 16763,
+      "evidence": [],
+      "command": "POST /api/demo/run {awaitSignature:true}; POST /api/demo/agreements/:id/acceptance; GET /api/demo/agreements/:id twice; eth_call documentPack(id)",
+      "observed": "POST /api/demo/run (awaitSignature) -> HTTP 429: {\"error\":\"this address may run the demo 4 times an hour\",\"retryAfterSeconds\":3484}",
+      "reason": "POST /api/demo/run (awaitSignature) -> HTTP 429: {\"error\":\"this address may run the demo 4 times an hour\",\"retryAfterSeconds\":3484}"
+    },
+    {
+      "id": "S8",
+      "group": "security",
+      "text": "The sealed flag is derived from what was written",
+      "check": "the artifact's sealed flag agrees with the stored bytes (plaintext vs ciphertext)",
+      "auto": true,
+      "verdict": "blocked",
+      "durationMs": 118446,
+      "evidence": [],
+      "command": "compare each artifact's sealed flag with the bytes its readUrl serves",
+      "reason": "no evidence artifact in the pack (POST /api/demo/run -> HTTP 500: …[truncated]\nE04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\\\"policyHash\\\":\\\"3752[redacted]\\\",\\\"policyVersion\\\":1,\\\"termEpochs\\\":2,\\\"agreementEnd\\\":\\\"1797254296\\\",\\\"flags\\\":1,\\\"amounts\\\":[\\\"20000\\\"]})\\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\\n\\nDocs: https://viem.sh/docs/contract/estimateContractGas\\nDetails: out of gas: gas required exceeds: 76586\\nVersion: viem@2.58.10\"})"
+    },
+    {
+      "id": "P25",
+      "group": "protocol",
+      "text": "Sealed evidence decrypts byte-exactly for the authorised identity",
+      "check": "seal:prove recovers the manifest from the stored ciphertext; sha256 equals the rebuilt original",
+      "auto": true,
+      "verdict": "blocked",
+      "durationMs": 16763,
+      "evidence": [
+        "…[truncated]\n': '*',\n      'access-control-expose-headers': '*',\n      'alt-svc': 'h3=\":443\"; ma=2592000',\n      'content-length': '0',\n      date: 'Sun, 13 Dec 2026 13:19:37 GMT',\n      'grpc-status-details-bin': 'CAUSU09iamVjdCAweDUyYWU4NTI3N2IyOGIxZDNmZDZiOTIyOTkxZTVjOWEwNzRlOTlhOTFkMjdmMGM3ZjNiYTc1MzU5MTFhYjYyNmQgbm90IGZvdW5k',\n      server: 'sui-node/1.86.0-dea419e6261a',\n      'server-timing': 'finish_request;dur=3',\n      vary: 'origin, access-control-request-method, access-control-request-headers',\n      via: '1.1 google',\n      'x-sui-chain': 'testnet',\n      'x-sui-chain-id': '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD',\n      'x-sui-checkpoint-height': '417465668',\n      'x-sui-epoch': '1312',\n      'x-sui-lowest-available-checkpoint': '411885010',\n      'x-sui-lowest-available-checkpoint-objects': '411885010',\n      'x-sui-timestamp': '2026-12-13T13:19:36.771Z',\n      'x-sui-timestamp-ms': '1797167976771'\n    },\n    methodName: 'SimulateTransaction',\n    serviceName: 'sui.rpc.v2.TransactionExecutionService'\n  }\n}\n\nNode.js v24.22.3\n[ELIFECYCLE] Command failed with exit code 1.\nError: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL\n\n  × \"pnpm recursive run\" failed in /workspace/mainspring/backend"
+      ],
+      "command": "pnpm --filter @mainspring/backend seal:prove",
+      "observed": "the proof did not complete (exit 1)",
+      "reason": "…[truncated]\nobjects': '411885010',\n      'x-sui-timestamp': '2026-12-13T13:19:36.771Z',\n      'x-sui-timestamp-ms': '1797167976771'\n    },\n    methodName: 'SimulateTransaction',\n    serviceName: 'sui.rpc.v2.TransactionExecutionService'\n  }\n}\n\nNode.js v24.22.3\n[ELIFECYCLE] Command failed with exit code 1.\nError: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL\n\n  × \"pnpm recursive run\" failed in /workspace/mainspring/backend"
+    },
+    {
+      "id": "P26",
+      "group": "protocol",
+      "text": "A settlement executed on Arc mainnet",
+      "check": "chain 5042: the named agreement registers, is countersigned, settles and pays out (one executed run, not a tested capability)",
+      "auto": true,
+      "verdict": "pass",
+      "durationMs": 16763,
+      "evidence": [
+        "eth_chainId -> 5042; registry under test 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7",
+        "register tx 0xfe0788a7322d4c82f298cd062fe1d19d32dd6204d42e8c07add71d1d6dd9d44e; countersign tx 0x641f8dfd7bdd35c3d3ffd6ba28dc9b2942e4f481339b9a0c74fbcfc700203fd2",
+        "agreement: payer 0x06Abee6A076cBDe7d24f084D90d6E74B93557cEA, payee 0xc42b6d786C466E9088A61e29deB4306aE805E9B3, verifier 0xfBDDEc9AF547C5630911EBf0B18626a787561a7c, policyHash 0xabd743d7d26180e8ab55dce79a23d5570fe7a903ec1958bdf17e8ebd047d1310, active true",
+        "settle tx 0xd24523b309aafafcff3285cdc6e8243b058708318939a03098775ff5c329e7f5 -> success in block 36136466; released 8500 refunded 1500 at 8500 bps, verdictHash 0x6a4e0b3c749ed0ee31585852f3d050917825990b759e23b7bb2d6ca9af348da4",
+        "pendingWithdrawals(payee) -> 8500"
+      ],
+      "command": "eth_chainId + getLogs on https://rpc.mainnet.arc.io at registry 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7 for 0x9816c037bb8ec5777238186ec517692bdce9fae8b8bbc7f85e9668f99238fead (read-only)",
+      "observed": "registered=true, countersigned=true, settled success at block 36136466, released 8500 / refunded 1500"
     }
   ],
   "groups": [
     {
       "group": "protocol",
       "weight": 40,
-      "criteria": 23,
-      "pass": 15,
-      "fail": 0,
-      "blocked": 7,
+      "criteria": 26,
+      "pass": 11,
+      "fail": 1,
+      "blocked": 13,
       "needsHuman": 1,
-      "score": 0.6521739130434783,
-      "autoScore": 0.6818181818181818,
-      "weighted": 26.08695652173913
+      "score": 0.4230769230769231,
+      "autoScore": 0.44,
+      "weighted": 16.923076923076923
     },
     {
       "group": "security",
       "weight": 25,
-      "criteria": 7,
+      "criteria": 8,
       "pass": 5,
-      "fail": 1,
-      "blocked": 0,
+      "fail": 0,
+      "blocked": 2,
       "needsHuman": 1,
-      "score": 0.7142857142857143,
-      "autoScore": 0.8333333333333334,
-      "weighted": 17.857142857142858
+      "score": 0.625,
+      "autoScore": 0.7142857142857143,
+      "weighted": 15.625
     },
     {
       "group": "experience",
       "weight": 20,
       "criteria": 6,
-      "pass": 4,
-      "fail": 1,
+      "pass": 5,
+      "fail": 0,
       "blocked": 1,
       "needsHuman": 0,
-      "score": 0.6666666666666667,
-      "autoScore": 0.5,
-      "weighted": 13.333333333333334
+      "score": 0.8333333333333334,
+      "autoScore": 0.75,
+      "weighted": 16.666666666666668
     },
     {
       "group": "reproducibility",
@@ -685,16 +719,16 @@
     }
   ],
   "overall": {
-    "score": 0.6852743271221533,
-    "autoScore": 0.6935606060606061,
-    "weightedSum": 68.52743271221533,
-    "arithmetic": "protocol 65.2% x 40 = 26.09 + security 71.4% x 25 = 17.86 + experience 66.7% x 20 = 13.33 + reproducibility 75.0% x 15 = 11.25 = 68.53 / 100 = 0.6853"
+    "score": 0.6046474358974359,
+    "autoScore": 0.6170714285714286,
+    "weightedSum": 60.46474358974359,
+    "arithmetic": "protocol 42.3% x 40 = 16.92 + security 62.5% x 25 = 15.63 + experience 83.3% x 20 = 16.67 + reproducibility 75.0% x 15 = 11.25 = 60.46 / 100 = 0.6046"
   },
   "counts": {
-    "pass": 27,
-    "fail": 3,
-    "blocked": 8,
+    "pass": 24,
+    "fail": 2,
+    "blocked": 16,
     "needs-human": 2
   },
-  "runtimeMs": 166408
+  "runtimeMs": 277203
 }

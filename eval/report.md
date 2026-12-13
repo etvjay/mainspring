@@ -1,10 +1,10 @@
 # Mainspring — evaluation report
 
-Generated 2026-12-13T10:42:45.847Z from a fresh clone of `33acfc6c5c30` (Merge pull request #31 from etvjay/fix/morse-storage-endpoints).
+Generated 2026-12-13T13:21:16.318Z from a fresh clone of `7746df682ccf` (Merge remote-tracking branch 'origin/main' into eval/final-run-2026-12-13).
 
-**Overall: 68.5%** — passing 27 of 40 criteria.
+**Overall: 60.5%** — passing 24 of 44 criteria.
 
-27 pass · 3 fail · 8 blocked · 2 need a human. Scored over automatically-decidable criteria only: 69.4%. A criteria counts for this score only when the runner observed it; blocked and needs-human count as not passed.
+24 pass · 2 fail · 16 blocked · 2 need a human. Scored over automatically-decidable criteria only: 61.7%. A criteria counts for this score only when the runner observed it; blocked and needs-human count as not passed.
 
 ## Method notes
 
@@ -25,73 +25,46 @@ Rubric v2026-12-13. Changes from the 2026-12-09 rubric, all made before this run
 | Registry | 0x2d5fc950ebf9979e45cda6207af471df22c26089 |
 | API | https://mainspring.64-177-224-185.sslip.io |
 | Site | https://etvjay.github.io/mainspring/ |
-| Runtime | 166s |
+| Runtime | 277s |
 
 ## Score
 
 | Group | Weight | Pass | Fail | Blocked | Needs human | Score | Weighted |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| protocol | 40 | 15 | 0 | 7 | 1 | 65.2% | 26.09 |
-| security | 25 | 5 | 1 | 0 | 1 | 71.4% | 17.86 |
-| experience | 20 | 4 | 1 | 1 | 0 | 66.7% | 13.33 |
+| protocol | 40 | 11 | 1 | 13 | 1 | 42.3% | 16.92 |
+| security | 25 | 5 | 0 | 2 | 1 | 62.5% | 15.63 |
+| experience | 20 | 5 | 0 | 1 | 0 | 83.3% | 16.67 |
 | reproducibility | 15 | 3 | 1 | 0 | 0 | 75.0% | 11.25 |
-| **Overall** | 100 | 27 | 3 | 8 | 2 | **68.5%** | 68.53 |
+| **Overall** | 100 | 24 | 2 | 16 | 2 | **60.5%** | 60.46 |
 
 Arithmetic:
 
 ```
-protocol 65.2% x 40 = 26.09 + security 71.4% x 25 = 17.86 + experience 66.7% x 20 = 13.33 + reproducibility 75.0% x 15 = 11.25 = 68.53 / 100 = 0.6853
+protocol 42.3% x 40 = 16.92 + security 62.5% x 25 = 15.63 + experience 83.3% x 20 = 16.67 + reproducibility 75.0% x 15 = 11.25 = 60.46 / 100 = 0.6046
 ```
 
 ## Live run
 
-The live end-to-end run did not complete: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
-
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
-
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10. Every criterion that depends on it is blocked, not passed.
+Agreement `0x6b267ad86788521c6baefdd145723927c8927d661a54cee583dc196eee642276` registered in tx `0xe0edbd81b9d25247a0273c1a7509a70d0da066bd1271a679483c7ed49ae58452`: stage 0 approved and withdrawn, stage 1 rejected, escrow delta 20000 (6dp USDC). Schema: 2 stages, 53 epochs, flags 1.
 
 ## Protocol — does it do what the spec says, provably?
 
-### P1 — PASS · Two parties create and authorize an agreement
+### P1 — BLOCKED · Two parties create and authorize an agreement
 
-*Check:* register tx from the payer, accept tx from the payee, attest tx from the verifier, on one agreement
-*Ran:* `eth_getTransactionReceipt on the register/accept/settle transactions of 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112`
-*Duration:* 14.7s
-*Observed:* distinct actors=true; payer registered=true, payee accepted=true, verifier attested=true
-
-```
-actors: payer 0x9E478941762e6B7B3B1713EE391342bd144fF9b1, payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d, verifier 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1
-
-register tx sender 0x9e478941762e6b7b3b1713ee391342bd144ff9b1; acceptance tx sender 0xf821d2a6d58466a374e04985497c8d08ad7ef51d status success; settlement/attest tx sender 0x27a4ea111c9e46ef1b5d8fcaea6c9c60da7706b1
-
-```
+*Check:* e2e: register + sign with both roles
+*Duration:* 0.0s
+*Why blocked:* no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ### P2 — PASS · Private documents encrypted through Seal
 
 *Check:* seal encrypt with threshold >= 3
 *Ran:* `node --input-type=module -e '<SealClient.encrypt threshold=3>' (backend/)`
-*Duration:* 2.0s
-*Observed:* threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 1852ms
+*Duration:* 1.0s
+*Observed:* threshold 3 of 4 key servers; 35B plaintext -> 513B ciphertext in 531ms
 
 ```
-{"ok":true,"ms":1852,"plaintext":35,"ciphertext":513}
+{"ok":true,"ms":531,"plaintext":35,"ciphertext":513}
 
 ```
 
@@ -99,130 +72,52 @@ register tx sender 0x9e478941762e6b7b3b1713ee391342bd144ff9b1; acceptance tx sen
 
 *Check:* blobId read back byte-identical via aggregator
 *Duration:* 0.0s
-*Why blocked:* e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
-
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
-
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10 — criterion not observed (no upload)
+*Why blocked:* no evidence blob was produced by the flow
 
 ### P4 — BLOCKED · Unauthorized party cannot decrypt
 
 *Check:* seal negative test returns NoAccessError
+*Duration:* 0.1s
+*Why blocked:* missing seal policy or blob (no upload)
+
+### P5 — BLOCKED · Client funds escrow on Arc
+
+*Check:* chain read: registry USDC balance / agreement funded
 *Duration:* 0.0s
-*Why blocked:* missing seal policy or blob (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
+*Why blocked:* no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
+### P6 — BLOCKED · Contractor submits stage evidence
 
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10)
+*Check:* submitEvidence tx + evidence commitment on chain
+*Duration:* 0.0s
+*Why blocked:* no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
-### P5 — PASS · Client funds escrow on Arc
-
-*Check:* the registering transaction moves the escrow into the registry (USDC Transfer log)
-*Ran:* `USDC Transfer logs inside the register transaction of 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112`
-*Duration:* 14.7s
-*Observed:* escrow transferred in the same tx as registration: 20000 base units
-
-```
-USDC moved payer -> registry in the register tx: 20000 base units (6dp)
-
-stage 0 amount on chain: read; escrowUsdc reported by the run: (not in payload)
-
-```
-
-### P6 — PASS · Contractor submits stage evidence
-
-*Check:* EvidenceSubmitted log and the stage's stored evidence commitment agree
-*Ran:* `getLogs EvidenceSubmitted(0xd312a8…bc45d112) + eth_call stages(id, 0)`
-*Duration:* 14.7s
-*Observed:* event and stage commitment agree: true
-
-```
-EvidenceSubmitted evidenceHash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638
-
-stages(id, 0).evidenceHash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638
-
-```
-
-### P7 — BLOCKED · Event system detects the submission without polling
+### P7 — PASS · Event system detects the submission without polling
 
 *Check:* subscriber observed BlobCertified/Arc log within 5s
 *Ran:* `viem webSocket watchContractEvent(EvidenceSubmitted) around a real submitEvidence tx`
 *Duration:* 0.0s
-*Why blocked:* no websocket log observed (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
-
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
-
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10)
-
-### P8 — PASS · Authorized verification occurs
-
-*Check:* the verifier signs a graded verdict and Arc records its hash
-*Ran:* `StageReleased verdictHash + the settling transaction's sender vs the agreement verifier`
-*Duration:* 14.7s
-*Observed:* verdict hash on chain present; the settling signature came from the verifier: true
+*Observed:* push latency 405ms
 
 ```
-run verdict: (verdict not in payload)
-
-on-chain StageReleased verdictHash 0xb479c7cec07dfe71bbbb83cbf17463147f24eb153c713368f2d55340a954ce9e, releaseBps 5000
-
-settling tx sender 0x27a4ea111c9e46ef1b5d8fcaea6c9c60da7706b1 vs verifier 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1
+EvidenceSubmitted pushed over wss://rpc.testnet.arc.io 405ms after the tx was sent
 
 ```
+
+### P8 — BLOCKED · Authorized verification occurs
+
+*Check:* verifier decrypts and evaluates policy
+*Duration:* 0.0s
+*Why blocked:* no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ### P9 — PASS · Signed EIP-712 attestation generated
 
 *Check:* typehash + digest equality against contract
 *Ran:* `eth_call ATTESTATION_TYPEHASH(), domainSeparator() on the deployed registry`
-*Duration:* 71.8s
+*Duration:* 118.3s
 *Observed:* typehash match=true, handoff domain match=true; a verifier-signed attestation settled on chain: true
 
 ```
@@ -234,140 +129,113 @@ onchain domainSeparator        0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672
 
 handoff domainSeparator        0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672d809131dd6926ee32
 
-a verifier-signed graded attestation settled agreement 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112 (verdictHash 0xb479c7cec07dfe71bbbb83cbf17463147f24eb153c713368f2d55340a954ce9e)
-
 ```
 
-### P10 — BLOCKED · Arc validates the attestation
+### P10 — PASS · Arc validates the attestation
 
 *Check:* attest tx reverts on tamper; settles on valid
 *Ran:* `register/open/submit/attest on chain + eth_call simulations of invalid attestations`
 *Duration:* 0.0s
-*Why blocked:* e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
-
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
-
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10 — criterion not observed (flow)
-
-### P11 — PASS · Correct payment executes
-
-*Check:* released + refunded equals the escrow, and the USDC transfers in the settling tx match the event
-*Ran:* `StageReleased(released, refunded) vs USDC Transfer logs in the settling transaction`
-*Duration:* 14.7s
-*Observed:* released 10000 + refunded 10000 = 20000; escrow 20000
+*Observed:* valid settled; 5/5 invalid attestations rejected
 
 ```
-StageReleased released 10000 refunded 10000 releaseBps 5000
+valid attestation tx 0xa63f25be04cd315977e9dfa472e236f814cbfc0824f3dd6821dae0eac053247b -> stage state 4 (SETTLED)
 
-escrow taken in: 20000 base units
+replayed eventId: expected ReusedEvent, observed reverted (The contract function "attest" reverted with the following s)
+
+out-of-order sequence: expected BadSequence, observed reverted (The contract function "attest" reverted with the following s)
+
+expired deadline: expected Expired, observed reverted (The contract function "attest" reverted with the following s)
+
+tampered evidence hash: expected StaleAttestation, observed reverted (The contract function "attest" reverted with the following s)
+
+wrong signer: expected BadSignature, observed reverted (The contract function "attest" reverted with the following s)
 
 ```
+
+### P11 — BLOCKED · Correct payment executes
+
+*Check:* balance delta equals stage amount
+*Duration:* 0.0s
+*Why blocked:* no live agreement this run (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ### P12 — PASS · Arc emits an execution receipt
 
 *Check:* PaymentExecuted log present with matching eventId
 *Ran:* `eth_getLogs on the attestation block, decode ExecutionReceipt`
 *Duration:* 0.0s
-*Observed:* ExecutionReceipt present=true, eventId matches the signed attestation=true
+*Observed:* 2 ExecutionReceipt logs, eventIds match the signed attestations: true
 
 ```
-live run: ExecutionReceipt eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413 in tx 0x6d72c1848113e280c0701b75412156dbeb0c93668e3478e359436fa0092eeea0
+ExecutionReceipt eventId 0x95085071b1976aac2804b2bccf360e17a64788acc47fbfd5c8ed6e695015f334 stage 0 action 1 in tx 0xa63f25be04cd315977e9dfa472e236f814cbfc0824f3dd6821dae0eac053247b
 
-the signed attestation's eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413
+ExecutionReceipt eventId 0x3da61c15568bc24a9afa728e5f48305edfc833bbd99c88df379ea75c529ea7dc stage 1 action 2 in tx 0xcf8571ba8c074cac0bf17b03efb81e2f395e105306c46dab1cf3582b5b01d81f
 
 ```
 
-### P13 — PASS · Receipt recorded back on Walrus
+### P13 — FAIL · Receipt recorded back on Walrus
 
 *Check:* receipt blobId exists and references the event
-*Ran:* `GET https://aggregator.walrus-mainnet.walrus.space/v1/blobs/crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU`
-*Duration:* 0.1s
-*Observed:* receipt blob crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU readable and names 0xdb4c304bb6…
+*Ran:* `SSE GET /api/events waiting for receipt-written, then GET aggregator/v1/blobs/<blobId>`
+*Duration:* 0.0s
+*Why fail:* receipt blob missing or does not reference the event
+*Observed:* receipt blob LAcRdlaR08vKybagNPt395A5pJceVS3YV7zG3pjsj1o readable and names 0x95085071b1…
 
 ```
-receipt for eventId 0xdb4c304bb685dad56de6f4d8047adc15e8a10238bfa01930c8d1364693c28413 carries writeback blob crFn3_RGuwJrc2XTVvxE6H3ns3T987B8TgNJaX_TzuU (endEpoch null)
+receipt-written for eventId 0x95085071b1976aac2804b2bccf360e17a64788acc47fbfd5c8ed6e695015f334 arrived after 13910ms
 
-aggregator HTTP 200; body names the event: true
+blobId LAcRdlaR08vKybagNPt395A5pJceVS3YV7zG3pjsj1o; aggregator HTTP ok false; body references eventId false
 
 ```
 
-### P14 — BLOCKED · Agreement advances to the next stage on settlement
+### P14 — PASS · Agreement advances to the next stage on settlement
 
 *Check:* stage 1 is OPEN after stage 0 settles, with no payee openStage
+*Ran:* `eth_call stages(agreementId, 1) after settlement of stage 0`
 *Duration:* 0.0s
-*Why blocked:* e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
+*Observed:* settlement left stage 1 OPEN
 
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
+```
+stage 1 before stage 0 settled: OPEN (2)
 
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10 — criterion not observed (flow)
+stage 1 after stage 0 settled: OPEN (2)
+
+stage 1 openStage call: not needed (already OPEN)
+
+```
 
 ### P15 — NEEDS-HUMAN · Full cycle repeats successfully
 
 *Check:* second stage reaches terminal state
+*Observed:* stage 1 went SUBMITTED -> OPEN from the same deployment and flow
 
 ```
-Did a second full cycle run and reach a terminal state? Look: Find an agreement with two or more stages on https://explorer.testnet.arc.io/address/0x2d5fc950ebf9979e45cda6207af471df22c26089 and read its second stage's state. Yes: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE.
+Did a second full cycle run and reach a terminal state? Look: Find an agreement with two or more stages on https://explorer.testnet.arc.io/address/0x2d5fc950ebf9979e45cda6207af471df22c26089 and read its second stage's state. Yes: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE. Runner already observed: stage 1 went SUBMITTED -> OPEN from the same deployment and flow
 
 ```
 
-### P16 — BLOCKED · Invalid, replayed and out-of-order attestations rejected
+### P16 — PASS · Invalid, replayed and out-of-order attestations rejected
 
 *Check:* negative suite: BadSignature/ReusedEvent/BadSequence/Expired
 *Ran:* `eth_call attest() simulations against the deployed registry with forged payloads`
-*Duration:* 0.0s
-*Why blocked:* e2e could not run: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
+*Duration:* 2.3s
+*Observed:* 5/5 invalid attestations rejected live; 26 named-reason forge tests pass
 
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
+```
+replayed eventId: expected ReusedEvent -> observed reverted (The contract function "attest" reverted with the following s) [rejected]
 
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10 — criterion not observed (flow)
+out-of-order sequence: expected BadSequence -> observed reverted (The contract function "attest" reverted with the following s) [rejected]
+
+expired deadline: expected Expired -> observed reverted (The contract function "attest" reverted with the following s) [rejected]
+
+tampered evidence hash: expected StaleAttestation -> observed reverted (The contract function "attest" reverted with the following s) [rejected]
+
+wrong signer: expected BadSignature -> observed reverted (The contract function "attest" reverted with the following s) [rejected]
+
+forge test --match-test testRejects -> 26 passed, exit 0
+
+```
 
 ### P17 — PASS · No periodic keeper in the normal path
 
@@ -377,10 +245,10 @@ Version: viem@2.58.10 — criterion not observed (flow)
 *Observed:* no timer in the request path; the only loop advances event cursors (note: the subscriber is a cursor poller at 1.5s, not a websocket push)
 
 ```
-backend/src/api/server.ts:583:          const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
-backend/src/index.ts:1206:setInterval(() => void wallet.refresh(), 10 * 60_000).unref();
+backend/src/api/server.ts:607:          const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), 15_000);
+backend/src/index.ts:1368:setInterval(() => void wallet.refresh(), 10 * 60_000).unref();
 
-disclosed, not scored: backend/src/api/server.ts:583, backend/src/index.ts:1206 (no settlement state is advanced)
+disclosed, not scored: backend/src/api/server.ts:607, backend/src/index.ts:1368 (no settlement state is advanced)
 
 subscriber loop: listEvents(cursor) / getLogs(cursor) — no wall-clock business logic
 
@@ -395,113 +263,73 @@ te async loopSui(): Promise<void> {
 
 ```
 
-### P18 — BLOCKED · Policy is data: three shapes settle from one deployment
+### P18 — PASS · Policy is data: three shapes settle from one deployment
 
 *Check:* forge testTwoPoliciesCoexistInOneDeployment + record-only
 *Ran:* `cd contracts && forge test --match-test 'testTwoPoliciesCoexistInOneDeployment|testInvoicePolicySettlesSingleStageInFull|testPolicyWithoutReleaseRecordsWithoutPaying' -vv`
-*Duration:* 2.0s
-*Why blocked:* forge shape tests pass, but the live deployment could not be observed for one-deployment proof (The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.
-
-This error could arise when the account does not have enough funds to:
- - pay for the total gas fee,
- - pay for the value to send.
- 
-The cost of the transaction is calculated as `gas * gas fee + value`, where:
- - `gas` is the amount of gas needed for transaction to execute,
- - `gas fee` is the gas fee,
- - `value` is the amount of ether to send to the recipient.
- 
-Request Arguments:
-  from:                  0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399
-  to:                    0x3600000000000000000000000000000000000000
-  data:                  0x095ea7b30000000000000000000000002d5fc950ebf9979e45cda6207af471df22c260890000000000000000000000000000000000000000000000000000000000004e20
-  gas:                   2000000
-  maxFeePerGas:          30 gwei
-  maxPriorityFeePerGas:  1 gwei
-
-Details: insufficient funds for gas * price + value: have 19588360765888680 want 60000000000000000
-Version: viem@2.58.10)
+*Duration:* 0.2s
+*Observed:* 3 shape tests pass; 2 distinct shapes registered on the live deployment
 
 ```
-Compiling 22 files with Solc 0.8.28
-Solc 0.8.28 finished in 1.26s
-Compiler run successful!
+No files changed, compilation skipped
 
 Ran 3 tests for test/ReactiveEventRegistry.t.sol:ReactiveEventRegistryTest
 [PASS] testInvoicePolicySettlesSingleStageInFull() (gas: 687923)
 [PASS] testPolicyWithoutReleaseRecordsWithoutPaying() (gas: 623380)
 [PASS] testTwoPoliciesCoexistInOneDeployment() (gas: 1239834)
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 3.27ms (3.92ms CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.73ms (2.63ms CPU time)
 
-Ran 1 test suite in 4.64ms (3.27ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+Ran 1 test suite in 6.48ms (2.73ms CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+
+live deployment agreement shapes (stageCount:flags): 2:1, 1:1
 
 ```
 
-### P19 — PASS · Payee countersignature enforced on chain
+### P19 — BLOCKED · Payee countersignature enforced on chain
 
 *Check:* acceptAgreement from the payee lifts the freeze; a stranger's acceptAgreement reverts NotPayee
-*Ran:* `eth_call isAccepted(0xd312a8…bc45d112), getLogs AgreementAccepted, simulate acceptAgreement as 0x000000000000000000000000000000000000dEaD`
-*Duration:* 14.7s
-*Observed:* accepted=true, the accepting tx came from the payee=true, a stranger's call reverted
+*Duration:* 16.8s
+*Why blocked:* no live observation: POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
 ```
-agreement under test: reused the run this harness recorded at 2026-12-13T10:13:00.000Z (the service allows four runs an hour per address); every chain read and artifact fetch below is fresh
+POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
-acceptance record from the run: state=accepted enforced=true signer=0xf821d2a6d58466A374E04985497c8d08aD7eF51d tx=0xcf68ce78ee79da34ef49f90cf6e003ef4dc65db57bd86988b7059eec39d2cbbe
-
-registry isAccepted(0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112) -> true
-
-AgreementAccepted tx sender 0xf821d2a6d58466a374e04985497c8d08ad7ef51d status success; agreement payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d
-
-eth_call acceptAgreement from 0x000000000000000000000000000000000000dEaD -> Execution reverted with reason: Vʶ{. Raw Call Arguments: from: 0x000000000000000000000000000000000000dEaD to: 0x2d5fc950ebf9979e45cda6207af471df22c26089 data: 0x8dbe1a11d312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112a1ecd279b8f181316d9ef042f24cc8255a3df67bfe464d72974aa38feae9a8a7 Details: execution reverted: Vʶ{ Version: viem@2.58.10
-
-register tx 0x4f8e4077df76bc4dcfed8383517ddf89856ad3f8a7848a1038145763609d0946 mined in block scanned
+no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ```
 
-### P20 — PASS · A plain-English clause is the policy commitment
+### P20 — BLOCKED · A plain-English clause is the policy commitment
 
 *Check:* POST /api/policies/compile returns a structured rubric whose recomputed hash matches; the clause-first run registers keccak256(clause) as policyHash
-*Ran:* `POST https://mainspring.64-177-224-185.sslip.io/api/policies/compile {agreement: "<prose>"}; decode AgreementRegistered policyHash`
-*Duration:* 14.7s
-*Observed:* 1 clauses compiled, commitment reproduces locally; the registered agreement carries a clause-derived policyHash
+*Duration:* 16.8s
+*Why blocked:* no live observation: POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
 ```
-compiler: (none); clauses 1; policyHash 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59
+POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
-recomputed rubricHash (shared code) 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59; matches the service's answer: true
-
-clause-first run registered agreement 0xd312a843aeadc5dd1d15d11aa67b3d3e6895de0e0ca726ba2fefbec5bc45d112 with policyHash 0xa1ecd279b8f181316d9ef042f24cc8255a3df67bfe464d72974aa38feae9a8a7 (keccak256 of the clause text, computed by the service at registration)
-
-attempt 1: compiled — compiler ?; 1 clauses; policyHash 0x776d44b77226b17381807f91f059e916476e93ad22018be58f3a64267cd2cc59; digest matches true
+no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ```
 
-### P21 — PASS · Document pack pinned to storage with a pack hash on Arc
+### P21 — BLOCKED · Document pack pinned to storage with a pack hash on Arc
 
 *Check:* recompute packHash from the three artifact hashes, compare to documentPack[agreementId] and DocumentPackCommitted; policy artifact reads back byte-identical
-*Ran:* `keccak256(abi.encode(PACK_TYPEHASH, agreementId, clauseHash, policyHash, evidenceHash)) vs eth_call documentPack(0xd312a8…bc45d112)`
-*Duration:* 14.7s
-*Observed:* recomputed pack hash equals the chain; policy artifact read back byte-identical: true
+*Duration:* 16.8s
+*Why blocked:* no live observation: POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
 ```
-service packHash 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36; committed=true tx=0xd8096b3308dd4118159cfb641b07f68a7873da2f49cd5482d2e93e587d82561d reason=(none)
+POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"}
 
-recomputed from artifact hashes 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36
-
-on-chain documentPack 0x70ff1184445695da9186f73913e78d079a823fc470a4702495de3eb9c6cc0e36; commit tx sender 0x9e478941762e6b7b3b1713ee391342bd144ff9b1
-
-artifact clause: stored via morse-mainnet storage=morse-mainnet blob=YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI hash 0xed5b9ecb9464cf430af02dff8590e0876d7c9c24053edce54fc0e11cd5b73adc
-
-artifact policy: stored via morse-mainnet storage=morse-mainnet blob=HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU hash 0xe32dbf26f451b9652ede5a473cc783de61970ea88a4282f45286888474b21ce3
-
-artifact evidence: stored via morse-mainnet storage=morse-mainnet blob=BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY hash 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638
-
-clause read back: HTTP 200, 77B, keccak 0xed5b9ecb9464cf430af02dff8590e0876d7c9c24053edce54fc0e11cd5b73adc
-
-policy read back: HTTP 200, 279B, keccak 0xe32dbf26f451b9652ede5a473cc783de61970ea88a4282f45286888474b21ce3, matches the pack hash entry: true
-
-evidence read back: HTTP 200, 51B, keccak 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638
+no live agreement to read (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ```
 
@@ -509,7 +337,7 @@ evidence read back: HTTP 200, 51B, keccak 0xfb504a3c56a0a4725810ff8d1d47c9e74f71
 
 *Check:* rubrics migration + write in one process, read in another, same tree
 *Ran:* `docker compose up -d db && pnpm --filter @mainspring/backend migrate && two node processes (putRubric, getRubric)`
-*Duration:* 14.7s
+*Duration:* 16.8s
 *Observed:* process 1 wrote a rubric; a second process read it back from Postgres after migrations on an empty database
 
 ```
@@ -542,27 +370,100 @@ process 2 (read) exit 0
 
 ```
 
-### P23 — PASS · Storage is Walrus mainnet while Seal stays on Sui testnet
+### P23 — BLOCKED · Storage is Walrus mainnet while Seal stays on Sui testnet
 
 *Check:* /health storage.network=mainnet, storage.seal.network=testnet; a stored artifact reads back from the mainnet aggregator
 *Ran:* `GET https://mainspring.64-177-224-185.sslip.io/health; GET each pack artifact's readUrl`
-*Duration:* 14.7s
-*Observed:* storage mainnet, seal testnet, a stored artifact served over the wire: true
+*Duration:* 16.8s
+*Why blocked:* the split is configured, but no artifact could be read back this run
+*Observed:* storage mainnet, seal testnet, a stored artifact served over the wire: false
 
 ```
 /health storage: network=mainnet label=walrus-mainnet aggregator=https://aggregator.walrus-mainnet.walrus.space seal.network=testnet seal.rpc=https://fullnode.testnet.sui.io:443
 
-artifact clause: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI status=stored
+```
 
-artifact policy: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU status=stored
+### P24 — BLOCKED · A countersigned run survives a reload
 
-artifact evidence: storage=morse-mainnet readUrl=https://aggregator.walrus-mainnet.walrus.space/v1/blobs/BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY status=stored
+*Check:* resume the recorded run twice after acceptance: the committed pack hash equals documentPack(id) and all three artifact references are intact
+*Ran:* `POST /api/demo/run {awaitSignature:true}; POST /api/demo/agreements/:id/acceptance; GET /api/demo/agreements/:id twice; eth_call documentPack(id)`
+*Duration:* 16.8s
+*Why blocked:* POST /api/demo/run (awaitSignature) -> HTTP 429: {"error":"this address may run the demo 4 times an hour","retryAfterSeconds":3484}
+*Observed:* POST /api/demo/run (awaitSignature) -> HTTP 429: {"error":"this address may run the demo 4 times an hour","retryAfterSeconds":3484}
 
-clause over the wire: HTTP 200, 77B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/YaKbNt8zqs7J1uIcHG8oDYQirKdQqmGql0hztXqGwRI
+### P25 — BLOCKED · Sealed evidence decrypts byte-exactly for the authorised identity
 
-policy over the wire: HTTP 200, 279B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/HksFwfnam6xx0VQHKZukK7lbLiP6kMS424zKB_geIeU
+*Check:* seal:prove recovers the manifest from the stored ciphertext; sha256 equals the rebuilt original
+*Ran:* `pnpm --filter @mainspring/backend seal:prove`
+*Duration:* 16.8s
+*Why blocked:* …[truncated]
+objects': '411885010',
+      'x-sui-timestamp': '2026-12-13T13:19:36.771Z',
+      'x-sui-timestamp-ms': '1797167976771'
+    },
+    methodName: 'SimulateTransaction',
+    serviceName: 'sui.rpc.v2.TransactionExecutionService'
+  }
+}
 
-evidence over the wire: HTTP 200, 51B from https://aggregator.walrus-mainnet.walrus.space/v1/blobs/BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY
+Node.js v24.22.3
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /workspace/mainspring/backend
+*Observed:* the proof did not complete (exit 1)
+
+```
+…[truncated]
+': '*',
+      'access-control-expose-headers': '*',
+      'alt-svc': 'h3=":443"; ma=2592000',
+      'content-length': '0',
+      date: 'Sun, 13 Dec 2026 13:19:37 GMT',
+      'grpc-status-details-bin': 'CAUSU09iamVjdCAweDUyYWU4NTI3N2IyOGIxZDNmZDZiOTIyOTkxZTVjOWEwNzRlOTlhOTFkMjdmMGM3ZjNiYTc1MzU5MTFhYjYyNmQgbm90IGZvdW5k',
+      server: 'sui-node/1.86.0-dea419e6261a',
+      'server-timing': 'finish_request;dur=3',
+      vary: 'origin, access-control-request-method, access-control-request-headers',
+      via: '1.1 google',
+      'x-sui-chain': 'testnet',
+      'x-sui-chain-id': '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD',
+      'x-sui-checkpoint-height': '417465668',
+      'x-sui-epoch': '1312',
+      'x-sui-lowest-available-checkpoint': '411885010',
+      'x-sui-lowest-available-checkpoint-objects': '411885010',
+      'x-sui-timestamp': '2026-12-13T13:19:36.771Z',
+      'x-sui-timestamp-ms': '1797167976771'
+    },
+    methodName: 'SimulateTransaction',
+    serviceName: 'sui.rpc.v2.TransactionExecutionService'
+  }
+}
+
+Node.js v24.22.3
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /workspace/mainspring/backend
+
+```
+
+### P26 — PASS · A settlement executed on Arc mainnet
+
+*Check:* chain 5042: the named agreement registers, is countersigned, settles and pays out (one executed run, not a tested capability)
+*Ran:* `eth_chainId + getLogs on https://rpc.mainnet.arc.io at registry 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7 for 0x9816c037bb8ec5777238186ec517692bdce9fae8b8bbc7f85e9668f99238fead (read-only)`
+*Duration:* 16.8s
+*Observed:* registered=true, countersigned=true, settled success at block 36136466, released 8500 / refunded 1500
+
+```
+eth_chainId -> 5042; registry under test 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7
+
+register tx 0xfe0788a7322d4c82f298cd062fe1d19d32dd6204d42e8c07add71d1d6dd9d44e; countersign tx 0x641f8dfd7bdd35c3d3ffd6ba28dc9b2942e4f481339b9a0c74fbcfc700203fd2
+
+agreement: payer 0x06Abee6A076cBDe7d24f084D90d6E74B93557cEA, payee 0xc42b6d786C466E9088A61e29deB4306aE805E9B3, verifier 0xfBDDEc9AF547C5630911EBf0B18626a787561a7c, policyHash 0xabd743d7d26180e8ab55dce79a23d5570fe7a903ec1958bdf17e8ebd047d1310, active true
+
+settle tx 0xd24523b309aafafcff3285cdc6e8243b058708318939a03098775ff5c329e7f5 -> success in block 36136466; released 8500 refunded 1500 at 8500 bps, verdictHash 0x6a4e0b3c749ed0ee31585852f3d050917825990b759e23b7bb2d6ca9af348da4
+
+pendingWithdrawals(payee) -> 8500
 
 ```
 
@@ -572,7 +473,7 @@ evidence over the wire: HTTP 200, 51B from https://aggregator.walrus-mainnet.wal
 
 *Check:* slither --fail-high --fail-medium with documented baseline
 *Ran:* `make audit-slither`
-*Duration:* 33.1s
+*Duration:* 37.1s
 *Observed:* slither exit 0 (baseline applied), semgrep exit 0
 
 ```
@@ -629,18 +530,18 @@ ium",
 
 *Check:* gitleaks detect on full history
 *Ran:* `gitleaks detect --source . --config .gitleaks.toml --no-banner --redact`
-*Duration:* 1.1s
-*Observed:* gitleaks clean across 168 commits
+*Duration:* 1.4s
+*Observed:* gitleaks clean across 190 commits
 
 ```
-history depth: 168 commits
+history depth: 190 commits
 
 exit 0
 
-10:40AM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai
-10:40AM INF 163 commits scanned.
-10:40AM INF scanned ~11617852 bytes (11.62 MB) in 484ms
-10:40AM INF no leaks found
+1:18PM INF Unknown SCM platform. Use --platform to include links in findings. host=git.capy.ai
+1:18PM INF 176 commits scanned.
+1:18PM INF scanned ~12005904 bytes (12.01 MB) in 558ms
+1:18PM INF no leaks found
 
 ```
 
@@ -696,9 +597,9 @@ exit 0
 
 clientFor() keys the client map by principal:
 …[truncated]
-t client = new SealClient({
+t = new SealClient({
       suiClient: this.suiClient as never,
-      serverConfigs: SEAL_KEY_SERVERS.map((objectId) => ({ objectId, weight: 1 })),
+      serverConfigs: config.sui.keyServerIds.map((objectId) => ({ objectId, weight: 1 })),
       verifyKeyServers: false,
       timeout: 30_000,
     });
@@ -722,22 +623,21 @@ Does the product say plainly what is public on a public chain? Look: Open https:
 
 ```
 
-### S7 — FAIL · Evidence is sealed before it reaches public storage
+### S7 — BLOCKED · Evidence is sealed before it reaches public storage
 
 *Check:* evidence artifact marked sealed; stored bytes do not contain the plaintext
 *Ran:* `GET the evidence artifact's readUrl and search the bytes for the submitted text`
-*Duration:* 73.4s
-*Why fail:* sealed=true plaintextInStorage=true
-*Observed:* sealed=true, ciphertext 51B, plaintext present=true
+*Duration:* 0.0s
+*Why blocked:* no evidence artifact in the pack (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
-```
-evidence artifact: sealed=true status=stored storage=morse-mainnet blob=BkcFwE1DaqCHKRtKy2Ifrj0q8emNRnc139DVG6QzVtY reason=(none)
+### S8 — BLOCKED · The sealed flag is derived from what was written
 
-bytes served: HTTP 200, 51B, sha256 2b708484d21eadcd3bc5947839859b381af3522b51d4b78cfb5c9d8fea6775c8, keccak 0xfb504a3c56a0a4725810ff8d1d47c9e74f71c51ab2db161f831c9f1e5ff17638
-
-plaintext "pnpm test -> 14 passed, 0 failed at commit 33acfc6." appears in the stored bytes: true
-
-```
+*Check:* the artifact's sealed flag agrees with the stored bytes (plaintext vs ciphertext)
+*Ran:* `compare each artifact's sealed flag with the bytes its readUrl serves`
+*Duration:* 118.4s
+*Why blocked:* no evidence artifact in the pack (POST /api/demo/run -> HTTP 500: …[truncated]
+E04985497c8d08aD7eF51d, 0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1, {\"policyHash\":\"3752[redacted]\",\"policyVersion\":1,\"termEpochs\":2,\"agreementEnd\":\"1797254296\",\"flags\":1,\"amounts\":[\"20000\"]})\n  sender:    0x9E478941762e6B7B3B1713EE391342bd144fF9b1\n\nDocs: https://viem.sh/docs/contract/estimateContractGas\nDetails: out of gas: gas required exceeds: 76586\nVersion: viem@2.58.10"})
 
 ## Experience — can a judge understand it in 90 seconds?
 
@@ -761,7 +661,7 @@ bundle  sha256  vs served  — THE PUBLISHED BUNDLE CHANGED DURING THE RUN site 
 *Observed:* 3/3 recorded/demo surfaces carry a visible marker; 9/9 routes reachable
 
 ```
-200 · // · "Mainspring — agreements that settle themselves" · markers [] · amounts []
+200 · // · "Mainspring: agreements that settle themselves" · markers [] · amounts []
 
 200 · /app/ · "Overview · Mainspring" · markers [Demo, recorded, demo] · amounts []
 
@@ -777,7 +677,7 @@ bundle  sha256  vs served  — THE PUBLISHED BUNDLE CHANGED DURING THE RUN site 
 
 200 · /app/juror/ · "Juror · Mainspring" · markers [Demo, recorded, demo] · amounts []
 
-200 · /app/settings/ · "Settings · Mainspring" · markers [Demo] · amounts []
+200 · /app/settings/ · "Settings · Mainspring" · markers [Demo, demo] · amounts []
 
 ```
 
@@ -785,30 +685,28 @@ bundle  sha256  vs served  — THE PUBLISHED BUNDLE CHANGED DURING THE RUN site 
 
 *Check:* axe on all routes, no critical violations
 *Ran:* `pnpm --dir eval exec tsx src/browser/run-site.ts --mode a11y --base <published site>`
-*Duration:* 23.8s
-*Observed:* 9 routes scanned, 0 critical (11 serious) violations
+*Duration:* 23.5s
+*Observed:* 9 routes scanned, 0 critical (8 serious) violations
 
 ```
-site runtime-config read 2026-12-13T10:41:17.292Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e
+site runtime-config read 2026-12-13T13:19:45.264Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e
 
-…[truncated]
-"failedRequests":[]},{"route":"overview","path":"app/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"create wizard","path":"app/create/","critical":0,"serious":2,"violations":[{"id":"color-contrast","impact":"serious","nodes":1},{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"demo hub","path":"app/demo/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"recorded demo","path":"app/demo/watch/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://mainspring.64-177-224-185.sslip.io/api/demo/agreements/1115[redacted]"]},{"route":"participate","path":"app/demo/participate/","critical":0,"serious":2,"violations":[{"id":"color-contrast","impact":"serious","nodes":1},{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"agreements","path":"app/agreements/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"juror","path":"app/juror/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"settings","path":"app/settings/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]}]}
+{"pages":[{"route":"landing","path":"/","critical":0,"serious":0,"violations":[],"consoleErrors":[],"failedRequests":[]},{"route":"overview","path":"app/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"create wizard","path":"app/create/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"demo hub","path":"app/demo/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"recorded demo","path":"app/demo/watch/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"],"failedRequests":["404 https://mainspring.64-177-224-185.sslip.io/api/demo/agreements/1010[redacted]"]},{"route":"participate","path":"app/demo/participate/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"agreements","path":"app/agreements/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"juror","path":"app/juror/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]},{"route":"settings","path":"app/settings/","critical":0,"serious":1,"violations":[{"id":"label-content-name-mismatch","impact":"serious","nodes":1}],"consoleErrors":[],"failedRequests":[]}]}
 
 ```
 
-### E4 — FAIL · Usable at 390px and 1440px
+### E4 — PASS · Usable at 390px and 1440px
 
 *Check:* no horizontal overflow, screenshots at both
 *Ran:* `pnpm --dir eval exec tsx src/browser/run-site.ts --mode viewport --base <published site>`
-*Duration:* 37.5s
-*Why fail:* landing@390px +24px, landing@1440px +24px
-*Observed:* 18 route/viewport pairs; 2 overflow
+*Duration:* 37.4s
+*Observed:* 18 route/viewport pairs; 0 overflow
 
 ```
-site runtime-config read 2026-12-13T10:41:17.292Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e
+site runtime-config read 2026-12-13T13:19:45.264Z: bundle=(unknown) apiBase=(unreachable) sandbox=0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e
 
 …[truncated]
-width":390,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/settings-390.png","consoleErrors":[]},{"route":"landing","path":"/","width":1440,"overflowPx":24,"screenshot":"/workspace/mainspring/eval/runs/browser/landing-1440.png","consoleErrors":[]},{"route":"overview","path":"app/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/overview-1440.png","consoleErrors":[]},{"route":"create wizard","path":"app/create/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/create-wizard-1440.png","consoleErrors":[]},{"route":"demo hub","path":"app/demo/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/demo-hub-1440.png","consoleErrors":[]},{"route":"recorded demo","path":"app/demo/watch/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/recorded-demo-1440.png","consoleErrors":[]},{"route":"participate","path":"app/demo/participate/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/participate-1440.png","consoleErrors":[]},{"route":"agreements","path":"app/agreements/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/agreements-1440.png","consoleErrors":[]},{"route":"juror","path":"app/juror/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/juror-1440.png","consoleErrors":[]},{"route":"settings","path":"app/settings/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/settings-1440.png","consoleErrors":[]}]}
+s/browser/settings-390.png","consoleErrors":[]},{"route":"landing","path":"/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/landing-1440.png","consoleErrors":[]},{"route":"overview","path":"app/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/overview-1440.png","consoleErrors":[]},{"route":"create wizard","path":"app/create/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/create-wizard-1440.png","consoleErrors":[]},{"route":"demo hub","path":"app/demo/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/demo-hub-1440.png","consoleErrors":[]},{"route":"recorded demo","path":"app/demo/watch/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/recorded-demo-1440.png","consoleErrors":["Failed to load resource: the server responded with a status of 404 ()"]},{"route":"participate","path":"app/demo/participate/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/participate-1440.png","consoleErrors":[]},{"route":"agreements","path":"app/agreements/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/agreements-1440.png","consoleErrors":[]},{"route":"juror","path":"app/juror/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/juror-1440.png","consoleErrors":[]},{"route":"settings","path":"app/settings/","width":1440,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/settings-1440.png","consoleErrors":[]}]}
 
 ```
 
@@ -816,7 +714,7 @@ width":390,"overflowPx":0,"screenshot":"/workspace/mainspring/eval/runs/browser/
 
 *Check:* live walk: the agreement and its proof/settlement transactions are on the page and resolve on chain
 *Ran:* `Chromium steps /app/demo/watch/ through its phases; getLogs EvidenceSubmitted + eth_getTransactionReceipt on the hashes the page shows`
-*Duration:* 0.5s
+*Duration:* 1.3s
 *Observed:* agreement resolves on chain=true, its EvidenceSubmitted tx is on the page=true, settlement receipt=false
 
 ```
@@ -826,7 +724,7 @@ hashes on the played-back phases: 0x2d5fc950, 0x3776ec11d296d914de9ad822141b358a
 
 eth_call agreements(0x949b0c0b…) -> payer 0x9E478941762e6B7B3B1713EE391342bd144fF9b1, payee 0xf821d2a6d58466A374E04985497c8d08aD7eF51d
 
-EvidenceSubmitted for this agreement was emitted in tx 0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c (2 windows scanned); that transaction appears on the page: true
+EvidenceSubmitted for this agreement was emitted in tx 0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c (4 windows scanned); that transaction appears on the page: true
 
 settlement tx is shown truncated (0x83e1e1b9); the full hash is not on the page, so its receipt cannot be checked from the screen
 
@@ -854,8 +752,8 @@ recorded demo played 6 phases without a wallet
 
 *Check:* rm -rf node_modules dist && make gate
 *Ran:* `git clone /workspace/mainspring <clean> && pnpm install --frozen-lockfile && make verify`
-*Duration:* 29.6s
-*Observed:* clean clone: pnpm install + make verify exit 0 (5 passed, 1 passed, 23 passed, 52 passed, 5 passed, 55 passed, 25 passed, 279 passed) in 29s; provenance inconclusive (built none, served unreadable)
+*Duration:* 29.4s
+*Observed:* clean clone: pnpm install + make verify exit 0 (1 passed, 5 passed, 23 passed, 52 passed, 7 passed, 74 passed, 26 passed, 295 passed) in 28s; provenance inconclusive (built none, served unreadable)
 
 ```
 git clone exit 0
@@ -882,7 +780,7 @@ devDependencies:
 + typescript-eslint 8.75.0
 + vitest 5.1.2
 
-Done in 400ms using pnpm v12.11.2
+Done in 669ms using pnpm v12.11.2
 
 …[truncated]
 t error once attempts are exhausted
@@ -936,7 +834,7 @@ git-tracked: .nvmrc, .tool-versions, pnpm-lock.yaml
 
 *Check:* docker compose down -v && make migrate
 *Ran:* `cd infra && docker compose down -v && make db-up && make migrate`
-*Duration:* 2.6s
+*Duration:* 4.0s
 *Observed:* make migrate exit 0: …[truncated]
 st:5432/milestone pnpm --filter @mainspring/backend migrate
 {"applied":["001_init.sql","002_envelopes.sql","003_morse_writeback.sql","004_rubrics.sql","005_writeback_storage.sql"]}
@@ -949,8 +847,8 @@ docker compose -f docker-compose.yml up -d db
 waiting for postgres...
 postgres ready at postgres://milestone:milestone@localhost:5432/milestone
 
- Network infra_default Creating 
  Volume infra_db-data Creating 
+ Network infra_default Creating 
  Volume infra_db-data Created 
  Network infra_default Created 
  Container milestone-db Creating 
@@ -983,13 +881,17 @@ $ node --experimental-transform-types --no-warnings scripts/migrate.ts
 *Check:* packages/shared/src/chain.ts only
 *Ran:* `git grep -ni 0x2d5fc950ebf9979e45cda6207af471df22c26089 -- ':!*.md' ':!docs' ':!eval' ':!contracts/lib'`
 *Duration:* 0.1s
-*Why fail:* address duplicated outside chain.ts: web/src/content/settled.ts:23:export const REGISTRY_FALLBACK = "0x2d5fc950ebf9979e45cda6207af471df22c26089"; | web/src/content/watch-demo.ts:100:  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089", | web/test/registry.test.ts:5:const LIVE = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
+*Why fail:* address duplicated outside chain.ts: packages/shared/src/network.ts:101:      address: "0x2d5fc950ebf9979e45cda6207af471df22c26089", | web/src/content/networks.ts:11:      "address": "0x2d5fc950ebf9979e45cda6207af471df22c26089",
 
 ```
-packages/shared/src/chain.ts:47:  "0x2d5fc950ebf9979e45cda6207af471df22c26089") as `0x${string}`;
-web/src/content/settled.ts:23:export const REGISTRY_FALLBACK = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
-web/src/content/watch-demo.ts:100:  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+deploy/.env.example:56:# 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7, testnet: 0x2d5fc950ebf9979e45cda6207af471df22c26089).
+packages/shared/src/chain.ts:72:  "0x2d5fc950ebf9979e45cda6207af471df22c26089") as `0x${string}`;
+packages/shared/src/network.test.ts:63:    expect(NETWORKS.testnet.registry.address).toBe("0x2d5fc950ebf9979e45cda6207af471df22c26089");
+packages/shared/src/network.ts:101:      address: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+web/src/content/networks.ts:11:      "address": "0x2d5fc950ebf9979e45cda6207af471df22c26089",
 web/test/registry.test.ts:5:const LIVE = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
+
+documentation and test assertions (not scored): deploy/.env.example:56:# 0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7, testnet: 0x2d5fc950ebf9979e45cda6207af471df22c26089). | packages/shared/src/network.test.ts:63:    expect(NETWORKS.testnet.registry.address).toBe("0x2d5fc950ebf9979e45cda6207af471df22c26089"); | web/test/registry.test.ts:5:const LIVE = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
 
 live registry 0x2d5fc950ebf9979e45cda6207af471df22c26089 on chainId 5042002 answers MAX_TERM_EPOCHS=53
 
@@ -1002,6 +904,7 @@ These are not auto-decidable. They are listed as needs-human in the score, never
 **1. P15 — Did a second full cycle run and reach a terminal state?**
 - Look: Find an agreement with two or more stages on https://explorer.testnet.arc.io/address/0x2d5fc950ebf9979e45cda6207af471df22c26089 and read its second stage's state.
 - YES when: A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE.
+- Already observed by the runner: stage 1 went SUBMITTED -> OPEN from the same deployment and flow
 
 **2. S6 — Does the product say plainly what is public on a public chain?**
 - Look: Open https://etvjay.github.io/mainspring/app/ and an agreement page; find the sentence about what an observer can see on a public chain.

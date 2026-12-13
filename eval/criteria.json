@@ -301,6 +301,34 @@
       "text": "Clause-first wizard is walkable end to end",
       "check": "playwright: /app/create/ takes a clause, advances to run, /app/demo/ shows a step trace",
       "auto": true
+    },
+    {
+      "id": "P24",
+      "group": "protocol",
+      "text": "A countersigned run survives a reload",
+      "check": "resume the recorded run twice after acceptance: the committed pack hash equals documentPack(id) and all three artifact references are intact",
+      "auto": true
+    },
+    {
+      "id": "S8",
+      "group": "security",
+      "text": "The sealed flag is derived from what was written",
+      "check": "the artifact's sealed flag agrees with the stored bytes (plaintext vs ciphertext)",
+      "auto": true
+    },
+    {
+      "id": "P25",
+      "group": "protocol",
+      "text": "Sealed evidence decrypts byte-exactly for the authorised identity",
+      "check": "seal:prove recovers the manifest from the stored ciphertext; sha256 equals the rebuilt original",
+      "auto": true
+    },
+    {
+      "id": "P26",
+      "group": "protocol",
+      "text": "A settlement executed on Arc mainnet",
+      "check": "chain 5042: the named agreement registers, is countersigned, settles and pays out (one executed run, not a tested capability)",
+      "auto": true
     }
   ],
   "scoring": "group score = passed weight / total weight; overall = sum of group scores weighted by group weight",
