@@ -11,6 +11,17 @@ import { selectedNetwork } from "../lib/network-store";
 /** keccak256("StageReleased(bytes32,uint32,uint256,uint256,uint16,bytes32)") */
 const STAGE_RELEASED_TOPIC = "0x2453897cf4851b9d7d08642bec6e464468507e3eea2ceefc84b8060b8b4d18bf";
 
+/** A non-2xx answer, with the status kept so callers can tell an outage from a 404. */
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
 export async function jsonFetch<T>(url: string, init?: RequestInit, timeoutMs = 9000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -25,7 +36,7 @@ export async function jsonFetch<T>(url: string, init?: RequestInit, timeoutMs = 
     }
     if (!response.ok) {
       const message = (parsed as { error?: string } | null)?.error ?? response.statusText;
-      throw new Error(`${response.status} ${message}`);
+      throw new HttpError(response.status, `${response.status} ${message}`);
     }
     return parsed as T;
   } finally {

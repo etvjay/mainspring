@@ -21,7 +21,7 @@ const { title, description, section = "index" } = Astro.props;
     </main>
     <footer class="app-footer">
       <div class="app-container app-footer-grid">
-        <span>Mainspring · testnet software, no mainnet funds at risk</span>
+        <span data-network-footer>Testnet · practice USDC, no real value</span>
         <span>Registry <a data-registry="short" href={ARC.explorer + "/address/" + ARC.registry}>{ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</a> · chain <span data-chain-id-text>{ARC.chainId}</span></span>
       </div>
     </footer>
