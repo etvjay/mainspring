@@ -13,11 +13,23 @@ import {
   agreementIdFromLocation,
   agreementSteps,
   agreementSummary,
+  chainAgreementSteps,
 } from "../lib/agreement-steps";
+import {
+  type ChainAgreement,
+  type ChainRead,
+  acceptanceOnChain,
+  chainEscrowUnits,
+  chainIso,
+  chainUsdc,
+  readChainAgreement,
+} from "../lib/chain-agreement";
 import { counterpartyLink, sendAcceptance } from "../lib/acceptance";
 import { waitForReceipt } from "../lib/registration";
 import { NETWORKS } from "../content/networks";
+import { readRegistry } from "../lib/registry";
 import { loadRecent } from "../lib/runs";
+import { selectedNetwork } from "../lib/network-store";
 import { walletStore } from "../lib/wallet-store";
 import { bpsPercent, money, shortHex } from "../lib/format";
 import { withBase } from "../lib/url";
@@ -53,17 +65,59 @@ function factRow(fact: { label: string; value: string; kind: string; href?: stri
   return row;
 }
 
-function panel(step: AgreementStep, run: WatchRun, index: number, total: number): Node[] {
+/**
+ * Whether a committed run record describes the agreement the chain holds. Used to decide whether its
+ * phase detail may be shown at all: a record whose parties or terms differ from the chain is a record
+ * of something else, and the chain wins.
+ */
+function agreesWithChain(run: WatchRun, chain: ChainAgreement): boolean {
+  // A field the record does not claim is not a disagreement; a field it claims must match.
+  const same = (left: string | null, right: string): boolean =>
+    left === null || left.toLowerCase() === right.toLowerCase();
+  return (
+    same(run.agreementId, chain.agreementId) &&
+    same(run.payer, chain.payer) &&
+    same(run.payee, chain.payee) &&
+    same(run.termsHash, chain.policyHash)
+  );
+}
+
+/**
+ * The status a phase is in, as the rail's dot and the panel's chip say it. `unknown` is its own
+ * answer: a phase the chain cannot settle is not the same claim as one that has not happened.
+ */
+const STATUS_LABEL: Record<AgreementStep["status"], string> = {
+  done: "recorded",
+  pending: "pending",
+  partial: "partly recorded",
+  unknown: "unknown",
+};
+
+const CHIP_LABEL: Record<AgreementStep["status"], string> = {
+  done: "done",
+  pending: "pending",
+  partial: "partly recorded",
+  unknown: "unknown",
+};
+
+const DOT_STATE: Record<AgreementStep["status"], string> = {
+  done: "done",
+  pending: "pending",
+  partial: "partial",
+  unknown: "missing",
+};
+
+function panel(step: AgreementStep, run: WatchRun | null, index: number, total: number): Node[] {
   const head = el("div", { class: "card-head" });
   const kicker = el("div", { class: "frame-kicker" });
   kicker.append(
     el("span", { class: "actor-badge", "data-role": step.actorRole }, step.actor),
-    el("span", {}, `Phase ${index + 1} of ${total} · ${step.status === "done" ? "recorded" : "pending"}`),
+    el("span", {}, `Phase ${index + 1} of ${total} · ${STATUS_LABEL[step.status]}`),
   );
   const status = el(
     "span",
     { class: "chip", "data-tone": step.status === "done" ? "live" : "warn" },
-    step.status === "done" ? "done" : step.status === "pending" ? "pending" : "partly recorded",
+    CHIP_LABEL[step.status],
   );
   head.append(kicker, status);
 
@@ -83,7 +137,7 @@ function panel(step: AgreementStep, run: WatchRun, index: number, total: number)
 
   const nodes: Node[] = [head, title, explanation, facts];
 
-  if (step.id === "juror" && run.verdict) {
+  if (step.id === "juror" && run?.verdict) {
     const cites = el("ul", { class: "cites" });
     for (const citation of run.verdict.citations) {
       const item = el("li", { class: "cite" });
@@ -97,7 +151,7 @@ function panel(step: AgreementStep, run: WatchRun, index: number, total: number)
     }
   }
 
-  if (step.id === "settle") {
+  if (step.id === "settle" && run) {
     const percent = splitPercent(run.releaseBps);
     const split = el("div", { class: "split" });
     const bar = el("div", { class: "split-bar", "aria-hidden": "true" });
@@ -170,6 +224,86 @@ function summaryCard(run: WatchRun): HTMLElement {
   rows.append(
     el("dt", {}, "Registry"),
     el("dd", {}, link(`${summary.explorer}/address/${summary.registry}`, summary.registry, true)),
+  );
+
+  card.append(head, stats, rows);
+  return card;
+}
+
+/**
+ * The summary when the run record is gone: every value here is a field of `agreements(id)` or one of
+ * its sibling getters.
+ *
+ * The released and refunded legs are deliberately absent — they are emitted in `StageReleased`, not
+ * stored, so a page that cannot read the run can name the stage state but not the split, and says so
+ * rather than showing a number it did not read.
+ */
+function chainSummaryCard(chain: ChainAgreement): HTMLElement {
+  const card = el("div");
+  const accepted = acceptanceOnChain(chain);
+  const settledStages = chain.stages.filter((stage) => stage.state === "settled").length;
+  const allSettled = chain.stages.length > 0 && settledStages === chain.stages.length;
+  const head = el("div", { class: "card-head" });
+  head.append(
+    el("h2", { class: "card-title" }, "The agreement"),
+    el(
+      "span",
+      { class: "chip", "data-tone": allSettled ? "live" : "warn" },
+      allSettled
+        ? "settled on Arc"
+        : accepted === false
+          ? "awaiting the counterparty"
+          : accepted === null
+            ? "acceptance unknown"
+            : "signed, in progress",
+    ),
+  );
+
+  const signedAt = chainIso(chain.acceptedAt);
+  const stats = el("div", { class: "stats" });
+  for (const [label, value, note] of [
+    ["Escrow", chainUsdc(chainEscrowUnits(chain)), `across ${chain.stages.length} stage${chain.stages.length === 1 ? "" : "s"}`],
+    [
+      "Acceptance",
+      accepted === null ? "unknown" : accepted ? (signedAt ?? "signed") : "not signed yet",
+      accepted === null
+        ? `this registry did not answer acceptedAt: ${chain.acceptedAtUnknownReason ?? "no reason given"}`
+        : accepted
+          ? "countersigned by the payee, on chain"
+          : "the registry refuses every payee action until it is signed",
+    ],
+    [
+      "Stages settled",
+      `${settledStages} of ${chain.stages.length}`,
+      allSettled ? "each stage released its escrow" : "read from each stage's state on the registry",
+    ],
+  ] as const) {
+    const cell = el("div", { class: "card", style: "background:var(--shell-inset)" });
+    cell.append(
+      el("p", { class: "card-title" }, label),
+      el("p", { style: "margin-top:0.35rem;font-family:var(--font-display);font-size:1.35rem;letter-spacing:-0.02em" }, value),
+      el("p", { class: "hint" }, note),
+    );
+    stats.append(cell);
+  }
+
+  const rows = el("dl", { class: "kv", style: "margin-top:1rem" });
+  rows.append(el("dt", {}, "Agreement id"), el("dd", { class: "mono" }, chain.agreementId));
+  rows.append(el("dt", {}, "Payer"), el("dd", {}, link(`${chain.explorer}/address/${chain.payer}`, chain.payer, true)));
+  rows.append(el("dt", {}, "Payee"), el("dd", {}, link(`${chain.explorer}/address/${chain.payee}`, chain.payee, true)));
+  rows.append(
+    el("dt", {}, "Verifier"),
+    el("dd", {}, link(`${chain.explorer}/address/${chain.verifier}`, chain.verifier, true)),
+  );
+  rows.append(el("dt", {}, "Terms hash"), el("dd", { class: "mono" }, `${chain.policyHash} · v${chain.policyVersion}`));
+  rows.append(el("dt", {}, "Agreement end"), el("dd", {}, chainIso(chain.agreementEnd) ?? "none recorded"));
+  rows.append(
+    el("dt", {}, "Settlement tx"),
+    el("dd", {}, "not in this service's memory — a release is a StageReleased log, not a field of the agreement"),
+  );
+  rows.append(
+    el("dt", {}, "Registry"),
+    el("dd", {}, link(`${chain.explorer}/address/${chain.registry}`, chain.registry, true)),
   );
 
   card.append(head, stats, rows);
@@ -376,6 +510,150 @@ function counterpartyPanel(run: WatchRun, onChanged: () => void): HTMLElement | 
   return card;
 }
 
+/**
+ * The counterparty panel when the service no longer holds the run.
+ *
+ * The countersignature gate is unchanged — only the payee's own wallet sends `acceptAgreement`, and
+ * the page re-reads `acceptedAt` from the registry rather than believing the transaction it just
+ * broadcast. What changes is where the facts come from: the payee and the terms hash are read from
+ * `agreements(id)`, so a link sent yesterday can still be signed today.
+ */
+function chainCounterpartyPanel(chain: ChainAgreement, rpc: string, onChanged: () => void): HTMLElement {
+  const accepted = acceptanceOnChain(chain);
+  const state = accepted === null ? "unknown" : accepted ? "accepted" : "pending";
+  const card = el("div", { class: "card counterparty", "data-counterparty": state });
+  const head = el("div", { class: "card-head" });
+  head.append(
+    el("h2", { class: "card-title" }, "The counterparty"),
+    el(
+      "span",
+      { class: "chip", "data-tone": accepted ? "live" : "warn" },
+      accepted ? "signed" : accepted === null ? "unknown" : "awaiting signature",
+    ),
+  );
+  card.append(head);
+
+  const facts = el("dl", { class: "facts" });
+  const fact = (label: string, value: string, note?: string): void => {
+    const row = el("div", { class: "fact" });
+    row.append(el("dt", {}, label), el("dd", {}, document.createTextNode(value)));
+    if (note) row.append(el("span", { class: "fact-note" }, note));
+    facts.append(row);
+  };
+
+  if (accepted) {
+    card.append(
+      el("p", {}, "The counterparty signed these exact terms with their own account. The signature is what started the work."),
+    );
+    fact("Signed by", chain.payee, "the agreement's payee");
+    fact("Signed at", chainIso(chain.acceptedAt) ?? "unknown", "read from acceptedAt on the registry");
+    fact("Terms hash", chain.policyHash, "the policy hash the payer registered");
+    fact("Signature tx", "not in this service's memory", "the acceptance is stored as a time on chain; its transaction is in the run record");
+    card.append(facts);
+    return card;
+  }
+
+  if (accepted === null) {
+    card.append(
+      el(
+        "p",
+        {},
+        `This registry did not answer whether the agreement was signed, so this page will not offer a signature it cannot check: ${
+          chain.acceptedAtUnknownReason ?? "acceptedAt returned no value"
+        }. The parties and the terms below are read from the registry.`,
+      ),
+    );
+    fact("Must sign", chain.payee, "the agreement's payee");
+    fact("Terms hash", chain.policyHash, "the policy hash the payer registered");
+    card.append(facts);
+    return card;
+  }
+
+  card.append(
+    el(
+      "p",
+      {},
+      `These terms are registered and the escrow is locked. Nothing has started: until ${chain.payee} signs, the registry refuses every action on this agreement.`,
+    ),
+  );
+  fact("Must sign", chain.payee, "the agreement's payee");
+  fact("Terms hash", chain.policyHash, "a hash of the clause and its rule, frozen at registration");
+  card.append(facts);
+
+  const link = counterpartyLink(location.origin, import.meta.env.BASE_URL, chain.agreementId);
+  const shareRow = el("div", { class: "share" });
+  const shareInput = el("input", { class: "inp mono", type: "text", readonly: "", "data-share-link": "" });
+  shareInput.value = link;
+  const copy = el("button", { type: "button", class: "btn" }, "Copy link");
+  copy.addEventListener("click", () => {
+    void navigator.clipboard?.writeText(link).then(
+      () => {
+        copy.textContent = "Copied";
+      },
+      () => {
+        shareInput.select();
+      },
+    );
+  });
+  shareRow.append(el("span", { class: "label" }, "Send this link to the counterparty"), shareInput, el("div", { class: "step-nav" }, copy));
+  card.append(shareRow);
+
+  const wallet = walletStore.get();
+  const connected = wallet.status === "connected" ? (wallet.address ?? "") : "";
+  const isPayee = connected.toLowerCase() === chain.payee.toLowerCase();
+  const status = el("p", { class: "hint", "data-sign-status": "" });
+
+  if (isPayee && wallet.provider) {
+    const actions = el("div", { class: "step-nav" });
+    const sign = el("button", { type: "button", class: "btn btn--solid", "data-sign-wallet": "" }, "Review and sign");
+    sign.addEventListener("click", () => {
+      void (async () => {
+        sign.disabled = true;
+        status.textContent = "Waiting for your wallet to send the countersignature…";
+        try {
+          const txHash = await sendAcceptance({
+            provider: wallet.provider as NonNullable<typeof wallet.provider>,
+            from: connected,
+            registry: chain.registry,
+            agreementId: chain.agreementId,
+            termsHash: chain.policyHash,
+          });
+          status.textContent = "Waiting for the countersignature to be mined…";
+          const receipt = await waitForReceipt(rpc, txHash);
+          if (receipt.status !== "success") throw new Error(`the countersignature reverted (${txHash})`);
+          status.textContent = `Signed on chain in ${txHash}. Re-reading the agreement from the registry.`;
+          onChanged();
+        } catch (error) {
+          sign.disabled = false;
+          status.textContent = error instanceof Error ? error.message : String(error);
+        }
+      })();
+    });
+    actions.append(sign);
+    card.append(
+      el(
+        "p",
+        { class: "hint" },
+        "You are the payee on this agreement. Signing sends one Arc transaction from this wallet: it names the agreement and the terms hash above, and the registry records it as your acceptance.",
+      ),
+      actions,
+    );
+  } else {
+    card.append(
+      el(
+        "p",
+        { class: "hint" },
+        connected
+          ? `This wallet is ${connected}, not the agreement's payee, so it cannot sign. Send the link above to ${chain.payee}.`
+          : `No wallet is connected here, so this page cannot sign. Connect ${chain.payee} in the top bar, or send them the link above.`,
+      ),
+    );
+  }
+
+  card.append(status);
+  return card;
+}
+
 export async function mountAgreement(root: HTMLElement): Promise<void> {
   const stateBox = root.querySelector<HTMLElement>("[data-agr-state]");
   const view = root.querySelector<HTMLElement>("[data-agr]");
@@ -410,8 +688,135 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
     return;
   }
 
+  const local = loadRecent().find((row) => row.agreementId.toLowerCase() === id);
+  const network = selectedNetwork();
+  const arc = NETWORKS[network].arc;
+
+  const reload = (): void => window.location.reload();
+
+  /** Everything that both sources paint the same way: the rail, the phase panel and its nav. */
+  const mountRail = (steps: AgreementStep[], run: WatchRun | null): void => {
+    let active = 0;
+    const paint = (): void => {
+      const step = steps[active];
+      if (!step) return;
+      panelBox.replaceChildren(...panel(step, run, active, steps.length));
+      const nav = el("div", { class: "step-nav" });
+      const back = el("button", { type: "button", class: "btn" }, "← Previous phase");
+      back.disabled = active === 0;
+      back.addEventListener("click", () => {
+        active = Math.max(0, active - 1);
+        paint();
+      });
+      const forward = el("button", { type: "button", class: "btn btn--solid" }, "Next phase →");
+      forward.disabled = active === steps.length - 1;
+      forward.addEventListener("click", () => {
+        active = Math.min(steps.length - 1, active + 1);
+        paint();
+      });
+      const spacer = el("span", { class: "spacer" });
+      const again = el("a", { class: "btn btn--quiet", href: withBase("/app/demo/watch/") });
+      again.textContent = "Play it as a recording";
+      nav.append(back, forward, spacer, again);
+      panelBox.append(nav);
+
+      for (const button of stepsBox.querySelectorAll<HTMLElement>("[data-phase]")) {
+        const current = Number(button.dataset.phase) === active;
+        button.setAttribute("aria-current", String(current));
+      }
+    };
+
+    stepsBox.replaceChildren(
+      ...steps.map((step, index) => {
+        const button = el("button", { type: "button", class: "step-link", "data-phase": String(index) });
+        // A phase is done, still to come, partly recorded (the commitment landed, its storage leg did
+        // not), or unknown because the source it lives in is gone. The rail says which rather than
+        // flattening the last two into "pending".
+        const dot = el("span", { class: "step-dot", "data-state": DOT_STATE[step.status] });
+        button.append(dot, el("span", {}, step.label));
+        button.addEventListener("click", () => {
+          active = index;
+          paint();
+        });
+        return button;
+      }),
+    );
+
+    stateBox.hidden = true;
+    view.hidden = false;
+    paint();
+  };
+
+  /** The frames the page shows, and the copy under the rail, once a source has been chosen. */
+  const paintSource = (agreementId: string, note: string): void => {
+    if (titleBox) titleBox.textContent = local?.title || "Testnet agreement";
+    if (idBox) idBox.textContent = shortHex(agreementId, 10, 8);
+    if (sourceBox) sourceBox.textContent = note;
+    const topTitle = document.querySelector<HTMLElement>("[data-top-title]");
+    if (topTitle) topTitle.textContent = local?.title || "Agreement";
+    const topSub = document.querySelector<HTMLElement>("[data-top-sub]");
+    if (topSub) topSub.textContent = "Live record · Arc testnet";
+  };
+
+  const paintRun = (run: WatchRun, note: string): void => {
+    paintSource(run.agreementId, note);
+    summaryBox.replaceChildren(...summaryCard(run).childNodes);
+
+    // The panel's whole job is to say who may sign, which depends on the wallet. A wallet that is
+    // still restoring when this page mounts would otherwise leave the payee looking at "no wallet is
+    // connected" on the one link that exists to be signed, so it is rebuilt whenever the wallet speaks.
+    const paintCounterparty = (): void => {
+      if (!counterpartyBox) return;
+      const card = counterpartyPanel(run, reload);
+      if (card) counterpartyBox.replaceChildren(card);
+      else counterpartyBox.replaceChildren();
+    };
+    paintCounterparty();
+    walletStore.subscribe(paintCounterparty);
+
+    mountRail(agreementSteps(run), run);
+    finish(run.agreementId);
+  };
+
+  /**
+   * The agreement as the registry holds it. The phases are built from `agreements(id)`, `acceptedAt`
+   * and each stage, so the page keeps working after the service forgets the run; the copy under the
+   * rail says exactly which of the two sources is on screen.
+   */
+  const paintChain = (chain: ChainAgreement, note: string): void => {
+    paintSource(chain.agreementId, note);
+    summaryBox.replaceChildren(...chainSummaryCard(chain).childNodes);
+
+    const paintCounterparty = (): void => {
+      if (!counterpartyBox) return;
+      counterpartyBox.replaceChildren(chainCounterpartyPanel(chain, arc.rpc, reload));
+    };
+    paintCounterparty();
+    walletStore.subscribe(paintCounterparty);
+
+    mountRail(chainAgreementSteps(chain), null);
+    finish(chain.agreementId);
+  };
+
+  const finish = (agreementId: string): void => {
+    // A link with ?sign=1 is the counterparty's link: it opens on the panel they came to use.
+    if (new URLSearchParams(location.search).get("sign") === "1" && counterpartyBox) {
+      counterpartyBox.scrollIntoView({ behavior: "smooth", block: "start" });
+      counterpartyBox.classList.add("counterparty--focus");
+    }
+
+    // A reader arriving from a link should be able to copy the canonical address for this agreement.
+    // The id is compared, not the whole URL: a `?sign=1` link keeps its parameter.
+    if (new URLSearchParams(location.search).get("id") !== agreementId.toLowerCase()) {
+      const params = new URLSearchParams(location.search);
+      params.set("id", agreementId.toLowerCase());
+      history.replaceState(null, "", `${withBase("/app/a/")}?${params.toString()}`);
+    }
+  };
+
   let run: WatchRun | null = null;
   let sourceNote = "";
+  let serviceError: string | null = null;
   const fromThisTab = (): Parameters<typeof watchRunFromApi>[0] | null => {
     try {
       const raw = window.sessionStorage.getItem(`mainspring:last-run:${id}`);
@@ -433,127 +838,75 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
         run = watchRunFromApi(recent);
         sourceNote =
           "Read from this browser tab, from the run this page made. The service keeps recent runs in memory, so this copy is what survives a restart.";
-      } else if (id === RECORDED_RUN.agreementId.toLowerCase()) {
-        run = RECORDED_RUN;
-        sourceNote =
-          "This is the recorded settlement from the demo. The service's recent ledger no longer holds it, so the committed record is shown, and a phase whose transaction was never published says so.";
-      } else {
-        const local = loadRecent().find((row) => row.agreementId.toLowerCase() === id);
-        const nodes: Node[] = [
-          el(
-            "span",
-            {},
-            "The service keeps recent demo runs in memory for 24 hours. This agreement is not in that ledger right now, so the page will not describe steps it cannot read.",
-          ),
-          el("span", { class: "mono" }, id),
-        ];
-        if (local) {
-          nodes.push(el("span", {}, `${local.title} · ${local.amountUsdc} USDC · recorded in this browser on ${local.createdAt.slice(0, 10)}.`));
-        }
-        setState("warn", "No recorded run for this agreement", nodes);
-        const titleEl = document.querySelector<HTMLElement>("[data-top-title]");
-        if (titleEl) titleEl.textContent = local?.title || "Agreement";
-        return;
       }
     } else {
-      setState("bad", "The service could not be read", [
-        el("span", {}, `${error instanceof Error ? error.message : String(error)}. Nothing below is filled in from memory.`),
-      ]);
-      return;
+      serviceError = error instanceof Error ? error.message : String(error);
     }
   }
 
+  // The chain is the durable source. It is read whether the ledger answered with a 404 or could not be
+  // reached at all, because a share link has to outlive both.
+  let chain: ChainRead | null = null;
   if (!run) {
-    setState("warn", "Nothing to show", [el("span", {}, "No run was returned for this agreement.")]);
+    const registry = await readRegistry();
+    chain = await readChainAgreement({
+      agreementId: id,
+      registry: registry.address,
+      rpc: arc.rpc,
+      chainId: arc.chainId,
+      explorer: arc.explorer,
+    }).catch(
+      (error: unknown): ChainRead => ({ ok: false, reason: error instanceof Error ? error.message : String(error) }),
+    );
+  }
+  const chainAgreement = chain?.ok ? chain.agreement : null;
+
+  // The committed record of one settlement, used for phase detail only when the chain agrees with it.
+  // A record the chain contradicts is not shown at all: the chain is the authority on the parties.
+  if (
+    !run &&
+    chainAgreement &&
+    id === RECORDED_RUN.agreementId.toLowerCase() &&
+    agreesWithChain(RECORDED_RUN, chainAgreement)
+  ) {
+    run = RECORDED_RUN;
+    sourceNote =
+      "Recent run details are not in this service's memory. The phases below are the committed record of this settlement; its parties, terms hash and acceptance time were re-read from the chain and match.";
+  }
+
+  if (run) {
+    paintRun(run, sourceNote);
     return;
   }
 
-  const steps = agreementSteps(run);
-  const local = loadRecent().find((row) => row.agreementId.toLowerCase() === id);
-  if (titleBox) titleBox.textContent = local?.title || "Testnet agreement";
-  if (idBox) idBox.textContent = shortHex(run.agreementId, 10, 8);
-  if (sourceBox) sourceBox.textContent = sourceNote;
-  const topTitle = document.querySelector<HTMLElement>("[data-top-title]");
-  if (topTitle) topTitle.textContent = local?.title || "Agreement";
-  const topSub = document.querySelector<HTMLElement>("[data-top-sub]");
-  if (topSub) topSub.textContent = "Live record · Arc testnet";
-
-  summaryBox.replaceChildren(...summaryCard(run).childNodes);
-
-  // The panel's whole job is to say who may sign, which depends on the wallet. A wallet that is
-  // still restoring when this page mounts would otherwise leave the payee looking at "no wallet is
-  // connected" on the one link that exists to be signed, so it is rebuilt whenever the wallet speaks.
-  const paintCounterparty = (): void => {
-    if (!counterpartyBox) return;
-    const card = counterpartyPanel(run as WatchRun, () => {
-      window.location.reload();
-    });
-    if (card) counterpartyBox.replaceChildren(card);
-    else counterpartyBox.replaceChildren();
-  };
-  paintCounterparty();
-  walletStore.subscribe(paintCounterparty);
-
-  let active = 0;
-  const paint = (): void => {
-    const step = steps[active];
-    if (!step) return;
-    panelBox.replaceChildren(...panel(step, run as WatchRun, active, steps.length));
-    const nav = el("div", { class: "step-nav" });
-    const back = el("button", { type: "button", class: "btn" }, "← Previous phase");
-    back.disabled = active === 0;
-    back.addEventListener("click", () => {
-      active = Math.max(0, active - 1);
-      paint();
-    });
-    const forward = el("button", { type: "button", class: "btn btn--solid" }, "Next phase →");
-    forward.disabled = active === steps.length - 1;
-    forward.addEventListener("click", () => {
-      active = Math.min(steps.length - 1, active + 1);
-      paint();
-    });
-    const spacer = el("span", { class: "spacer" });
-    const again = el("a", { class: "btn btn--quiet", href: withBase("/app/demo/watch/") });
-    again.textContent = "Play it as a recording";
-    nav.append(back, forward, spacer, again);
-    panelBox.append(nav);
-
-    for (const button of stepsBox.querySelectorAll<HTMLElement>("[data-phase]")) {
-      const current = Number(button.dataset.phase) === active;
-      button.setAttribute("aria-current", String(current));
-    }
-  };
-
-  stepsBox.replaceChildren(
-    ...steps.map((step, index) => {
-      const button = el("button", { type: "button", class: "step-link", "data-phase": String(index) });
-      // A phase is done, still to come, or partly recorded (the commitment landed, its storage leg
-      // did not). The rail says which rather than flattening the third into "pending".
-      const dot = el("span", { class: "step-dot", "data-state": step.status });
-      button.append(dot, el("span", {}, step.label));
-      button.addEventListener("click", () => {
-        active = index;
-        paint();
-      });
-      return button;
-    }),
-  );
-
-  stateBox.hidden = true;
-  view.hidden = false;
-  paint();
-
-  // A link with ?sign=1 is the counterparty's link: it opens on the panel they came to use.
-  if (new URLSearchParams(location.search).get("sign") === "1" && counterpartyBox) {
-    counterpartyBox.scrollIntoView({ behavior: "smooth", block: "start" });
-    counterpartyBox.classList.add("counterparty--focus");
+  if (chainAgreement) {
+    const served = serviceError ? `the service could not be read (${serviceError})` : "the service no longer holds the run";
+    paintChain(
+      chainAgreement,
+      `Recent run details are not in this service's memory — ${served}. The agreement below is read from the chain; a phase whose transaction only ever lived in that run record is marked unknown, not filled in.`,
+    );
+    return;
   }
 
-  // A reader arriving from a link should be able to copy the canonical address for this agreement.
-  // The id is compared, not the whole URL: a `?sign=1` link keeps its parameter.
-  if (new URLSearchParams(location.search).get("id") !== run.agreementId.toLowerCase()) {
-    const params = new URLSearchParams(location.search);
-    params.set("id", run.agreementId.toLowerCase());
-    history.replaceState(null, "", `${withBase("/app/a/")}?${params.toString()}`);
+  const nodes: Node[] = [
+    el(
+      "span",
+      {},
+      serviceError
+        ? "The service could not be read, so it could not describe this agreement's run."
+        : "The service keeps recent demo runs in memory, so it has no record of this agreement right now.",
+    ),
+  ];
+  if (chain && !chain.ok) {
+    nodes.push(el("span", {}, `The registry could not be read either: ${chain.reason}.`));
   }
+  nodes.push(el("span", { class: "mono" }, id));
+  if (local) {
+    nodes.push(
+      el("span", {}, `${local.title} · ${local.amountUsdc} USDC · recorded in this browser on ${local.createdAt.slice(0, 10)}.`),
+    );
+  }
+  setState("warn", "No record of this agreement", nodes);
+  const titleEl = document.querySelector<HTMLElement>("[data-top-title]");
+  if (titleEl) titleEl.textContent = local?.title || "Agreement";
 }
