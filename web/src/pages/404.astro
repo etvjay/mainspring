@@ -40,6 +40,9 @@ import { withBase } from "../lib/url";
         <p class="hint" style="margin-top:0.9rem" data-agr-source></p>
       </aside>
       <div class="stack">
+        <!-- The counterparty panel is where a payee signs a shared link; this page is what a static
+             host serves for /app/a/<id>, so it has to carry it or the link cannot be signed. -->
+        <div data-agr-counterparty></div>
         <div class="card" data-agr-summary></div>
         <div class="card" data-agr-panel></div>
       </div>
