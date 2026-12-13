@@ -11,6 +11,14 @@ import { selectedNetwork } from "../lib/network-store";
 /** keccak256("StageReleased(bytes32,uint32,uint256,uint256,uint16,bytes32)") */
 const STAGE_RELEASED_TOPIC = "0x2453897cf4851b9d7d08642bec6e464468507e3eea2ceefc84b8060b8b4d18bf";
 
+/** No service exists for the selected network in this build, which is not an outage. */
+export class MissingServiceError extends Error {
+  constructor(network: string) {
+    super(`no ${network} service is configured`);
+    this.name = "MissingServiceError";
+  }
+}
+
 /** A non-2xx answer, with the status kept so callers can tell an outage from a 404. */
 export class HttpError extends Error {
   readonly status: number;
@@ -159,7 +167,7 @@ export interface ApiHealth {
 
 const api = (): string => {
   const base = apiBaseFor(selectedNetwork());
-  if (!base) throw new Error(`no ${selectedNetwork()} service is configured`);
+  if (!base) throw new MissingServiceError(selectedNetwork());
   return base;
 };
 

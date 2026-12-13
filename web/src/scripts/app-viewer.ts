@@ -10,6 +10,7 @@ import {
   getEvents,
   getReceipt,
   HttpError,
+  MissingServiceError,
   readSettlement,
   type ApiAgreement,
   type ApiEvents,
@@ -42,12 +43,16 @@ const dateOf = (seconds: number | null | undefined): string =>
 const card = (title: string, body: string, tag = ""): string =>
   `<div class="stage-card"><p class="stage-name">${escapeHtml(title)}${tag}</p>${body}</div>`;
 
-/** Why no service answer arrived: the service said no, or it never answered. */
-export type ApiFailure = "missing" | "unreachable" | null;
+/** Why no service answer arrived: no service is configured, it said no, or it never answered. */
+export type ApiFailure = "unconfigured" | "missing" | "unreachable" | null;
 
-/** A 404 is the service saying it does not hold this agreement; anything else is an outage. */
+/**
+ * A 404 is the service saying it does not hold this agreement, and a build with no base for the
+ * network has no service to ask. Only what is left over is an outage.
+ */
 export function apiFailure(error: unknown): ApiFailure {
   if (error === null || error === undefined) return null;
+  if (error instanceof MissingServiceError) return "unconfigured";
   return error instanceof HttpError && error.status === 404 ? "missing" : "unreachable";
 }
 
@@ -185,12 +190,15 @@ function render(view: RecordView): string {
     : "";
 
   const chain = arcFor(selectedNetwork()).chainName;
-  const notice =
-    view.api || !view.apiFailure
-      ? ""
-      : view.apiFailure === "missing"
-        ? `<p class="callout callout--outage"><span class="callout-tag">Not on this network</span>The ${escapeHtml(chain)} service answered but does not hold this agreement. An agreement settles on one network: if it was created on the other one, the switch above reads that service instead. Below is what this network's registry and the committed record provide, and the registry link opens it directly.</p>`
-        : `<p class="callout callout--outage"><span class="callout-tag">Service unreachable</span>The ${escapeHtml(chain)} service did not answer at all, so nothing here is a reading of it. Showing what could be read from the registry, and the link to open it directly.</p>`;
+  const notice = view.api
+    ? ""
+    : view.apiFailure === "missing"
+      ? `<p class="callout callout--outage"><span class="callout-tag">Not on this network</span>The ${escapeHtml(chain)} service answered but does not hold this agreement. An agreement settles on one network: if it was created on the other one, the switch above reads that service instead. Below is what this network's registry and the committed record provide, and the registry link opens it directly.</p>`
+      : view.apiFailure === "unconfigured"
+        ? `<p class="callout callout--outage"><span class="callout-tag">No service configured</span>This build has no ${escapeHtml(chain)} service to ask, so nothing here is a reading of one. Below is what the registry and the committed record provide, and the registry link opens it directly.</p>`
+        : view.apiFailure === "unreachable"
+          ? `<p class="callout callout--outage"><span class="callout-tag">Service unreachable</span>The ${escapeHtml(chain)} service did not answer at all, so nothing here is a reading of it. Showing what could be read from the registry, and the link to open it directly.</p>`
+          : "";
 
   return `<div class="record">
     ${head}
@@ -275,7 +283,9 @@ export function mountViewer(root: HTMLElement): void {
           }`
         : failure === "missing"
           ? `not on the ${arcFor(selectedNetwork()).chainName} service; showing what the registry and the committed record provide`
-          : "the service could not be reached; showing what the registry and the committed record provide",
+          : failure === "unconfigured"
+            ? `no ${arcFor(selectedNetwork()).chainName} service is configured for this build; showing what the registry and the committed record provide`
+            : "the service could not be reached; showing what the registry and the committed record provide",
     );
   };
 
