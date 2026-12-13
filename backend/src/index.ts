@@ -265,7 +265,18 @@ const storage = new WalrusStore(loadStorageKeypair(suiKeypair), {
 // that disagrees with the storage network is off too — the service says so rather than writing receipts
 // to a chain nobody asked for.
 const morseWanted = morseConfigured();
-const morse = morseWanted && config.morse.network === config.storage.network ? new MorseStore(suiKeypair) : null;
+const morse =
+  morseWanted && config.morse.network === config.storage.network
+    ? new MorseStore(suiKeypair, {
+        // A Morse publication lives on the storage network, so the store gets that leg's node, relay and
+        // aggregator — never the Seal client's testnet ones.
+        network: config.storage.network,
+        rpcUrl: config.storage.rpc,
+        relay: config.storage.relay,
+        aggregator: config.storage.aggregator,
+        timeoutMs: config.storage.writeTimeoutMs,
+      })
+    : null;
 if (morseWanted && !morse) {
   console.warn(
     `Morse is configured for ${config.morse.network} but storage writes to ${config.storage.network}; receipts use raw Walrus blobs`,
@@ -355,7 +366,9 @@ const api = {
   // Where receipts are published, so an operator reads the live path instead of inferring it from env.
   morse: () => ({
     enabled: morse !== null,
-    network: config.morse.network,
+    network: morse?.endpoints.network ?? config.morse.network,
+    rpc: morse?.endpoints.rpcUrl ?? null,
+    aggregator: morse?.endpoints.aggregator ?? null,
     publicationId: config.morse.publicationId,
     publisherCap: Boolean(config.morse.publisherCapId),
     collection: config.morse.collection,
