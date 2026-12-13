@@ -1,7 +1,29 @@
 ---
 import AppLayout from "../../layouts/AppLayout.astro";
+import { NETWORKS } from "../../content/networks";
 import { ARC, FLAGSHIP } from "../../content/settled";
 import { withBase } from "../../lib/url";
+
+/**
+ * The draft body is the shape the selected network's service accepts, so its verifier is that
+ * network's signer: the mainnet service refuses a draft naming the testnet key. The contractor is the
+ * counterparty, which each chain holds its own copy of — these are the parties the executed agreement
+ * on each network used (`scripts/auto-verify/agreements/arc-testnet.json`, and the mainnet draft this
+ * site sent after #45).
+ */
+const DRAFT_CONTRACTOR = {
+  testnet: "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
+  mainnet: "0x0ac6611F662A383FcD772A0Aacb8E4F64CD51399",
+} as const;
+
+const draftBody = (network: "testnet" | "mainnet"): string => `{
+  "title": "Checkout rebuild, stage 1",
+  "amounts": ["0.02"],
+  "contractor": "${DRAFT_CONTRACTOR[network]}",
+  "verifier":   "${NETWORKS[network].verifier}",
+  "termEpochs": 1,
+  "agreementEndDays": 10
+}`;
 
 const requests = [
   {
@@ -18,14 +40,8 @@ const requests = [
     title: "Draft the terms",
     method: "POST /api/agreements/draft",
     copy: "Creates the per-agreement Seal policy object on Sui and returns the registration payload. This is the only step that spends a little of the service wallet's SUI.",
-    body: `{
-  "title": "Checkout rebuild, stage 1",
-  "amounts": ["0.02"],
-  "contractor": "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
-  "verifier":   "0xD1A521f4FD67d3Fc5b1D10a8bcf405E19C9e15bD",
-  "termEpochs": 1,
-  "agreementEndDays": 10
-}`,
+    body: draftBody("testnet"),
+    bodies: { testnet: draftBody("testnet"), mainnet: draftBody("mainnet") },
   },
   {
     n: "03",
@@ -116,7 +132,15 @@ const requests = [
                   <span class="req-method">{request.method}</span>
                 </div>
                 <p class="req-copy">{request.copy}</p>
-                <pre class="req-body">{request.body}</pre>
+                <pre
+                  class="req-body"
+                  {...(request.bodies
+                    ? {
+                        "data-network-swap": "",
+                        "data-testnet-text": request.bodies.testnet,
+                        "data-mainnet-text": request.bodies.mainnet,
+                      }
+                    : {})}>{request.body}</pre>
                 {request.outage && (
                   <p class="callout callout--outage" style="margin-top:0.75rem">
                     <span class="callout-tag">Currently unavailable</span>

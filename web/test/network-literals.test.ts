@@ -33,6 +33,9 @@ const MAINNET = {
   explorer: "explorer.arc.io",
 };
 
+const TESTNET_VERIFIER = "0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd";
+const MAINNET_VERIFIER = "0xfbddec9af547c5630911ebf0b18626a787561a7c";
+
 /** The sentences the footer may carry, in the site's own words. */
 const FOOTER = {
   testnet: "Testnet · practice USDC, no real value",
@@ -189,6 +192,18 @@ describe("the lab's risk note", () => {
     expect(testnet.querySelector("[data-lab-risk-tag]")?.textContent?.trim()).toBe("Testnet · no funds at risk");
     expect(testnet.body.textContent).toContain("Nothing on this page can move money on its own");
     expect(testnet.body.textContent).toContain("Arc Testnet service");
+  });
+
+  it("shapes the sample draft body for the network whose service would accept it", () => {
+    // The page says these bodies are the exact shapes the service accepts, so the verifier has to be
+    // the key that signs grades on the selected chain: mainnet refuses the testnet one.
+    const mainnet = load("app/lab", "mainnet").body.textContent ?? "";
+    expect(mainnet).toContain(MAINNET_VERIFIER);
+    expect(mainnet.toLowerCase()).not.toContain(TESTNET_VERIFIER);
+
+    const testnet = load("app/lab", "testnet").body.textContent ?? "";
+    expect(testnet).toContain(TESTNET_VERIFIER);
+    expect(testnet.toLowerCase()).not.toContain(MAINNET_VERIFIER);
   });
 });
 
