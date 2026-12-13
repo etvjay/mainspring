@@ -116,6 +116,9 @@ describe("a page repainted for mainnet", () => {
       expect(text).not.toContain("no mainnet funds at risk");
       expect(footers(mine).length).toBeGreaterThan(0);
       expect([...new Set(footers(mine))]).toEqual([FOOTER.mainnet]);
+      // No page may promise that no funds are at risk while it is reading the mainnet service, because
+      // anything sent from it moves real USDC from the visitor's own wallet.
+      expect(text).not.toContain("no funds at risk");
     });
   }
 
@@ -171,6 +174,21 @@ describe("the demo, which stays on testnet", () => {
     // The app chrome is the deployment's, so it reads the network the visitor picked.
     expect(mine.querySelector("[data-network-footer]")?.textContent).toContain("Mainnet");
     expect(mine.querySelector("[data-chain-id-text]")?.textContent).toBe(MAINNET.chainId);
+  });
+});
+
+describe("the lab's risk note", () => {
+  it("warns about real funds on mainnet and about practice money on testnet", () => {
+    const mainnet = load("app/lab", "mainnet");
+    expect(mainnet.querySelector("[data-lab-risk-tag]")?.textContent?.trim()).toBe("Mainnet · real USDC");
+    expect(mainnet.body.textContent).toContain("moves real USDC from your own wallet");
+    expect(mainnet.body.textContent).toContain("holds no key");
+    expect(mainnet.body.textContent).toContain("Arc service");
+
+    const testnet = load("app/lab", "testnet");
+    expect(testnet.querySelector("[data-lab-risk-tag]")?.textContent?.trim()).toBe("Testnet · no funds at risk");
+    expect(testnet.body.textContent).toContain("Nothing on this page can move money on its own");
+    expect(testnet.body.textContent).toContain("Arc Testnet service");
   });
 });
 

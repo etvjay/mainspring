@@ -34,6 +34,14 @@ export function applyNetwork(root: ParentNode, current: "testnet" | "mainnet"): 
     const rest = link.dataset.explorerPath ?? "";
     link.href = `${arc.explorer}${rest}`;
   }
+  for (const node of root.querySelectorAll<HTMLElement>("[data-chain-name]")) {
+    node.textContent = arc.name;
+  }
+  // Copy that is only true for one network carries both variants in markup; the switch picks one.
+  for (const node of root.querySelectorAll<HTMLElement>("[data-network-swap]")) {
+    const text = current === "mainnet" ? node.dataset.mainnetText : node.dataset.testnetText;
+    if (text) node.textContent = text;
+  }
   for (const node of root.querySelectorAll<HTMLElement>("[data-registry]")) {
     const full = node.dataset.registry === "full";
     node.textContent = full ? registry.address : shortRegistry(registry.address, 10, 4);

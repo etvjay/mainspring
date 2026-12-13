@@ -72,21 +72,37 @@ const requests = [
 >
   <section class="app-section" data-lab>
     <div class="app-container">
-      <p class="app-eyebrow" data-animate-standalone data-animate="fade-up">Write path · testnet lab</p>
+      <p
+        class="app-eyebrow"
+        data-animate-standalone
+        data-animate="fade-up"
+        data-network-swap
+        data-testnet-text="Write path · testnet lab"
+        data-mainnet-text="Write path · mainnet lab">Write path · testnet lab</p>
       <h1 class="app-title" data-animate-standalone data-animate="blur-reveal">
         Start an agreement, end to end.
       </h1>
       <p class="app-lede" data-animate-standalone data-animate="fade-up">
-        These are the five requests that carry a clause to a settled stage, pointed at the live service on
-        Arc testnet. This build ships no key and spends nothing: the panel reads the service for real, and
-        the only request it will send is one you unlock yourself.
+        These are the five requests that carry a clause to a settled stage, pointed at the live
+        <span data-chain-name>Arc Testnet</span> service. This build ships no key and spends nothing: the panel
+        reads the service for real, and the only request it will send is one you unlock yourself.
       </p>
 
       <p class="callout callout--sim" style="max-width:46rem">
-        <span class="callout-tag">Testnet · no funds at risk</span>
-        Registering an agreement and submitting proof are the <strong>parties' own transactions</strong>, signed
-        in their wallets. Nothing on this page can move money on its own. The preflight reads below are live;
-        the request bodies are the exact shapes the service accepts.
+        <span
+          class="callout-tag"
+          data-network-swap
+          data-lab-risk-tag
+          data-testnet-text="Testnet · no funds at risk"
+          data-mainnet-text="Mainnet · real USDC">Testnet · no funds at risk</span>
+        <span
+          data-network-swap
+          data-testnet-text="Registering an agreement and submitting proof are the parties' own transactions, signed in their wallets. Nothing on this page can move money on its own."
+          data-mainnet-text="Nothing on this page can move money on its own: it holds no key, signs nothing and spends nothing. Anything you send from it is a real request that moves real USDC from your own wallet."
+          >Registering an agreement and submitting proof are the parties' own transactions, signed in their
+          wallets. Nothing on this page can move money on its own.</span
+        >
+        The preflight reads below are live; the request bodies are the exact shapes the service accepts.
       </p>
 
       <div class="lab-grid">
