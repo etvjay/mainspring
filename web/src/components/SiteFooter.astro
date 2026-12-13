@@ -68,7 +68,7 @@ const icons: Record<string, string> = {
   <div class="container-page footer-body">
     <div class="footer-identity">
       <p class="identity-title">{meta.title}</p>
-      <p class="identity-line">{meta.line}</p>
+      <p class="identity-line" data-chain-tag>{meta.line}</p>
       <p class="identity-registry">
         <span class="identity-key">{meta.registryLabel}</span>
         <a class="identity-value" data-registry="full" data-registry-href={ARC.explorer + "/address/"} href={ARC.explorer + "/address/" + ARC.registry}

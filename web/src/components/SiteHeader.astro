@@ -37,7 +37,7 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
     <nav class="container-page drawer-nav" aria-label="Sections">
       {copy.header.nav.map((item) => <a href={href(item.href)}>{item.label}</a>)}
     </nav>
-    <p class="container-page drawer-status eyebrow">{copy.header.status}</p>
+    <p class="container-page drawer-status eyebrow" data-chain-tag>{copy.header.status}</p>
   </div>
 </header>
 
