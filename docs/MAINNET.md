@@ -24,6 +24,37 @@ The mainnet registry was deployed by the owner:
 The same contract source backs both registries, so the countersignature, the document pack commitment
 and graded settlement behave the same on both.
 
+## One executed mainnet settlement
+
+One agreement has been countersigned, judged and settled with real USDC on chain 5042, against the
+registry above. Each transaction below was read back with `eth_getTransactionReceipt` on
+`https://rpc.mainnet.arc.io` while this section was written.
+
+| Step | Transaction | Read |
+| --- | --- | --- |
+| Approve USDC | `0x5f557477acdf79673292284800b225053dc9adf6e5e5398c9b9f6e1196bf71f1` | status `1`, block `36136188`, `55,426` gas |
+| Register, `0.01` USDC escrow | `0xfe0788a7322d4c82f298cd062fe1d19d32dd6204d42e8c07add71d1d6dd9d44e` | status `1`, block `36136189`, `217,205` gas |
+| Payee countersign | `0x641f8dfd7bdd35c3d3ffd6ba28dc9b2942e4f481339b9a0c74fbcfc700203fd2` | status `1`, block `36136198`, from the payee `0xc42b6d786C466E9088A61e29deB4306aE805E9B3` |
+| Open stage 0 | `0x37fd7080d8a32aa3cd07062df4def5753df844a3467ee898f049e54ab2c0e5b3` | status `1`, block `36136200`, `33,355` gas |
+| Settle, `8500` bps | `0xd24523b309aafafcff3285cdc6e8243b058708318939a03098775ff5c329e7f5` | status `1`, block `36136466`, `179,064` gas |
+
+Agreement `0x9816c037bb8ec5777238186ec517692bdce9fae8b8bbc7f85e9668f99238fead` reads
+`completed: true`, policy hash `0xabd743d7d26180e8ab55dce79a23d5570fe7a903ec1958bdf17e8ebd047d1310`,
+and `pendingWithdrawals` of `0.0085` USDC for the payee and `0.0015` USDC for the payer. The
+`StageReleased` data carries `8500` released, `1500` refunded and `8500` basis points.
+
+**What it proves:** the mainnet registry enforces a real payee countersignature and a graded
+settlement with real funds. The countersign is not a testnet-only feature.
+
+**What it does not prove:** it is one run, executed by us, signed by keys we hold. It does not show
+that a stranger can fund and settle an agreement on mainnet today. No mainnet API is deployed from
+this repository, and the browser path has been exercised read-only.
+
+The document pack is not part of that run. Its register transaction emits two USDC transfers and
+`AgreementRegistered` only, and a log query for `DocumentPackCommitted` over the registry's mainnet
+range returns nothing. The mainnet registry exposes `commitDocumentPack`, and the pack path runs on
+testnet with its three documents stored on Walrus mainnet through Morse mainnet.
+
 ## The switch
 
 The site and the in app shell carry a two-state control, testnet and mainnet. Testnet is the default.
@@ -73,7 +104,8 @@ service.
 The demo runner stays testnet only. A mainnet agreement is registered by the visitor's own wallet:
 the service drafts, returns the approval and registration calldata, the wallet sends both, and
 `POST /api/agreements/:id/registered` records the transaction after reading its receipt and the
-registry's own `agreements(id)` entry.
+registry's own `agreements(id)` entry. That is the code path, not a public capability that has been
+exercised: the one executed mainnet agreement above was registered with keys we hold.
 
 ## Deploying the registry again
 
@@ -104,8 +136,8 @@ Two blockers, in order:
 
 1. **Cost.** A Sui package publish measured about `1.03` SUI on testnet during the December spike.
    The script refuses to send above `0.3` SUI without `I_UNDERSTAND_MAINNET_SPEND=1`. The storage writer
-   holds `1.513415722` SUI and `28.736420351` WAL on Sui mainnet, read from the live `/health` storage
-   wallet, so the funding exists but the spend needs the owner's word. **Unverified:** the exact mainnet
+   holds SUI and WAL on Sui mainnet (the current balance is in `/health` under `storage.wallet`), so the
+   funding exists but the spend needs the owner's word. **Unverified:** the exact mainnet
    publish cost, because no dry run has been executed against Sui mainnet.
 2. **A mainnet key server.** No Sui mainnet Seal key server is configured or verified here. The four
    object ids in this repository are testnet objects. Until a mainnet key server exists,
@@ -117,8 +149,10 @@ key server in that pairing.
 
 ## What is not proved
 
-- No mainnet transaction has been sent by this thread. The registry deployment is the owner's, read back
-  by bytecode.
-- No mainnet API is deployed from this repository yet. The switch and the wallet funded registration are
-  in code and covered by unit tests, not by a live mainnet settlement.
+- One mainnet settlement exists, run by us with funded keys. No other mainnet agreement has settled,
+  and no visitor has completed the flow with their own wallet.
+- No mainnet API is deployed from this repository. The switch and the wallet-funded registration are in
+  code and covered by unit tests; the mainnet site path was exercised read-only.
 - The mainnet Seal publish is not run. Its cost and key server are the two open items above.
+- The document pack and Morse are live on mainnet infrastructure, but their executed trail is the
+  testnet agreement described in the README. The mainnet settlement did not commit a pack.
