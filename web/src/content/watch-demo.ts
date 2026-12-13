@@ -32,7 +32,11 @@ export interface WatchPackArtifact {
   status: "stored" | "pending";
   via: string | null;
   blobId: string | null;
+  /** What happened to the stored bytes: true only when they came out of `seal.encrypt`. */
   sealed: boolean;
+  /** What the artifact asked for. Sealed can be false while this is true, and then the reason says why. */
+  sealRequired?: boolean;
+  sealReason?: string | null;
   reason: string | null;
 }
 
@@ -387,6 +391,8 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
             ...(pack.commitTx
               ? [{ label: "Pack tx", value: pack.commitTx, kind: "tx" as const, href: txHref(run, pack.commitTx) }]
               : []),
+            // `sealed` is what happened to the bytes, not what the artifact asked for: a plaintext blob
+            // is never labelled as a ciphertext, and the reason travels when sealing was required.
             ...pack.artifacts.map((artifact) => ({
               label: `${artifact.name}${artifact.sealed ? " (sealed)" : ""}`,
               value:
@@ -394,7 +400,11 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
                   ? (artifact.blobId ?? "stored")
                   : `pending: ${artifact.reason ?? "no reason reported"}`,
               kind: artifact.status === "stored" ? ("hash" as const) : ("missing" as const),
-              note: artifact.via ? `via ${artifact.via}` : undefined,
+              note: artifact.sealRequired && !artifact.sealed
+                ? `plaintext${artifact.sealReason ? `: ${artifact.sealReason}` : ""}`
+                : artifact.via
+                  ? `via ${artifact.via}`
+                  : undefined,
             })),
           ]
         : [{ label: "Document pack", value: "not part of this record", kind: "missing" as const }],
