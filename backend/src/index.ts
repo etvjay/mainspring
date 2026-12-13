@@ -23,7 +23,7 @@ import {
 } from "@mainspring/shared";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
-import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
+import { hashTypedData, isAddress, isHex, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createApi } from "./api/server.ts";
 import { ArcClient } from "./chain/arc.ts";
@@ -188,6 +188,9 @@ const demoArc = new ArcClient(demoRegistry);
 let demoRunner: DemoRunner | null | undefined;
 /** Recent runs, kept in memory only: the chain is the durable record, this is what the page reads back. */
 const runLedger = createRunLedger<DemoRunResult>();
+
+/** A 32-byte hex string, compared by length and characters rather than a regex on request input. */
+const isBytes32 = (value: string): boolean => value.length === 66 && isHex(value, { strict: true });
 
 /** 32-byte hex only: a malformed key is refused before any library can quote it back in an error. */
 const isPrivateKey = (value: string | undefined): value is `0x${string}` =>
@@ -652,11 +655,11 @@ const api = {
    * name this agreement with this payer before the draft is treated as funded.
    */
   async markRegistered(agreementId: string, body: Record<string, unknown>) {
-    if (!/^0x[0-9a-fA-F]{64}$/.test(agreementId)) {
+    if (!isBytes32(agreementId)) {
       throw Object.assign(new Error("agreement id must be 32-byte hex"), { status: 400 });
     }
     const txHash = typeof body.txHash === "string" ? body.txHash.trim() : "";
-    if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+    if (!isBytes32(txHash)) {
       throw Object.assign(new Error("txHash must be a 32-byte transaction hash"), { status: 400 });
     }
     if (body.chainId !== undefined && Number(body.chainId) !== config.arc.chainId) {
