@@ -38,7 +38,7 @@ const { title, description, page, subtitle, active, wallet = true, wide = false 
 
         <footer class="shell-foot">
           <span>Mainspring · testnet software, no mainnet funds at risk</span>
-          <span class="mono">chain {ARC.chainId} · {ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</span>
+          <span class="mono">chain {ARC.chainId} · <a data-registry="short" data-registry-href={ARC.explorer + "/address/"} href={ARC.explorer + "/address/" + ARC.registry} class="mono">{ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</a></span>
         </footer>
       </main>
     </div>
@@ -53,3 +53,8 @@ const { title, description, page, subtitle, active, wallet = true, wide = false 
     if (root) mountShell(root);
   </script>
 </Base>
+
+<script>
+  import { mountRegistryLabels } from "../scripts/registry-label";
+  void mountRegistryLabels();
+</script>

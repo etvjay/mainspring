@@ -83,42 +83,110 @@ export interface WatchRun {
   timeline: WatchTimelineEntry[];
 }
 
-/** READ FROM CHAIN: POST /api/demo/run on 2026-12-12, settled and recorded in the crew's context. */
+/**
+ * READ FROM CHAIN: GET /api/demo/agreements/0x949b0c0b… on 2026-12-13, the first agreement that carries
+ * a real payee countersignature. Every hash below is the one that run returned; the settle, the
+ * countersignature and the pack commitment are three separate transactions on the current registry.
+ *
+ * It is the fallback the agreement view shows when the service's recent-run ledger no longer holds the
+ * agreement. The document pack is honestly pending: the storage writes failed for a real reason (the
+ * writer's SUI balance), and this record carries that reason rather than a blob id it never received.
+ */
 export const RECORDED_RUN: WatchRun = {
   source: "committed",
-  agreementId: "0xe5b24c5b0eccad64ba96ca61cdd9b07563459b66125ea148391b0881d1dcfae7",
-  runId: null,
+  agreementId: "0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
+  runId: "demo_c50e42b197bd",
   chainId: 5042002,
-  registry: "0x3ec867e583df3e69a266589c965570b0c29be500",
+  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
   explorer: "https://explorer.testnet.arc.io",
   escrowUsdc: "0.02",
-  releasedUsdc: "0.016666",
-  refundedUsdc: "0.003334",
-  releaseBps: 8333,
-  verdictHash: "0x63d762a5b4954191c89e14e14de9008c59289cafefa2ddb87ab51d06eb4b7818",
+  releasedUsdc: "0.02",
+  refundedUsdc: "0",
+  releaseBps: 10000,
+  verdictHash: "0x017513e60d2486409fc995a25b830b1ffc158f25d34aee986932042d41b7c7d0",
   settled: true,
-  blockNumber: null,
+  blockNumber: 77089624,
   txs: {
-    settle: "0xbcfd732972ae8dea7571f9e024ab6a65cac34a09e908f00cce9405c8ed542d0f",
+    register: "0x3776ec11d296d914de9ad822141b358a475d8c176564c93220df0c2f8bc64f44",
+    open: "0xd3c2c0ab86aeb36a83b35dd09d8436932ae827dd1550ef350e27caad5db508a7",
+    submit: "0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c",
+    settle: "0x83e1e1b9fcf2ff62147a8e473e6104113fe6883dc3c824b3b6bb6b0a246adf74",
   },
-  verdict: null,
+  verdict: {
+    decision: "release_full",
+    rationale: "The evidence establishes each performance requirement of the clause: no horizontal scroll at 390px, single-thumb completion verified across the screens, and LCP of 2.1s on throttled 4G, which is under the 2.5s threshold. The staging link is provided and screenshots are attached for the five screens, satisfying the deliverable requirement. No requirement of the clause is left unsatisfied by the evidence.",
+    citations: [
+      { ref: "evidence", excerpt: "Staging link https://staging.example/checkout" },
+      { ref: "evidence", excerpt: "LCP 2.1s on throttled 4G" },
+      { ref: "evidence", excerpt: "no horizontal scroll at 390px" },
+      { ref: "evidence", excerpt: "single-thumb completion verified on five screens with screenshots attached" },
+    ],
+    model: "model:zai-org/GLM-5.3-Flash",
+  },
   pending: [
     {
       step: "store",
       reason: "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
     },
   ],
-  // The recorded settlement predates countersigning: it is a record of what happened, not a template
-  // this page fills in. The phases it never had are absent rather than invented.
-  clause: null,
-  payer: null,
-  payee: null,
-  termsHash: null,
-  acceptance: null,
+  clause: "Bench Supply pays Lena Ortiz 0.02 USDC for a mobile checkout rebuild. The work is done when the checkout page does not scroll sideways at 390px, the form can be completed with one thumb, and the largest content paint stays under 2.5 seconds on a throttled 4G connection. Lena sends a staging link and one screenshot per screen. Due 2026-12-20.",
+  payer: "0x9E478941762e6B7B3B1713EE391342bd144fF9b1",
+  payee: "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
+  termsHash: "0x423b35da6a319e50b7e8cbf05050732b7235c6d797d19af0b0a33e065515e4cc",
+  acceptance: {
+    state: "accepted",
+    enforced: true,
+    signer: "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
+    termsHash: "0x423b35da6a319e50b7e8cbf05050732b7235c6d797d19af0b0a33e065515e4cc",
+    at: "2026-12-13T09:02:54.813Z",
+    txHash: "0xb9f187dd5c02c3e19913d11d8bfde360859d9acc09d72de09c9b83058db15a5c",
+  },
   awaitingAcceptance: false,
   awaitingPayeeAction: false,
-  pack: null,
-  timeline: [],
+  pack: {
+    version: 1,
+    packHash: "0xbc855b2b043f7ec12faf5577aab22df032af7514ffdb0ed9e4b5e901be3f0d56",
+    committed: true,
+    commitTx: "0xc7d8212698cc212aba77402543ca4e5ab5b8a325aa09ce9c2709178bbedaf78a",
+    commitReason: null,
+    artifacts: [
+      {
+        name: "clause",
+        hash: "0x67c2fd7ee449b440b2a0c496b4d84fc5a7217e2f5d1ce5c513871281cc5a0e7c",
+        status: "pending",
+        via: null,
+        blobId: null,
+        sealed: false,
+        reason: "morse entry failed after 1 attempt(s): TransportError: Walrus call failed: Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x325fe8a1b6a0f9395be3bc840c34b5e72637318cf4c106b1a6552ed8d5194c6c to satisfy required budget 4975309.",
+      },
+      {
+        name: "policy",
+        hash: "0x9aa05f186ce3f956e6d50b1d93fbeabb37c83d2671b45b28edca44d194f7611d",
+        status: "pending",
+        via: null,
+        blobId: null,
+        sealed: false,
+        reason: "morse entry failed after 1 attempt(s): TransportError: Walrus call failed: Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x325fe8a1b6a0f9395be3bc840c34b5e72637318cf4c106b1a6552ed8d5194c6c to satisfy required budget 4975309.",
+      },
+      {
+        name: "evidence",
+        hash: "0xa87f7e196f3bf260b776796383a148075fa5761465c0fa99dd740a8bfca279fe",
+        status: "pending",
+        via: null,
+        blobId: null,
+        sealed: true,
+        reason: "morse entry failed after 1 attempt(s): TransportError: Walrus call failed: Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account 0x325fe8a1b6a0f9395be3bc840c34b5e72637318cf4c106b1a6552ed8d5194c6c to satisfy required budget 4975309.",
+      },
+    ],
+  },
+  timeline: [
+    { at: "2026-12-13T09:02:38.825Z", actor: "payer", action: "register", detail: "Registered the clause and escrowed 0.02 USDC.", txHash: "0x3776ec11d296d914de9ad822141b358a475d8c176564c93220df0c2f8bc64f44" },
+    { at: "2026-12-13T09:02:48.352Z", actor: "payer", action: "pack", detail: "Committed the document pack 0xbc855b2b043f7ec12faf5577aab22df032af7514ffdb0ed9e4b5e901be3f0d56 on Arc.", txHash: "0xc7d8212698cc212aba77402543ca4e5ab5b8a325aa09ce9c2709178bbedaf78a" },
+    { at: "2026-12-13T09:02:54.813Z", actor: "payee", action: "accept", detail: "Countersigned terms hash 0x423b35da6a319e50b7e8cbf05050732b7235c6d797d19af0b0a33e065515e4cc.", txHash: "0xb9f187dd5c02c3e19913d11d8bfde360859d9acc09d72de09c9b83058db15a5c" },
+    { at: "2026-12-13T09:03:01.246Z", actor: "payee", action: "open", detail: "Opened the stage; the work starts here.", txHash: "0xd3c2c0ab86aeb36a83b35dd09d8436932ae827dd1550ef350e27caad5db508a7" },
+    { at: "2026-12-13T09:03:07.708Z", actor: "payee", action: "submit", detail: "Committed evidence hash 0xa87f7e196f3bf260b776796383a148075fa5761465c0fa99dd740a8bfca279fe.", txHash: "0xa660cd5888d3cf23862629bc53218f70aeae48c037556f0ef87727ff8c6eec9c" },
+    { at: "2026-12-13T09:03:48.878Z", actor: "arc", action: "settle", detail: "Released 0.02 USDC to the payee and returned 0 USDC to the payer.", txHash: "0x83e1e1b9fcf2ff62147a8e473e6104113fe6883dc3c824b3b6bb6b0a246adf74" },
+  ],
 };
 
 interface ApiStep {

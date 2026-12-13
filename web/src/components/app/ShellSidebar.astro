@@ -86,8 +86,13 @@ const isSection = (id: string): boolean =>
   <div class="side-foot">
     <p class="side-foot-line">
       <span class="side-dot" aria-hidden="true"></span>
-      Registry {ARC.registry.slice(0, 8)}…{ARC.registry.slice(-4)}
+      Registry <a class="side-foot-link" data-registry="short" data-registry-href={ARC.explorer + "/address/"} href={ARC.explorer + "/address/" + ARC.registry}>{ARC.registry.slice(0, 8)}…{ARC.registry.slice(-4)}</a>
     </p>
     <a class="side-foot-link" href={withBase("/")}>Back to the site</a>
   </div>
 </aside>
+
+<script>
+  import { mountRegistryLabels } from "../../scripts/registry-label";
+  void mountRegistryLabels();
+</script>

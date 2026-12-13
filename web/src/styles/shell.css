@@ -1423,6 +1423,11 @@ button.wiz-step:not(:disabled):hover {
   background: transparent;
 }
 
+.step-dot[data-state="partial"] {
+  border-color: var(--color-yellow);
+  background: linear-gradient(90deg, var(--color-mint) 50%, transparent 50%);
+}
+
 .step-dot[data-state="missing"] {
   border-style: dashed;
 }

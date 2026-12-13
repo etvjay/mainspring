@@ -1,5 +1,6 @@
 ---
 import { copy } from "../content/copy";
+import { ARC } from "../content/settled";
 
 const { wordmark, meta, status, social, columns, note, legal, copyright } = copy.footer;
 
@@ -70,7 +71,8 @@ const icons: Record<string, string> = {
       <p class="identity-line">{meta.line}</p>
       <p class="identity-registry">
         <span class="identity-key">{meta.registryLabel}</span>
-        <span class="identity-value" title={meta.registry}>{meta.registry}</span>
+        <a class="identity-value" data-registry="full" data-registry-href={ARC.explorer + "/address/"} href={ARC.explorer + "/address/" + ARC.registry}
+          title="read from the service when this page loads">{ARC.registry}</a>
       </p>
 
       <p class="footer-status">
@@ -205,6 +207,16 @@ const icons: Record<string, string> = {
     letter-spacing: 0.01em;
     color: var(--color-ink-400);
     word-break: break-all;
+    text-decoration: none;
+  }
+
+  .identity-value:hover {
+    color: var(--color-tusk);
+  }
+
+  .identity-value[data-registry-source="api"] {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
   }
 
   .footer-status {
@@ -357,3 +369,8 @@ const icons: Record<string, string> = {
     }
   }
 </style>
+
+<script>
+  import { mountRegistryLabels } from "../scripts/registry-label";
+  void mountRegistryLabels();
+</script>

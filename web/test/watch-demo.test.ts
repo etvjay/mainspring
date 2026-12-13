@@ -75,19 +75,22 @@ describe("the recorded demo script", () => {
       expect(frame.narration).not.toContain("—");
     }
     expect(frames[0]?.narration).toContain("0.02 USDC");
-    expect(frames[8]?.narration).toContain("0.016666 USDC");
-    expect(frames[8]?.narration).toContain("0.003334 USDC");
+    expect(frames[8]?.narration).toContain("0.02 USDC is released to the payee");
+    expect(frames[8]?.narration).toContain("0 USDC returns to the payer");
   });
 
   it("keeps the split equal to the escrow", () => {
     const escrow = Number(RECORDED_RUN.escrowUsdc);
     const sum = Number(RECORDED_RUN.releasedUsdc) + Number(RECORDED_RUN.refundedUsdc);
     expect(Math.abs(sum - escrow)).toBeLessThan(1e-9);
-    expect(RECORDED_RUN.releaseBps).toBe(8333);
+    // The recorded settlement released the whole stage: the juror found every requirement met.
+    expect(RECORDED_RUN.releaseBps).toBe(10_000);
   });
 
   it("names a step's transaction as unpublished instead of inventing one", () => {
-    const register = frames[0]?.facts.find((fact) => fact.label === "Register tx");
+    // The recorded run carries every transaction, so the missing case is posed explicitly.
+    const withoutTxs = watchFrames({ ...RECORDED_RUN, txs: {} });
+    const register = withoutTxs[0]?.facts.find((fact) => fact.label === "Register tx");
     expect(register?.kind).toBe("missing");
     expect(register?.value).toBe("not published for this run");
 
@@ -99,7 +102,10 @@ describe("the recorded demo script", () => {
   it("reports the Walrus leg as pending with its reason, not as a blob", () => {
     const evidence = frames.find((frame) => frame.id === "evidence");
     expect(evidence?.status).toBe("partial");
-    expect(frames.find((frame) => frame.id === "pack")?.status).toBe("pending");
+    // The pack commitment is on chain; the documents themselves are pending, so the phase is partial.
+    expect(frames.find((frame) => frame.id === "pack")?.status).toBe("partial");
+    expect(RECORDED_RUN.pack?.committed).toBe(true);
+    expect(RECORDED_RUN.pack?.artifacts.every((artifact) => artifact.status === "pending")).toBe(true);
     const walrus = evidence?.facts.find((fact) => fact.label === "Walrus");
     expect(walrus?.value).toBe("pending");
     expect(walrus?.note).toContain("Walrus testnet writes are unavailable");
