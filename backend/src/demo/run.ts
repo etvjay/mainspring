@@ -71,6 +71,13 @@ export interface PackArtifactStatus {
   status: "stored" | "pending";
   via: string | null;
   blobId: string | null;
+  /**
+   * Where the bytes actually are: `walrus-mainnet` / `walrus-testnet` for a bare Walrus blob, or
+   * `morse-<network>` when Morse published them into a publication. Null until a write lands.
+   */
+  storage: string | null;
+  /** The aggregator URL that serves `blobId` back, as written. Null until a write lands. */
+  readUrl: string | null;
   /** True when the bytes are encrypted under the agreement's Seal policy. */
   sealed: boolean;
   reason: string | null;
@@ -268,7 +275,7 @@ export interface DemoRunnerDeps {
     bytes: Uint8Array;
     contentType: string;
     sealed: boolean;
-  }): Promise<{ blobId: string; via: string }>;
+  }): Promise<{ blobId: string; via: string; storage: string; readUrl: string }>;
   /** Wall clock in ms. Injected so a test never depends on today's date. */
   now?: () => number;
 }
@@ -420,6 +427,8 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
         status: "pending",
         via: null,
         blobId: null,
+        storage: null,
+        readUrl: null,
         sealed: document.sealed,
         reason: args.names.includes(name) ? null : "stored with the evidence submission",
       };
@@ -436,6 +445,8 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
             record.status = "stored";
             record.blobId = stored.blobId;
             record.via = stored.via;
+            record.storage = stored.storage;
+            record.readUrl = stored.readUrl;
             record.reason = null;
           } catch (error) {
             record.reason = describeError(error);

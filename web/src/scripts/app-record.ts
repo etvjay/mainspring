@@ -103,7 +103,15 @@ export interface ApiReceipt {
   txHash: string;
   blockNumber: number;
   timestamps?: number;
-  writeback: { blobId: string; blobObjectId: string; endEpoch: number } | null;
+  writeback: {
+    blobId: string;
+    blobObjectId: string;
+    endEpoch: number;
+    /** `walrus-mainnet`, `walrus-testnet` or `morse-<network>`: where the receipt's bytes are. */
+    storage?: string | null;
+    /** The aggregator URL that serves the blob back. */
+    readUrl?: string | null;
+  } | null;
 }
 
 export interface ApiHealth {
@@ -120,6 +128,15 @@ export interface ApiHealth {
     envelopes: number;
   } | null;
   walrus?: { relay: string | null; writeTimeoutMs: number; writeAttempts: number } | null;
+  /** The storage leg: its network, label and aggregator, and the Seal network it stays separate from. */
+  storage?: {
+    network: string;
+    label: string;
+    aggregator: string;
+    relay: string | null;
+    address: string;
+    seal: { network: string };
+  } | null;
   wallet?: {
     address?: string;
     sui?: { sui: string } | null;

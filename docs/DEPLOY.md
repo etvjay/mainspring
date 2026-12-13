@@ -118,6 +118,42 @@ The key and the base URL are never echoed back. A model path that stops working 
 turns into a refused compile with the reason, not a silent fall back to the stub, so a `"model"` health line
 is the only proof that the key is live.
 
+### The storage leg is Walrus mainnet; Seal stays on Sui testnet
+
+Two Sui clients, two networks, on purpose:
+
+- **Seal** (`SUI_RPC`, `SEAL_PACKAGE_ID`) stays on **Sui testnet**. The policy package is a testnet
+  package and `seal_approve` runs there, so encryption and decryption cannot leave it.
+- **Storage** (`STORAGE_*`) writes to **Walrus mainnet**: the document pack (clause, policy, evidence),
+  the sealed evidence ciphertext, and the execution-receipt write-back. It has its own node, aggregator,
+  key and timeout.
+
+`STORAGE_NETWORK=mainnet` is the default. `STORAGE_NETWORK=testnet` restores the old single-network
+behaviour exactly — testnet relay, testnet aggregator, the same writer key — which is what to set to run
+against a testnet-only Walrus. A value that is neither is refused at boot rather than guessed.
+
+Mainnet writes go through the **mainnet upload relay** (`STORAGE_RELAY`, 10.2s for a small blob,
+measured 2026-12-13). `STORAGE_RELAY=` empty switches to direct-to-storage-node writes, which measured
+27.8s and failed on one shard set where the relay succeeded. `STORAGE_WRITE_TIMEOUT_MS` defaults to 180s
+and one demo pack artifact may take `STORAGE_STEP_TIMEOUT_MS` (120s) before it is reported `pending` with
+its reason.
+
+The writer needs **WAL on mainnet** for the epochs and **SUI** for gas — the testnet faucet does not fund
+it, and `STORAGE_KEY_FILE` names a different key file when the mainnet writer is not the Seal identity.
+Read what the service actually does rather than what the env file says:
+
+```bash
+curl -fsS http://127.0.0.1:4000/health | jq '.storage'
+# {"network":"mainnet","label":"walrus-mainnet","rpc":"https://fullnode.mainnet.sui.io:443",
+#  "aggregator":"https://aggregator.walrus-mainnet.walrus.space","relay":"https://upload-relay.mainnet.walrus.space",
+#  "address":"0x325f…4c6c","seal":{"network":"testnet","rpc":"https://fullnode.testnet.sui.io:443"}, …}
+```
+
+Every stored artifact records where it landed: `storage: "walrus-mainnet"`, its `blobId`, and the
+`readUrl` that serves it back from the mainnet aggregator. Morse is testnet-only for this service (there
+is no mainnet publication), so a receipt on mainnet is a **raw Walrus blob**, labelled as one — never
+reported as a Morse entry.
+
 ### If the host already runs a reverse proxy
 
 Most VPS images ship Caddy or nginx (or a panel) on :80/:443. Then the bundled Caddy has nowhere to bind and

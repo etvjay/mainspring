@@ -14,6 +14,14 @@
  */
 export const SUI_COIN_TYPE = "0x2::sui::SUI";
 export const WAL_COIN_TYPE = "0x8270feb7375eee355e64fdb69c50abb6b5f9393a722883c1cf45f8e26048810a::wal::WAL";
+/**
+ * WAL is a different coin type on each network, and a balance read with the wrong one answers 0 — which
+ * reads exactly like "unfunded". The storage writer holds canoncial mainnet WAL, so it reads this one.
+ */
+export const WAL_COIN_TYPES = {
+  testnet: WAL_COIN_TYPE,
+  mainnet: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
+} as const;
 
 /** What one draft cost on chain, 50/50 transactions, 2026-12-09..11. Kept as the floor a budget must beat. */
 export const MEASURED_DRAFT_GAS_MIST = 3_576_400n;
@@ -154,6 +162,8 @@ export function balanceWarnings(args: {
   error?: string;
   suiWarnBelow?: bigint;
   walWarnBelow?: bigint;
+  /** What the SUI is for, so a warning about the storage writer does not talk about drafting. */
+  suiPurpose?: string;
 }): BalanceWarning[] {
   if (args.error) {
     return [
@@ -169,7 +179,7 @@ export function balanceWarnings(args: {
       code: "SUI_LOW",
       message: `writer ${args.address} holds ${formatSui(args.sui)} SUI, under the ${formatSui(
         args.suiWarnBelow ?? LOW_SUI_WARNING_MIST,
-      )} SUI floor: a draft needs ${formatSui(DEFAULT_DRAFT_GAS_BUDGET_MIST)} SUI of headroom and evidence writes pay gas too`,
+      )} SUI floor: ${args.suiPurpose ?? `a draft needs ${formatSui(DEFAULT_DRAFT_GAS_BUDGET_MIST)} SUI of headroom and evidence writes pay gas too`}`,
     });
   }
   if (args.wal !== undefined && args.wal < (args.walWarnBelow ?? LOW_WAL_WARNING_UNITS)) {

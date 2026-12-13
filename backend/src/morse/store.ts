@@ -66,6 +66,10 @@ export interface MorseWrite extends MorseEntryResult {
   network: string;
   publicationId: string;
   collection: string;
+  /** `morse-<network>`: content published into a publication, not a bare blob. */
+  storage: string;
+  /** The aggregator URL that serves the entry's blob. */
+  readUrl: string;
 }
 
 export interface MorseWriteOptions {
@@ -84,6 +88,8 @@ export interface MorseStoreOptions {
   evidenceCollection?: string;
   rpcUrl?: string;
   relay?: string;
+  /** Where a reader fetches the entry's blob back from. Defaults to `WALRUS_AGGREGATOR`. */
+  aggregator?: string;
   relayTipMaxMist?: number;
   timeoutMs?: number;
   /** Test seam: replace the real SDK writer with a fake. */
@@ -113,6 +119,7 @@ export class MorseStore {
   private readonly keypair: Ed25519Keypair;
   private readonly rpcUrl: string;
   private readonly relay: string;
+  private readonly aggregator: string;
   private readonly relayTipMaxMist: number;
   private readonly timeoutMs: number;
   private writer: MorseEntryWriter | null;
@@ -129,6 +136,7 @@ export class MorseStore {
     this.evidenceCollection = options.evidenceCollection ?? config.morse.evidenceCollection;
     this.rpcUrl = options.rpcUrl ?? config.sui.rpc;
     this.relay = options.relay ?? config.walrus.relay;
+    this.aggregator = options.aggregator ?? config.walrus.aggregator;
     this.relayTipMaxMist = options.relayTipMaxMist ?? config.morse.relayTipMaxMist;
     this.timeoutMs = options.timeoutMs ?? config.walrus.writeTimeoutMs;
     this.writer = options.entryWriter ?? null;
@@ -240,6 +248,10 @@ export class MorseStore {
           network: this.network,
           publicationId: this.publicationId,
           collection: request.collection,
+          // Named after the path that actually ran: a Morse entry is content in a publication, not a
+          // bare blob, so a reader is never told "walrus" about something Morse published.
+          storage: `morse-${this.network}`,
+          readUrl: `${this.aggregator.replace(/\/+$/, "")}/v1/blobs/${written.blobId}`,
         };
       } catch (error) {
         lastError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);

@@ -123,8 +123,8 @@ export class PgStore {
 
   async setWriteback(eventId: string, value: WritebackRecord): Promise<void> {
     await this.pool.query(
-      `INSERT INTO writeback (event_id, blob_id, blob_object_id, end_epoch, via, morse)
-       VALUES ($1,$2,$3,$4,$5,$6)
+      `INSERT INTO writeback (event_id, blob_id, blob_object_id, end_epoch, via, morse, storage, read_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (event_id) DO NOTHING`,
       [
         eventId,
@@ -133,6 +133,8 @@ export class PgStore {
         value.endEpoch,
         value.via ?? null,
         value.morse ? JSON.stringify(value.morse) : null,
+        value.storage ?? null,
+        value.readUrl ?? null,
       ],
     );
   }

@@ -17,7 +17,8 @@
     "demo:invoice": "node --experimental-transform-types --no-warnings scripts/demo-invoice.ts",
     "deploy:arc": "node --experimental-transform-types --no-warnings scripts/deploy-arc.ts",
     "migrate": "node --experimental-transform-types --no-warnings scripts/migrate.ts",
-    "morse:provision": "node --experimental-transform-types --no-warnings scripts/morse-provision.ts"
+    "morse:provision": "node --experimental-transform-types --no-warnings scripts/morse-provision.ts",
+    "storage:prove": "node --experimental-transform-types --no-warnings scripts/prove-storage.ts"
   },
   "dependencies": {
     "@arcadiasystems/morse-sdk": "0.11.0",

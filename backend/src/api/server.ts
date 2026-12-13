@@ -71,6 +71,8 @@ export interface ApiHandlers {
   wallet?(): Promise<WalletStatusReport>;
   /** Where receipt writebacks are published: Morse when configured, raw Walrus otherwise. */
   morse?(): unknown;
+  /** Which network storage writes land on, its funding, and which network Seal stays on. Never a key. */
+  storage?(): unknown | Promise<unknown>;
   draftAgreement(body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
   uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
@@ -499,6 +501,9 @@ export function createApi(
             },
             // The storage path receipts take now: a Morse entry by default, the raw blob when unconfigured.
             morse: handlers.morse?.() ?? null,
+            // Where bytes are written and where they read back from: the network, the aggregator, the
+            // signer, and the Seal leg that deliberately stays on testnet.
+            storage: (await handlers.storage?.()) ?? null,
           });
           return;
         }

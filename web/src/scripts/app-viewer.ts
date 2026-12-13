@@ -121,9 +121,15 @@ function renderReceipt(view: RecordView): string {
       ${field("Event", `<span class="mono">${short(view.receipt.eventId)}</span>`, "the last envelope in the chain")}
       ${field("Settled in", tx(view.receipt.txHash), `block ${view.receipt.blockNumber.toLocaleString("en-US")}`)}
       ${field(
-        "Walrus blob",
-        written ? `<span class="mono">${escapeHtml(written.blobId)}</span>` : `<span class="muted">not written back</span>`,
-        written ? `retained to epoch ${written.endEpoch}` : "the storage write-back is failing on this deployment",
+        written?.storage?.startsWith("walrus") ? "Walrus blob" : "Record",
+        written
+          ? written.readUrl
+            ? `<a class="field-link mono" href="${escapeHtml(written.readUrl)}" target="_blank" rel="noreferrer" title="${escapeHtml(written.blobId)}">${short(written.blobId)}</a>`
+            : `<span class="mono">${escapeHtml(written.blobId)}</span>`
+          : `<span class="muted">not written back</span>`,
+        written
+          ? `${written.storage ?? "storage path not recorded"} · retained to epoch ${written.endEpoch}`
+          : "the storage write-back is failing on this deployment",
       )}
     </dl>`,
   );
