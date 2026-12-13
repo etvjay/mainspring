@@ -605,6 +605,43 @@ describe("what the pack says about sealing", () => {
     expect(result.pending.some((entry) => /testnet writes are unavailable/.test(entry.reason))).toBe(false);
   });
 
+  it("keeps the pack hash and every artifact when the run resumes after the payee signs", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    expect(waiting.pack.packHash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(waiting.pack.committed).toBe(true);
+
+    // What the page does after a reload: complete from the recorded run, not from one artifact.
+    const done = await r.complete(waiting);
+
+    expect(done.pack.packHash).toBe(waiting.pack.packHash);
+    expect(done.pack.packHash).not.toBe(`0x${"0".repeat(64)}`);
+    expect(done.pack.commitTx).toBe(waiting.pack.commitTx);
+    const blobs = Object.fromEntries(done.pack.artifacts.map((artifact) => [artifact.name, artifact.blobId]));
+    expect(blobs.clause).toBe(waiting.pack.artifacts.find((artifact) => artifact.name === "clause")?.blobId);
+    expect(blobs.policy).toBe(waiting.pack.artifacts.find((artifact) => artifact.name === "policy")?.blobId);
+    expect(blobs.evidence).toBe("blob-evidence");
+    expect(done.pack.artifacts.every((artifact) => artifact.status === "stored")).toBe(true);
+    // The countersignature survives the same round trip, with the transaction that carried it.
+    expect(done.acceptance.state).toBe("accepted");
+    expect(done.acceptance.txHash).toBeTruthy();
+  });
+
+  it("says the pack hash is unknown rather than zero when the record does not carry it", async () => {
+    const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
+    const r = sealingRunner(storeDocument);
+
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    const trimmed = { ...waiting, pack: undefined } as unknown as typeof waiting;
+    const done = await r.complete(trimmed);
+
+    expect(done.pack.packHash).toBeNull();
+    expect(done.pack.reason).toMatch(/DocumentPackCommitted/);
+    expect(done.pack.artifacts.length).toBeGreaterThan(0);
+  });
+
   it("keeps the statement in the store step in step with the artifact", async () => {
     const { storeDocument } = writer((call) => ({ sealed: false, storedBytes: call.bytes.length }));
     const r = sealingRunner(storeDocument);

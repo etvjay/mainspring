@@ -42,7 +42,10 @@ export interface WatchPackArtifact {
 
 export interface WatchPack {
   version: number;
-  packHash: string;
+  /** The committed pack hash. Null means the record did not carry it; the reason says why. */
+  packHash: string | null;
+  /** Why the pack hash is unknown, when it is. */
+  reason?: string | null;
   committed: boolean;
   commitTx: string | null;
   commitReason: string | null;
@@ -384,9 +387,13 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
         ? [
             {
               label: "Pack hash",
-              value: pack.packHash,
-              kind: "hash",
-              note: pack.committed ? "committed on Arc" : "not committed",
+              value: pack.packHash ?? "unknown",
+              kind: pack.packHash ? "hash" : "missing",
+              note: pack.packHash
+                ? pack.committed
+                  ? "committed on Arc"
+                  : "not committed"
+                : (pack.reason ?? "the record did not carry it"),
             },
             ...(pack.commitTx
               ? [{ label: "Pack tx", value: pack.commitTx, kind: "tx" as const, href: txHref(run, pack.commitTx) }]
