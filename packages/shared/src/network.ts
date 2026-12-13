@@ -76,6 +76,11 @@ export interface NetworkDefinition {
   arc: ArcNetwork;
   /** The registry this service uses on the network. A compiled default, overridable by REGISTRY_ADDRESS. */
   registry: RegistryDeployment;
+  /**
+   * The address that signs the graded verdict on this network. A draft must name it, because the
+   * registry accepts exactly one signature and it must be the key the deployed verifier holds.
+   */
+  verifier: `0x${string}`;
   seal: SealNetwork;
   storage: StorageNetwork;
   morse: MorseNetwork;
@@ -105,6 +110,9 @@ export const NETWORKS: Record<NetworkName, NetworkDefinition> = {
       bytecodeBytes: 0,
       verifiedSelectors: ["acceptAgreement", "commitDocumentPack", "attestGraded"],
     },
+    // The verifier the live testnet service and the CI attestation job hold
+    // (scripts/auto-verify/agreements/arc-testnet.json names the same address).
+    verifier: "0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd",
     arc: {
       chainId: 5042002,
       name: "Arc Testnet",
@@ -155,6 +163,9 @@ export const NETWORKS: Record<NetworkName, NetworkDefinition> = {
       bytecodeBytes: 9211,
       verifiedSelectors: ["acceptAgreement", "commitDocumentPack", "attestGraded"],
     },
+    // The verifier named by the one executed mainnet agreement (0x9816c037…38fead); its attestGraded
+    // transaction was sent from this address. No other key has attested on chain 5042.
+    verifier: "0xfbddec9af547c5630911ebf0b18626a787561a7c",
     arc: {
       chainId: 5042,
       name: "Arc",

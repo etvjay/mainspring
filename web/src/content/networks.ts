@@ -19,6 +19,7 @@ export const NETWORKS = {
         "attestGraded"
       ]
     },
+    "verifier": "0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd",
     "arc": {
       "chainId": 5042002,
       "name": "Arc Testnet",
@@ -84,6 +85,7 @@ export const NETWORKS = {
         "attestGraded"
       ]
     },
+    "verifier": "0xfbddec9af547c5630911ebf0b18626a787561a7c",
     "arc": {
       "chainId": 5042,
       "name": "Arc",

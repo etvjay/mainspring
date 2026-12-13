@@ -17,13 +17,20 @@ const respond = (body: unknown, status = 200) =>
 
 describe("the registry the site advertises", () => {
   it("reads the address the service reports, not a compiled constant", async () => {
-    respond({ ok: true, registry: "0x00000000000000000000000000000000000000aa", demo: { registry: LIVE } });
+    respond({ ok: true, registry: LIVE, demo: { registry: "0x00000000000000000000000000000000000000aa" } });
     const read = await readRegistry();
     expect(read).toEqual({ address: LIVE, source: "api", error: null });
   });
 
-  it("prefers the demo registry the runner is pointed at", async () => {
-    respond({ registry: "0x00000000000000000000000000000000000000bb", demo: { registry: LIVE } });
+  it("prefers the service's own registry over the demo runner's", async () => {
+    // The demo runner stays on testnet when the service answers on mainnet, so its registry is the
+    // wrong chain for the page the visitor is looking at.
+    respond({ registry: LIVE, demo: { registry: "0x00000000000000000000000000000000000000bb" } });
+    expect((await readRegistry()).address).toBe(LIVE);
+  });
+
+  it("uses the demo registry only when the service reports no registry of its own", async () => {
+    respond({ ok: true, demo: { registry: LIVE } });
     expect((await readRegistry()).address).toBe(LIVE);
   });
 

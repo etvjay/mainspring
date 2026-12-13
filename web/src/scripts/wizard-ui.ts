@@ -28,6 +28,7 @@ import {
   applyPaste,
   back,
   composedClause,
+  draftBody,
   goTo,
   initialWizard,
   isAddress,
@@ -733,16 +734,9 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            network,
-            title: state.data.title,
-            payer: wallet.address,
-            contractor: state.data.payee,
-            amounts: [state.data.amountUsdc],
-            termEpochs,
-            agreementEndDays,
-            releaseOnApproval: true,
-          }),
+          body: JSON.stringify(
+            draftBody(state.data, { network, payer: wallet.address, termEpochs, agreementEndDays }),
+          ),
         },
         60_000,
       );

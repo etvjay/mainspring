@@ -30,7 +30,7 @@ const { title, subtitle, wallet = true } = Astro.props;
       <span data-chain-tag>{ARC.chainName} · {ARC.chainId}</span>
     </span>
     {wallet && (
-      <div class="wallet" data-wallet data-chain-id={ARC.chainId}>
+      <div class="wallet" data-wallet>
         <button type="button" class="wallet-btn" data-wallet-open aria-haspopup="dialog" aria-expanded="false">
           <span class="wallet-dot" data-wallet-dot aria-hidden="true"></span>
           <span data-wallet-label>Connect wallet</span>

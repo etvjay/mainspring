@@ -51,7 +51,10 @@ function fetchRegistry(network: string): Promise<RegistryRead> {
       return response.json() as Promise<{ registry?: unknown; demo?: { registry?: unknown } }>;
     })
     .then((body): RegistryRead => {
-      const reported = [body?.demo?.registry, body?.registry].find(
+      // The service's own registry first: `demo.registry` is the runner's registry and stays on
+      // testnet even when the service answers on mainnet, so preferring it would label a mainnet page
+      // with the testnet contract.
+      const reported = [body?.registry, body?.demo?.registry].find(
         (value): value is string => typeof value === "string" && ADDRESS.test(value),
       );
       if (!reported) {

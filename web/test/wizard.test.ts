@@ -7,6 +7,7 @@ import {
   back,
   composedClause,
   dateIn,
+  draftBody,
   goTo,
   initialWizard,
   isStepComplete,
@@ -203,5 +204,31 @@ describe("wizard data", () => {
     const payload = runPayload(complete().data, { awaitSignature: false });
     expect(payload.awaitSignature).toBe(false);
     expect(Object.hasOwn(payload, "payee")).toBe(false);
+  });
+
+  it("sends a draft body with the network's verifier and lowercase addresses", () => {
+    const body = draftBody(complete().data, {
+      network: "mainnet",
+      payer: PAYER,
+      termEpochs: 3,
+      agreementEndDays: 15,
+    });
+    expect(body).toEqual({
+      network: "mainnet",
+      title: "Mobile checkout rebuild",
+      payer: PAYER.toLowerCase(),
+      contractor: PAYEE.toLowerCase(),
+      verifier: "0xfbddec9af547c5630911ebf0b18626a787561a7c",
+      amounts: ["0.02"],
+      termEpochs: 3,
+      agreementEndDays: 15,
+      releaseOnApproval: true,
+    });
+  });
+
+  it("names the testnet verifier when the draft is for testnet", () => {
+    const body = draftBody(complete().data, { network: "testnet", payer: PAYER, termEpochs: 53, agreementEndDays: 14 });
+    expect(body.verifier).toBe("0xd1a521f4fd67d3fc5b1d10a8bcf405e19c9e15bd");
+    expect(body.network).toBe("testnet");
   });
 });
