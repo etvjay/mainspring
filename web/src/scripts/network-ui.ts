@@ -7,6 +7,40 @@
  */
 import { NETWORKS, isNetworkName } from "../content/networks";
 import { selectedNetwork, setNetwork } from "../lib/network-store";
+import { shortRegistry } from "../lib/registry";
+
+/**
+ * Repaint every value on the page that depends on the selected network.
+ *
+ * The registry is a pair — the address and the explorer that hosts it — so both are written together
+ * from the same table. Markup carries the testnet deployment so the page is right with scripting off;
+ * this makes it right for the network the visitor picked.
+ */
+export function applyNetwork(root: ParentNode, current: "testnet" | "mainnet"): void {
+  const { arc, registry } = NETWORKS[current];
+  for (const tag of root.querySelectorAll<HTMLElement>("[data-chain-tag]")) {
+    tag.textContent = `${arc.name} · ${arc.chainId}`;
+  }
+  for (const id of root.querySelectorAll<HTMLElement>("[data-chain-id-text]")) {
+    id.textContent = String(arc.chainId);
+  }
+  for (const footer of root.querySelectorAll<HTMLElement>("[data-network-footer]")) {
+    footer.textContent =
+      current === "mainnet"
+        ? "Mainnet · real USDC, funded by the party's own wallet"
+        : "Testnet · practice USDC, no real value";
+  }
+  for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-explorer-link]")) {
+    const rest = link.dataset.explorerPath ?? "";
+    link.href = `${arc.explorer}${rest}`;
+  }
+  for (const node of root.querySelectorAll<HTMLElement>("[data-registry]")) {
+    const full = node.dataset.registry === "full";
+    node.textContent = full ? registry.address : shortRegistry(registry.address, 10, 4);
+    node.title = `${registry.address} on ${arc.name}`;
+    if (node instanceof HTMLAnchorElement) node.href = `${arc.explorer}/address/${registry.address}`;
+  }
+}
 
 export function mountNetworkSwitch(root: HTMLElement): void {
   const options = root.querySelectorAll<HTMLButtonElement>("[data-network-option]");
@@ -25,20 +59,7 @@ export function mountNetworkSwitch(root: HTMLElement): void {
           ? "Mainnet. Real USDC on Arc, funded by your own wallet. Storage costs real SUI and WAL."
           : "Testnet. Practice USDC with no real value. Nothing you spend here is money.";
     }
-    const { arc } = NETWORKS[current];
-    for (const tag of document.querySelectorAll<HTMLElement>("[data-chain-tag]")) {
-      tag.textContent = `${arc.name} · ${arc.chainId}`;
-    }
-    for (const footer of document.querySelectorAll<HTMLElement>("[data-network-footer]")) {
-      footer.textContent =
-        current === "mainnet"
-          ? "Mainnet · real USDC, funded by the party's own wallet"
-          : "Testnet · practice USDC, no real value";
-    }
-    for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-explorer-link]")) {
-      const rest = link.dataset.explorerPath ?? "";
-      link.href = `${arc.explorer}${rest}`;
-    }
+    applyNetwork(document, current);
   };
 
   for (const button of options) {

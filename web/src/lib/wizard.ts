@@ -9,6 +9,7 @@
  * makes a step complete, and exactly what text a run will send. The UI only renders this state.
  */
 import { type Template, type TemplateId, templateById } from "../content/templates";
+import { NETWORKS, type NetworkName } from "../content/networks";
 
 export const WIZARD_STEPS = [
   { id: "agreement", label: "Agreement", title: "Write the agreement" },
@@ -278,4 +279,40 @@ export function runPayload(data: WizardData, options: { awaitSignature: boolean 
 export function progressLabel(state: WizardState): string {
   const index = stepIndex(state.step);
   return `Step ${index + 1} of ${WIZARD_STEPS.length}`;
+}
+
+export interface DraftBody {
+  network: NetworkName;
+  title: string;
+  payer: string;
+  contractor: string;
+  verifier: string;
+  amounts: string[];
+  termEpochs: number;
+  agreementEndDays: number;
+  releaseOnApproval: boolean;
+}
+
+/**
+ * Exactly the body `POST /api/agreements/draft` takes.
+ *
+ * The verifier is not the visitor's to choose: the registry accepts one signature and it must come
+ * from the key the deployment holds, so the address travels with the network. Every address goes out
+ * lowercase, the form the service's own validation and the registry both read the same way.
+ */
+export function draftBody(
+  data: WizardData,
+  options: { network: NetworkName; payer: string; termEpochs: number; agreementEndDays: number },
+): DraftBody {
+  return {
+    network: options.network,
+    title: data.title,
+    payer: options.payer.trim().toLowerCase(),
+    contractor: data.payee.trim().toLowerCase(),
+    verifier: NETWORKS[options.network].verifier.toLowerCase(),
+    amounts: [data.amountUsdc],
+    termEpochs: options.termEpochs,
+    agreementEndDays: options.agreementEndDays,
+    releaseOnApproval: true,
+  };
 }

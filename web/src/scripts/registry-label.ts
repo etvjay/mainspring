@@ -6,11 +6,14 @@
  * reader can tell an address read from the service from one that is only the last known deployment.
  */
 import { readRegistry, shortRegistry } from "../lib/registry";
+import { NETWORKS } from "../content/networks";
+import { selectedNetwork } from "../lib/network-store";
 
 export async function mountRegistryLabels(root: ParentNode = document): Promise<void> {
   const nodes = [...root.querySelectorAll<HTMLElement>("[data-registry]")];
   if (nodes.length === 0) return;
   const read = await readRegistry();
+  const explorer = NETWORKS[selectedNetwork()].arc.explorer;
   for (const node of nodes) {
     const full = node.dataset.registry === "full";
     node.textContent = full ? read.address : shortRegistry(read.address, 10, 4);
@@ -19,8 +22,9 @@ export async function mountRegistryLabels(root: ParentNode = document): Promise<
       read.source === "api"
         ? `${read.address}, read from the service`
         : `${read.address}, the last known deployment${read.error ? ` (${read.error})` : ""}`;
-    const href = node.dataset.registryHref;
-    if (href) node.setAttribute("href", `${href}${read.address}`);
+    // The address and its explorer are one pair: take the host from the selected network, never from
+    // the markup a testnet build shipped.
+    if (node instanceof HTMLAnchorElement) node.setAttribute("href", `${explorer}/address/${read.address}`);
   }
 
   // The footer's status line states what this read found, so it never claims a service state it did
