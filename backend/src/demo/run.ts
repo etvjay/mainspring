@@ -65,6 +65,23 @@ export interface AcceptanceRecord {
 }
 
 /** One artifact of the document pack, as this service managed to store it. */
+/** An artifact the pack publishes later, with the evidence, rather than in this step. */
+const DEFERRED_TO_EVIDENCE = "stored with the evidence submission";
+
+/**
+ * The storage entries of `pending`, taken from the pack itself: an artifact that is not stored is a
+ * pending storage step with its own reason, and one that is stored is nothing at all. A fixed sentence
+ * here would claim a storage outage whether or not one happened.
+ */
+function pendingStorage(status: DocumentPackStatus): Array<{ step: DemoStepId; reason: string }> {
+  return status.artifacts
+    .filter((artifact) => artifact.status !== "stored" && artifact.reason !== DEFERRED_TO_EVIDENCE)
+    .map((artifact) => ({
+      step: "store" as DemoStepId,
+      reason: `${artifact.name}: ${artifact.reason ?? "no reason reported"}`,
+    }));
+}
+
 export interface PackArtifactStatus {
   name: PackArtifact;
   hash: `0x${string}`;
@@ -79,7 +96,16 @@ export interface PackArtifactStatus {
   /** The aggregator URL that serves `blobId` back, as written. Null until a write lands. */
   readUrl: string | null;
   /** True when the bytes are encrypted under the agreement's Seal policy. */
+  /**
+   * True only when the bytes that were written came out of `seal.encrypt` in the same call and differ
+   * from the plaintext. A sealed artifact is the one claim here that has to be read from the bytes, so
+   * it is derived from what the writer reports and cross-checked against the stored length.
+   */
   sealed: boolean;
+  /** True when the artifact's plaintext is not meant to be public: a requirement, not a fact. */
+  sealRequired: boolean;
+  /** Why `sealed` is false when sealing was required. Null when it is false and never required. */
+  sealReason: string | null;
   reason: string | null;
 }
 
@@ -275,7 +301,18 @@ export interface DemoRunnerDeps {
     bytes: Uint8Array;
     contentType: string;
     sealed: boolean;
-  }): Promise<{ blobId: string; via: string; storage: string; readUrl: string }>;
+  }): Promise<{
+    blobId: string;
+    via: string;
+    storage: string;
+    readUrl: string;
+    /** Whether the writer's bytes came out of `seal.encrypt`. Never inferred from `sealed` on the request. */
+    sealed: boolean;
+    /** Why it is not sealed, when it is not. */
+    sealReason?: string | null;
+    /** Length of the bytes actually written, so the runner can check the seal claim against them. */
+    storedBytes: number;
+  }>;
   /** Wall clock in ms. Injected so a test never depends on today's date. */
   now?: () => number;
 }
@@ -429,8 +466,11 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
         blobId: null,
         storage: null,
         readUrl: null,
-        sealed: document.sealed,
-        reason: args.names.includes(name) ? null : "stored with the evidence submission",
+        // Pending means nothing was written, so nothing is sealed — the requirement travels separately.
+        sealed: false,
+        sealRequired: document.sealRequired,
+        sealReason: document.sealRequired ? "no bytes were written for this artifact" : null,
+        reason: args.names.includes(name) ? null : DEFERRED_TO_EVIDENCE,
       };
       if (args.names.includes(name)) {
         if (deps.storeDocument) {
@@ -440,13 +480,25 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
               artifact: name,
               bytes: document.bytes,
               contentType: document.contentType,
-              sealed: document.sealed,
+              sealed: document.sealRequired,
             });
+            // The seal claim is the writer's, checked against the bytes: a ciphertext is never the same
+            // length as the plaintext it came from, so an equal length means the bytes were not sealed.
+            const mismatch =
+              stored.sealed && stored.storedBytes === document.bytes.length
+                ? "the writer reported a seal but wrote the same byte count as the plaintext"
+                : null;
             record.status = "stored";
             record.blobId = stored.blobId;
             record.via = stored.via;
             record.storage = stored.storage;
             record.readUrl = stored.readUrl;
+            record.sealed = stored.sealed && mismatch === null;
+            record.sealReason = record.sealed
+              ? null
+              : (mismatch ??
+                stored.sealReason ??
+                (document.sealRequired ? "the writer did not seal these bytes" : null));
             record.reason = null;
           } catch (error) {
             record.reason = describeError(error);
@@ -733,11 +785,7 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
               ? "registered and funded; waiting on the payee's signature"
               : (acceptance.reason ?? "acceptance is not enforced by this registry"),
           },
-          {
-            step: "store",
-            reason:
-              "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
-          },
+          ...pendingStorage(pack),
         ],
         durationMs: clock() - args.startedAt,
       };
@@ -918,7 +966,11 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
         status: evidenceArtifact?.status ?? "pending",
         blobId: evidenceArtifact?.blobId ?? null,
         hash: evidenceArtifact?.hash ?? null,
-        sealed: evidenceArtifact?.sealed ?? true,
+        // A missing artifact is not sealed; the old default of `true` claimed a ciphertext for a run
+        // that stored nothing.
+        sealed: evidenceArtifact?.sealed ?? false,
+        sealRequired: evidenceArtifact?.sealRequired ?? true,
+        sealReason: evidenceArtifact?.sealReason ?? evidenceArtifact?.reason ?? "no artifact was written",
         reason: evidenceArtifact?.reason ?? null,
       },
     });
@@ -1163,12 +1215,7 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       eventId,
       settled: !rejected,
       steps,
-      pending: [
-        {
-          step: "store",
-          reason: "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
-        },
-      ],
+      pending: pendingStorage(pack),
       durationMs: clock() - args.startedAt,
     };
   };

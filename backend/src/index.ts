@@ -225,9 +225,10 @@ function demoRunnerFor(): DemoRunner | null {
         keys,
         explorer: config.arc.explorer,
         // Pack artifacts go through the same content-addressed path the evidence uses: a Morse entry
-        // when Morse is configured, the raw Walrus writer otherwise. Testnet writes are failing, so
-        // each attempt is bounded and a refusal is reported with its reason. No blob id is invented.
-        storeDocument: async ({ agreementId, artifact, bytes, contentType }) => {
+        // when Morse is configured, the storage client otherwise. Each attempt is bounded and a refusal
+        // is reported with its reason. No blob id is invented, and nothing is called sealed unless it
+        // was: a demo agreement has no Seal policy object, so these bytes go in as written.
+        storeDocument: async ({ agreementId, artifact, bytes, contentType, sealed }) => {
           const write = morse
             ? morse.publishDocument({ agreementId, artifact, bytes, contentType, epochs: 2 }, { attempts: 1 })
             : storage.write(bytes, { epochs: 2, attempts: 1 });
@@ -242,7 +243,20 @@ function demoRunnerFor(): DemoRunner | null {
           ]);
           // The label names the path that ran: `walrus-mainnet` for a bare blob, `morse-<network>` when
           // Morse published it. A mainnet write takes tens of seconds, so the demo's budget is its own.
-          return { blobId: written.blobId, via: written.storage, storage: written.storage, readUrl: written.readUrl };
+          return {
+            blobId: written.blobId,
+            via: written.storage,
+            storage: written.storage,
+            readUrl: written.readUrl,
+            // Nothing is sealed on this path: sealing needs the agreement's Seal policy object, and a demo
+            // agreement has none. The artifact carries `sealRequired` separately, so a reader is told the
+            // evidence was passed inline instead of being shown a privacy property the bytes do not have.
+            sealed: false,
+            sealReason: sealed
+              ? "this run has no Seal policy object, so the artifact is stored as plaintext and the evidence is passed to the juror inline"
+              : null,
+            storedBytes: bytes.length,
+          };
         },
       },
       {
