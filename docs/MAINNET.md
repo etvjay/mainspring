@@ -51,8 +51,8 @@ that a stranger can fund and settle an agreement on mainnet today. No mainnet AP
 this repository, and the browser path has been exercised read-only.
 
 The document pack is not part of that run. Its register transaction emits two USDC transfers and
-`AgreementRegistered` only, and a log query for `DocumentPackCommitted` over the registry's mainnet
-range returns nothing. The mainnet registry exposes `commitDocumentPack`, and the pack path runs on
+`AgreementRegistered` only, and a log query for `DocumentPackCommitted` across the blocks that contain
+the run returns nothing. The mainnet registry exposes `commitDocumentPack`, and the pack path runs on
 testnet with its three documents stored on Walrus mainnet through Morse mainnet.
 
 ## The switch
