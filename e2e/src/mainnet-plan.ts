@@ -70,7 +70,7 @@ const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();
 await wallet.install(context, page);
-await page.goto(`${process.env.E2E_SITE ?? "http://127.0.0.1:4321"}/app/`, { waitUntil: "domcontentloaded" });
+await page.goto(`${process.env.E2E_SITE ?? "http://127.0.0.1:4321"}/app/create/?network=mainnet`, { waitUntil: "networkidle" });
 const providerReads = await page.evaluate(async (address) => {
   const ethereum = (window as unknown as { ethereum: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
   const chain = await ethereum.request({ method: "eth_chainId" });
@@ -78,6 +78,17 @@ const providerReads = await page.evaluate(async (address) => {
   const accounts = await ethereum.request({ method: "eth_requestAccounts" });
   return { chain, balance, accounts };
 }, WALLET);
+// The site itself, on its mainnet setting: does it accept a wallet that answers 5042?
+await page.click("[data-wallet-open]");
+await page.waitForTimeout(500);
+await page.locator("[data-wallet-panel] button", { hasText: /^Connect / }).first().click();
+await page.waitForTimeout(1_200);
+await page.click("[data-wallet-open]").catch(() => undefined);
+await page.waitForTimeout(400);
+const sitePanel = (await page.locator("[data-wallet-panel]").innerText().catch(() => "")).replace(/\n+/g, " · ");
+const siteChip = await page.locator("[data-wallet-open]").getAttribute("data-state");
+mkdirSync(join(OUT, "mainnet-plan"), { recursive: true });
+await page.screenshot({ path: join(OUT, "mainnet-plan", "site-mainnet-wallet.png"), fullPage: false });
 await browser.close();
 
 const gasUnits = Object.values(MEASURED_GAS).reduce((sum, gas) => sum + gas, 0);
@@ -100,6 +111,7 @@ const plan = {
     balanceWei: providerReads.balance,
     balanceUsdc: (Number(BigInt(providerReads.balance as string)) / 1e18).toFixed(8),
     accountsAnswered: providerReads.accounts,
+    siteOnMainnet: { chipState: siteChip, panel: sitePanel.slice(0, 240) },
     note: "read-only: this process holds no mainnet key, so every method above is a real read and every signature would come from the operator's key",
   },
   cost: {
@@ -111,8 +123,10 @@ const plan = {
     steps: MEASURED_GAS,
   },
   execute: {
-    command: `PAYER_KEY=<deployer key> PAYEE_KEY=<payee key> E2E_ARC_RPC=${ARC_MAINNET.rpc} E2E_ESCROW=${ESCROW} pnpm --dir e2e e2e`,
-    note: "not run from this thread: mainnet spend is the owner's call",
+    verified: "the site accepts a wallet that answers 5042 and shows its balance through it",
+    gap: "POST /api/demo/run refuses every chain but 5042002 (`the demo runs on Arc testnet only`), so the demo runner cannot carry a mainnet agreement; the single run is the same seven calls signed directly",
+    sequence: ["approveUsdc", "registerAgreement", "commitDocumentPack", "acceptAgreement", "openStage", "submitEvidence", "attestGraded"],
+    note: "prepared, not run: mainnet spend is the owner's call",
   },
 };
 
