@@ -9,6 +9,7 @@ import {
   getAgreement,
   getEvents,
   getReceipt,
+  HttpError,
   readSettlement,
   type ApiAgreement,
   type ApiEvents,
@@ -41,9 +42,20 @@ const dateOf = (seconds: number | null | undefined): string =>
 const card = (title: string, body: string, tag = ""): string =>
   `<div class="stage-card"><p class="stage-name">${escapeHtml(title)}${tag}</p>${body}</div>`;
 
+/** Why no service answer arrived: the service said no, or it never answered. */
+export type ApiFailure = "missing" | "unreachable" | null;
+
+/** A 404 is the service saying it does not hold this agreement; anything else is an outage. */
+export function apiFailure(error: unknown): ApiFailure {
+  if (error === null || error === undefined) return null;
+  return error instanceof HttpError && error.status === 404 ? "missing" : "unreachable";
+}
+
 interface RecordView {
   id: string;
   api: ApiAgreement | null;
+  /** Set when the service gave no agreement, so the notice names the reason instead of guessing. */
+  apiFailure: ApiFailure;
   events: ApiEvents | null;
   receipt: ApiReceipt | null;
   settlement: Settlement | null;
@@ -156,7 +168,7 @@ function render(view: RecordView): string {
       )
     : card(
         "Parties",
-        `<dl class="field-list">${field("Registry", addr(arcFor(selectedNetwork()).registry || "not reported"), "the service did not answer; open the registry directly")}</dl>`,
+        `<dl class="field-list">${field("Registry", addr(arcFor(selectedNetwork()).registry || "not reported"), "no service record for this id; open the registry directly")}</dl>`,
       );
 
   const terms = api
@@ -172,9 +184,17 @@ function render(view: RecordView): string {
       )
     : "";
 
+  const chain = arcFor(selectedNetwork()).chainName;
+  const notice =
+    view.api || !view.apiFailure
+      ? ""
+      : view.apiFailure === "missing"
+        ? `<p class="callout callout--outage"><span class="callout-tag">Not on this network</span>The ${escapeHtml(chain)} service answered but does not hold this agreement. An agreement settles on one network: if it was created on the other one, the switch above reads that service instead. Below is what this network's registry and the committed record provide, and the registry link opens it directly.</p>`
+        : `<p class="callout callout--outage"><span class="callout-tag">Service unreachable</span>The ${escapeHtml(chain)} service did not answer at all, so nothing here is a reading of it. Showing what could be read from the registry, and the link to open it directly.</p>`;
+
   return `<div class="record">
     ${head}
-    ${view.api ? "" : `<p class="callout callout--outage"><span class="callout-tag">Service unreachable</span>The protocol service did not return this agreement. Showing what could be read from the registry, and the link to open it directly.</p>`}
+    ${notice}
     <div class="record-grid">${parties}${terms}${renderSettlement(view)}${renderReceipt(view)}</div>
     <div class="record-grid">${renderStages(view)}</div>
     <div class="record-grid">${renderEvents(view)}</div>
@@ -207,7 +227,11 @@ export function mountViewer(root: HTMLElement): void {
     out.innerHTML = `<p class="notice">Reading the registry…</p>`;
 
     const known = AGREEMENTS.find((agreement) => agreement.id.toLowerCase() === id.toLowerCase());
-    const api = await getAgreement(id).catch(() => null);
+    let failure: ApiFailure = null;
+    const api = await getAgreement(id).catch((error: unknown) => {
+      failure = apiFailure(error);
+      return null;
+    });
     const events = await getEvents(id).catch(() => null);
 
     // A receipt is keyed by the event that opened the settlement, so try the attestation id first and
@@ -235,6 +259,7 @@ export function mountViewer(root: HTMLElement): void {
     const view: RecordView = {
       id,
       api,
+      apiFailure: failure,
       events,
       receipt,
       settlement,
@@ -248,7 +273,9 @@ export function mountViewer(root: HTMLElement): void {
         ? `${stage?.state ?? api.status} · ${api.amounts.length} stage${api.amounts.length === 1 ? "" : "s"} · read from the service${
             settlement ? ` and the StageReleased log at block ${settlement.blockNumber.toLocaleString("en-US")}` : ""
           }`
-        : "the service could not be reached; showing what the registry and the committed record provide",
+        : failure === "missing"
+          ? `not on the ${arcFor(selectedNetwork()).chainName} service; showing what the registry and the committed record provide`
+          : "the service could not be reached; showing what the registry and the committed record provide",
     );
   };
 

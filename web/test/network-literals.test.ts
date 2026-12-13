@@ -16,6 +16,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { applyNetwork } from "../src/scripts/network-ui";
+import { HttpError } from "../src/scripts/app-record";
+import { apiFailure } from "../src/scripts/app-viewer";
 
 /** The site root: vitest runs from `web/`, and `import.meta.url` is an http URL under jsdom. */
 const SITE = process.cwd();
@@ -30,6 +32,17 @@ const MAINNET = {
   chainId: "5042",
   explorer: "explorer.arc.io",
 };
+
+/** The sentences the footer may carry, in the site's own words. */
+const FOOTER = {
+  testnet: "Testnet · practice USDC, no real value",
+  mainnet: "Mainnet · real USDC, funded by the party's own wallet",
+};
+
+/** A footer's statement about the deployment is a value like any other: it must match the network. */
+function footers(mine: Document): string[] {
+  return [...mine.querySelectorAll<HTMLElement>("[data-network-footer]")].map((node) => node.textContent ?? "");
+}
 
 /**
  * Pages whose deployment values must follow the switch. The demo pages are deliberately absent: they
@@ -98,6 +111,11 @@ describe("a page repainted for mainnet", () => {
       const text = mine.body.textContent ?? "";
       expect(text).toContain(MAINNET.registry.slice(0, 10));
       expect(new RegExp(`\\b${MAINNET.chainId}\\b`).test(text)).toBe(true);
+      // A sentence about the deployment sits next to the chain id, so it is pinned the same way: on
+      // mainnet no footer may still claim there are no mainnet funds at risk.
+      expect(text).not.toContain("no mainnet funds at risk");
+      expect(footers(mine).length).toBeGreaterThan(0);
+      expect([...new Set(footers(mine))]).toEqual([FOOTER.mainnet]);
     });
   }
 
@@ -118,6 +136,7 @@ describe("a page put back on testnet", () => {
     it(`/ ${route || "/"} shows no mainnet registry or chain id`, () => {
       const mine = load(route, "testnet");
       expect(staleLeaves(mine, MAINNET)).toEqual([]);
+      expect([...new Set(footers(mine))]).toEqual([FOOTER.testnet]);
     });
   }
 
@@ -152,6 +171,15 @@ describe("the demo, which stays on testnet", () => {
     // The app chrome is the deployment's, so it reads the network the visitor picked.
     expect(mine.querySelector("[data-network-footer]")?.textContent).toContain("Mainnet");
     expect(mine.querySelector("[data-chain-id-text]")?.textContent).toBe(MAINNET.chainId);
+  });
+});
+
+describe("a lookup the service does not answer", () => {
+  it("tells a 404 on this network from a service that is down", () => {
+    expect(apiFailure(new HttpError(404, "404 Not Found"))).toBe("missing");
+    expect(apiFailure(new HttpError(502, "502 Bad Gateway"))).toBe("unreachable");
+    expect(apiFailure(new TypeError("Failed to fetch"))).toBe("unreachable");
+    expect(apiFailure(null)).toBeNull();
   });
 });
 
