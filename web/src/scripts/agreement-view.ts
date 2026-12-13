@@ -15,6 +15,8 @@ import {
   agreementSummary,
 } from "../lib/agreement-steps";
 import { counterpartyLink, sendAcceptance } from "../lib/acceptance";
+import { waitForReceipt } from "../lib/registration";
+import { NETWORKS } from "../content/networks";
 import { loadRecent } from "../lib/runs";
 import { walletStore } from "../lib/wallet-store";
 import { bpsPercent, money, shortHex } from "../lib/format";
@@ -325,6 +327,13 @@ function counterpartyPanel(run: WatchRun, onChanged: () => void): HTMLElement | 
             agreementId: run.agreementId,
             termsHash: acceptance.termsHash,
           });
+          // The service re-reads `acceptedAt` on chain before it trusts this hash, so the hash has to
+          // be a mined transaction. Posting the moment the wallet returns races the block and gets a
+          // signature refused that did land.
+          const rpc = run.chainId === NETWORKS.mainnet.arc.chainId ? NETWORKS.mainnet.arc.rpc : NETWORKS.testnet.arc.rpc;
+          status.textContent = "Waiting for the countersignature to be mined…";
+          const receipt = await waitForReceipt(rpc, txHash);
+          if (receipt.status !== "success") throw new Error(`the countersignature reverted (${txHash})`);
           await post({ decision: "accept", signer: connected, txHash });
         } catch (error) {
           sign.disabled = false;
