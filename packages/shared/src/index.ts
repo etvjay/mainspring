@@ -1,3 +1,5 @@
+export * from "./network.ts";
+export * from "./registration.ts";
 export * from "./chain.ts";
 export * from "./time.ts";
 export * from "./eip712.ts";

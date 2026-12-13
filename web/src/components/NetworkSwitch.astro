@@ -1,0 +1,30 @@
+---
+/**
+ * The network switch. It is a visible, two-state control on the site and in the app, not a hidden
+ * preference: testnet and mainnet are different money, and the choice has to read as one.
+ */
+interface Props {
+  variant?: "site" | "app" | "panel";
+}
+
+const { variant = "site" } = Astro.props;
+---
+
+<div class:list={["net-switch", `net-switch--${variant}`]} data-network-switch>
+  <span class="net-switch-label">Network</span>
+  <div class="net-switch-options" role="group" aria-label="Choose a network">
+    <button type="button" data-network-option="testnet" aria-pressed="true" data-active="true">Testnet</button>
+    <button type="button" data-network-option="mainnet" aria-pressed="false" data-active="false">Mainnet</button>
+  </div>
+  <p class="net-switch-caption" data-network-caption>
+    Testnet. Practice USDC with no real value. Nothing you spend here is money.
+  </p>
+</div>
+
+<script>
+  import { mountNetworkSwitch } from "../scripts/network-ui";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-network-switch]")) {
+    mountNetworkSwitch(root);
+  }
+</script>

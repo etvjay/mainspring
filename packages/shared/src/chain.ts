@@ -1,22 +1,44 @@
 /**
- * Single source of truth for Arc chain parameters. Components import from here; nothing
- * hardcodes a chain id, RPC URL or contract address.
+ * Single source of truth for the Arc chain parameters a component needs. The values themselves live in
+ * `network.ts`; this module exposes the testnet view under the names existing callers use, plus
+ * `arcFor(network)` for a caller that follows the selected network.
  */
+import { NETWORKS, type NetworkName } from "./network.ts";
+
 /** Node reads ARC_* overrides; a browser bundle has no process and falls through to the defaults. */
 const env = (key: string): string | undefined => (typeof process === "undefined" ? undefined : process.env[key]);
 
+const TESTNET = NETWORKS.testnet.arc;
+
 export const ARC_CHAIN = {
-  id: 5042002,
+  id: TESTNET.chainId,
   name: "Arc",
-  rpc: env("ARC_RPC") ?? "https://rpc.testnet.arc.io",
-  ws: env("ARC_WS") ?? "wss://rpc.testnet.arc.io",
-  explorer: "https://explorer.testnet.arc.io",
-  nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
-  /** ERC-20 view of Arc's native USDC — 6 decimals, unlike the 18-decimal native balance. */
-  usdc: (env("ARC_USDC") ?? "0x3600000000000000000000000000000000000000") as `0x${string}`,
+  rpc: env("ARC_RPC") ?? TESTNET.rpc,
+  ws: env("ARC_WS") ?? TESTNET.ws,
+  explorer: env("ARC_EXPLORER") ?? TESTNET.explorer,
+  nativeCurrency: TESTNET.nativeCurrency,
+  /** ERC-20 view of Arc's native USDC, 6 decimals, unlike the 18-decimal native balance. */
+  usdc: (env("ARC_USDC") ?? TESTNET.usdc) as `0x${string}`,
 } as const;
 
-/** Distinct from the application name: milestone agreements are one consumer of the protocol. */
+/** The same shape for whichever network a component is pointed at. */
+export function arcFor(
+  network: NetworkName,
+  overrides: { rpc?: string; ws?: string; explorer?: string; usdc?: string } = {},
+) {
+  const arc = NETWORKS[network].arc;
+  return {
+    id: arc.chainId,
+    name: arc.name,
+    rpc: overrides.rpc ?? arc.rpc,
+    ws: overrides.ws ?? arc.ws,
+    explorer: overrides.explorer ?? arc.explorer,
+    nativeCurrency: arc.nativeCurrency,
+    usdc: (overrides.usdc ?? arc.usdc) as `0x${string}`,
+    testnet: arc.testnet,
+  } as const;
+}
+
 /**
  * The deployed registry this source tree builds. Deployed from commit 9648b73 (spec v0.2 §6
  * conformance: a rejection reopens, payment opens the next stage, completion is observable) and
@@ -24,6 +46,9 @@ export const ARC_CHAIN = {
  * Previous deployments: 0xe061688ea455d9b13801f7b52b99407d9514ad62 (v1.1, commit 672e6d6) and
  * 0x962e621945ba4c0108194be7b4c320be0a84628a (before canonical-signature enforcement). Neither
  * held value that needed migrating.
+ *
+ * This is the testnet address. A mainnet deployment has no compiled default: the owner supplies it as
+ * REGISTRY_ADDRESS and the API refuses to boot on mainnet without one.
  */
 export const REGISTRY_ADDRESS = "0xda9B33c3122f706EEc69c804ad920736C4499CBf" as const;
 export const REGISTRY_DEPLOYMENT = {
@@ -49,11 +74,11 @@ export const GRADED_REGISTRY_ADDRESS = (env("ARC_GRADED_REGISTRY") ??
 export const EIP712_DOMAIN_NAME = "ReactiveEventProtocol";
 export const EIP712_DOMAIN_VERSION = "1";
 
-export function eip712Domain(verifyingContract: `0x${string}` | "") {
+export function eip712Domain(verifyingContract: `0x${string}` | "", chainId: number = ARC_CHAIN.id) {
   return {
     name: EIP712_DOMAIN_NAME,
     version: EIP712_DOMAIN_VERSION,
-    chainId: ARC_CHAIN.id,
+    chainId,
     /** An unconfigured build still produces a well-formed domain for display. */
     verifyingContract: (verifyingContract || "0x0000000000000000000000000000000000000000") as `0x${string}`,
   } as const;
@@ -63,12 +88,13 @@ export function eip712Domain(verifyingContract: `0x${string}` | "") {
 export const RETENTION = {
   maxTermEpochs: 53,
   disputeTailSeconds: 30 * 24 * 60 * 60,
-  epochSeconds: 24 * 60 * 60,
+  epochSeconds: NETWORKS.testnet.storage.epochSeconds,
 } as const;
 
 /**
  * Frontend-facing view of the same chain. Kept as a derived object so the console and the
- * backend cannot drift: every field resolves from ARC_CHAIN above.
+ * backend cannot drift: every field resolves from ARC_CHAIN above. This is the testnet view; a
+ * caller that follows the visitor's selection uses `ARC_FOR(network)` in the site's own module.
  */
 export const ARC_CHAIN_ID = ARC_CHAIN.id;
 
@@ -114,7 +140,7 @@ export function registryFromEnv(env: Record<string, string | undefined>): HexAdd
 
 /** Walrus endpoints and retention parameters the console renders; retention comes from RETENTION. */
 export const WALRUS = {
-  aggregatorUrl: "https://aggregator.walrus-testnet.walrus.space",
+  aggregatorUrl: NETWORKS.testnet.storage.aggregator,
   publisherUrl: "https://publisher.walrus-testnet.walrus.space",
   /** Testnet epochs are one day; mainnet epochs are 14 days. */
   epochSeconds: RETENTION.epochSeconds,

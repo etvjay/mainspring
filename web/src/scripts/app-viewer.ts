@@ -2,7 +2,8 @@
  * The read path: one agreement, everything the protocol knows about it, with the graded settlement
  * read from the chain rather than assumed.
  */
-import { AGREEMENTS, ARC, bpsPercent, explorerAddress, explorerTx, usdc } from "../content/settled";
+import { AGREEMENTS, arcFor, bpsPercent, explorerAddress, explorerTx, usdc } from "../content/settled";
+import { selectedNetwork } from "../lib/network-store";
 import {
   blockOfTx,
   getAgreement,
@@ -155,7 +156,7 @@ function render(view: RecordView): string {
       )
     : card(
         "Parties",
-        `<dl class="field-list">${field("Registry", addr(ARC.registry), "the service did not answer; open the registry directly")}</dl>`,
+        `<dl class="field-list">${field("Registry", addr(arcFor(selectedNetwork()).registry || "not reported"), "the service did not answer; open the registry directly")}</dl>`,
       );
 
   const terms = api

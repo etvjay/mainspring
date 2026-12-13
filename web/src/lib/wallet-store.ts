@@ -4,6 +4,8 @@
  * The shell owns connection; pages only read. That way the wizard and the participate flow preview
  * "your wallet pays" from the same value the chip shows, and can never disagree with it.
  */
+import { NETWORKS } from "../content/networks";
+import { selectedNetwork } from "./network-store";
 import { type Eip1193Provider, isArc } from "./wallet";
 
 export type WalletStatus = "idle" | "connecting" | "unavailable" | "connected" | "error";
@@ -56,11 +58,12 @@ export function connectedPayer(): string {
  * A wallet that is connected on another chain is a different answer from no wallet at all.
  */
 export function participationBlocked(state: WalletSnapshot): string | null {
+  const { name, chainId } = NETWORKS[selectedNetwork()].arc;
   if (state.status !== "connected" || !state.address) {
-    return "Participation is gated by a wallet on Arc testnet. Open the wallet control in the top bar to connect.";
+    return `Participation is gated by a wallet on ${name}. Open the wallet control in the top bar to connect.`;
   }
   if (!isArc(state.chainId)) {
-    return `This wallet is on chain ${state.chainId ?? "?"}. Open the wallet control in the top bar and switch to Arc testnet.`;
+    return `This wallet is on chain ${state.chainId ?? "?"}. Open the wallet control in the top bar and switch to ${name} (chain ${chainId}).`;
   }
   return null;
 }

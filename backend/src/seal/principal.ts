@@ -1,4 +1,3 @@
-import { SEAL_KEY_SERVERS, SEAL_THRESHOLD } from "@mainspring/shared";
 /**
  * One SealClient per principal, enforced by construction.
  *
@@ -7,6 +6,7 @@ import { SEAL_KEY_SERVERS, SEAL_THRESHOLD } from "@mainspring/shared";
  * keys per (key server, identity), so a shared instance lets one principal decrypt another's
  * ciphertext without the onchain policy being re-evaluated.
  */
+import { NETWORKS } from "@mainspring/shared";
 import { SealClient, SessionKey } from "@mysten/seal";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
@@ -46,7 +46,7 @@ export class SealRegistry {
     if (existing) return existing;
     const client = new SealClient({
       suiClient: this.suiClient as never,
-      serverConfigs: SEAL_KEY_SERVERS.map((objectId) => ({ objectId, weight: 1 })),
+      serverConfigs: config.sui.keyServerIds.map((objectId) => ({ objectId, weight: 1 })),
       verifyKeyServers: false,
       timeout: 30_000,
     });
@@ -75,7 +75,7 @@ export class SealRegistry {
     // Encryption is client-side and principal-free; any one writer client will do.
     const client = this.clientFor("__writer__");
     const { encryptedObject } = await client.encrypt({
-      threshold: params.threshold ?? SEAL_THRESHOLD,
+      threshold: params.threshold ?? NETWORKS[config.sui.network].seal.threshold,
       packageId: params.packageId,
       id: params.identity,
       data: params.data,

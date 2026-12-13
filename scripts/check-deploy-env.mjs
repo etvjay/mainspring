@@ -18,6 +18,10 @@ const REQUIRED = [
   "DEMO_REGISTRY_ADDRESS",
   // Storage is its own network now: a deploy file that stopped forwarding these would write bytes to a
   // chain nobody chose, and only /health would say so.
+  "NETWORK",
+  "SEAL_NETWORK",
+  "SEAL_KEY_SERVERS",
+  "ARC_EXPLORER",
   "STORAGE_NETWORK",
   "STORAGE_SUI_RPC",
   "STORAGE_AGGREGATOR",

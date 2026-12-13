@@ -17,6 +17,9 @@ export async function createSealPolicy(
   members: string[],
 ): Promise<string> {
   if (commitment.length !== 32) throw new Error("seal policy commitment must be 32 bytes");
+  if (!config.sui.packageId) {
+    throw new Error(`Seal is not available on ${config.sui.network}: ${config.sui.unavailableReason}`);
+  }
   const tx = new Transaction();
   tx.moveCall({
     target: `${config.sui.packageId}::policy::new_policy`,

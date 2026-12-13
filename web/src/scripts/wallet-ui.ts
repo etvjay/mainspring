@@ -5,7 +5,9 @@
  * found and points at the watch demo, a wallet on another chain offers one switch, and a rejection is
  * worded as a rejection.
  */
-import { ARC } from "../content/settled";
+import { arcFor } from "../content/settled";
+import { NETWORKS } from "../content/networks";
+import { selectedNetwork } from "../lib/network-store";
 import {
   type Eip1193Provider,
   type ProviderInfo,
@@ -42,7 +44,7 @@ const providerStore = {
 
 export const chainName = (chainId: number | null): string => {
   if (chainId === null) return "unknown chain";
-  if (isArc(chainId)) return ARC.chainName;
+  if (isArc(chainId)) return NETWORKS[selectedNetwork()].arc.name;
   return `chain ${chainId}`;
 };
 
@@ -76,6 +78,13 @@ export async function mountWallet(root: HTMLElement): Promise<void> {
     openButton.setAttribute("aria-expanded", "true");
     say("");
   };
+
+  const networkName = () => NETWORKS[selectedNetwork()].arc.name;
+  const explorer = () => arcFor(selectedNetwork()).explorer;
+  const relabelSwitch = () => {
+    if (switchButton) switchButton.textContent = `Switch to ${networkName()}`;
+  };
+  relabelSwitch();
 
   const render = (state: WalletSnapshot) => {
     const connected = state.status === "connected" && Boolean(state.address);
@@ -122,7 +131,7 @@ export async function mountWallet(root: HTMLElement): Promise<void> {
 
     if (state.status === "connected" && state.address) {
       const rows: Array<[string, string, string | null]> = [
-        ["Address", state.address, `${ARC.explorer}/address/${state.address}`],
+        ["Address", state.address, `${explorer()}/address/${state.address}`],
         ["Chain", `${chainName(state.chainId)} · ${state.chainId ?? "?"}`, null],
         ["Wallet", state.providerName ?? "browser wallet", null],
       ];
@@ -148,8 +157,10 @@ export async function mountWallet(root: HTMLElement): Promise<void> {
       const note = document.createElement("p");
       note.className = "wallet-note";
       note.textContent = isArc(state.chainId)
-        ? "Connected on Arc testnet. Transactions you send go straight to the registry."
-        : "This wallet is on another chain. Switch it to Arc testnet to send anything.";
+        ? selectedNetwork() === "mainnet"
+          ? "Connected on Arc mainnet. Transactions you send carry real USDC and go straight to the registry."
+          : "Connected on Arc testnet. Transactions you send go straight to the registry; the USDC has no real value."
+        : `This wallet is on another chain. Switch it to ${networkName()} to send anything.`;
       body.replaceChildren(list, note);
       if (actions) actions.hidden = false;
       if (switchButton) switchButton.hidden = isArc(state.chainId);
@@ -294,7 +305,7 @@ export async function mountWallet(root: HTMLElement): Promise<void> {
     }
     const chainId = await readChainId(state.provider).catch(() => null);
     walletStore.set({ chainId });
-    say("Switched. The chip above now reads Arc testnet.");
+    say(`Switched. The chip above now reads ${networkName()}.`);
   });
 
   forgetButton?.addEventListener("click", () => {

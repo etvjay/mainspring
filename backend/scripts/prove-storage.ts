@@ -36,6 +36,12 @@ const storage = new WalrusStore(keypair, {
   timeoutMs: config.storage.writeTimeoutMs,
 });
 
+// The proof seals before it stores, so a deployment without a Seal package cannot run it.
+const sealPackageId = config.sui.packageId;
+if (!sealPackageId) {
+  throw new Error(`Seal is not available on ${config.sui.network}: ${config.sui.unavailableReason}`);
+}
+
 const agreementId = keccak256(toHex("mainspring/storage-prove/1"));
 const clause =
   "The contractor delivers a signed prototype by the deadline; the payer releases the escrowed amount on acceptance.";
@@ -79,7 +85,7 @@ const manifest = buildManifest({
 const plaintext = manifestBytes(manifest);
 const seal = new SealRegistry();
 const ciphertext = await seal.encrypt({
-  packageId: config.sui.packageId,
+  packageId: sealPackageId,
   identity: agreementId,
   data: plaintext,
 });

@@ -15,7 +15,7 @@
  * same shape to both reverts (or, worse, recovers another signer).
  */
 import { randomBytes } from "node:crypto";
-import { ARC_CHAIN, ATTESTATION_TYPES, eip712Domain } from "@mainspring/shared";
+import { ATTESTATION_TYPES, eip712Domain } from "@mainspring/shared";
 import { encodeAbiParameters, formatUnits, hashTypedData, keccak256, parseUnits, toBytes } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { ChainLog } from "../events/envelope-history.ts";
@@ -489,7 +489,7 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
   };
 
   const run = async (input: DemoRunInput, meta: { ip?: string } = {}): Promise<DemoRunResult> => {
-    if (deps.chain.chainId !== DEMO_CHAIN_ID || ARC_CHAIN.id !== DEMO_CHAIN_ID) {
+    if (deps.chain.chainId !== DEMO_CHAIN_ID) {
       throw new DemoRefusal(403, "the demo runs on Arc testnet only (chain 5042002)", {
         chainId: deps.chain.chainId,
       });
@@ -969,7 +969,7 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       policyVersion: policy.version,
     });
 
-    const domain = eip712Domain(deps.chain.registry);
+    const domain = eip712Domain(deps.chain.registry, DEMO_CHAIN_ID);
     const verifierAccount = privateKeyToAccount(deps.keys.verifier);
     // Eleven fields for a graded settlement: policyHash and policyVersion are inside the signature
     // although the call omits them. A rejection takes the frozen nine-field path instead, because

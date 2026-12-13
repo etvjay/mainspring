@@ -5,7 +5,8 @@
  * read fails the caller keeps the committed fixture and says so, because a demo that silently swaps
  * in invented numbers is worse than one that admits it could not reach the chain.
  */
-import { API_BASE, ARC, type SettledAgreement } from "../content/settled";
+import { apiBaseFor, arcFor, type SettledAgreement } from "../content/settled";
+import { selectedNetwork } from "../lib/network-store";
 
 /** keccak256("StageReleased(bytes32,uint32,uint256,uint256,uint16,bytes32)") */
 const STAGE_RELEASED_TOPIC = "0x2453897cf4851b9d7d08642bec6e464468507e3eea2ceefc84b8060b8b4d18bf";
@@ -40,7 +41,7 @@ interface RpcEnvelope<T> {
 /** Unwrap the JSON-RPC envelope; a transport-level `error` is a failed read, never an empty one. */
 async function rpc<T>(method: string, params: unknown[], timeoutMs = 12000): Promise<T> {
   const payload = await jsonFetch<RpcEnvelope<T>>(
-    ARC.rpc,
+    arcFor(selectedNetwork()).rpc,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -145,16 +146,22 @@ export interface ApiHealth {
   } | null;
 }
 
+const api = (): string => {
+  const base = apiBaseFor(selectedNetwork());
+  if (!base) throw new Error(`no ${selectedNetwork()} service is configured`);
+  return base;
+};
+
 export const getAgreement = (id: string): Promise<ApiAgreement> =>
-  jsonFetch<ApiAgreement>(`${API_BASE}/api/agreements/${id}`);
+  jsonFetch<ApiAgreement>(`${api()}/api/agreements/${id}`);
 
 export const getEvents = (id: string): Promise<ApiEvents> =>
-  jsonFetch<ApiEvents>(`${API_BASE}/api/agreements/${id}/events`);
+  jsonFetch<ApiEvents>(`${api()}/api/agreements/${id}/events`);
 
 export const getReceipt = (eventId: string): Promise<ApiReceipt> =>
-  jsonFetch<ApiReceipt>(`${API_BASE}/api/receipts/${eventId}`);
+  jsonFetch<ApiReceipt>(`${api()}/api/receipts/${eventId}`);
 
-export const getHealth = (): Promise<ApiHealth> => jsonFetch<ApiHealth>(`${API_BASE}/health`);
+export const getHealth = (): Promise<ApiHealth> => jsonFetch<ApiHealth>(`${api()}/health`);
 
 export interface Settlement {
   released: bigint;
@@ -200,7 +207,7 @@ export async function readSettlement(
     try {
       logs = await rpc<RawLog[]>("eth_getLogs", [
         {
-          address: ARC.registry,
+          address: arcFor(selectedNetwork()).registry,
           topics: [STAGE_RELEASED_TOPIC, agreementId],
           fromBlock: `0x${start.toString(16)}`,
           toBlock: `0x${end.toString(16)}`,

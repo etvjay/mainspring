@@ -10,29 +10,61 @@
  * chain still matches; when a fetch fails the page keeps these values and says so.
  */
 
-/** An empty or whitespace-only override is the same as none: never fetch from the page's own origin. */
-const API_ENV = (import.meta.env.PUBLIC_API_BASE as string | undefined)?.trim();
-
-export const API_BASE = (API_ENV || "https://mainspring.64-177-224-185.sslip.io").replace(/\/+$/, "");
+import { NETWORKS, type NetworkName } from "./networks";
+import { selectedNetwork } from "../lib/network-store";
 
 /**
- * The registry this build falls back to when the service cannot answer. It is the deployment the
+ * An empty or whitespace-only override is the same as none: never fetch from the page's own origin.
+ * The testnet service has been live since the first deploy; the mainnet service is set only when one
+ * exists, and the site never falls back to testnet when the visitor picked mainnet.
+ */
+const TESTNET_API_ENV = (import.meta.env.PUBLIC_API_BASE as string | undefined)?.trim();
+const MAINNET_API_ENV = (import.meta.env.PUBLIC_API_BASE_MAINNET as string | undefined)?.trim();
+
+export const API_BASE = (TESTNET_API_ENV || "https://mainspring.64-177-224-185.sslip.io").replace(/\/+$/, "");
+
+/** The API for one network, or null when no service exists for it yet. */
+export function apiBaseFor(network: NetworkName): string | null {
+  if (network === "testnet") return API_BASE;
+  return MAINNET_API_ENV ? MAINNET_API_ENV.replace(/\/+$/, "") : null;
+}
+
+/**
+ * The registry this build falls back to when the service cannot answer. It is the testnet deployment the
  * countersigned settlement below ran on; every surface that shows an address reads the live value from
- * `/health` at runtime and only shows this when that read fails.
+ * `/health` at runtime and only shows this when that read fails. Mainnet has no compiled fallback: an
+ * address there is the owner's deployment and is only ever read from the service.
  */
 export const REGISTRY_FALLBACK = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
+export const REGISTRY_FALLBACK_MAINNET = NETWORKS.mainnet.registry.address;
 
+/** The testnet view, kept for the committed record and for callers that never leave testnet. */
 export const ARC = {
-  chainId: 5042002,
+  chainId: NETWORKS.testnet.arc.chainId,
   chainName: "Arc testnet",
-  rpc: "https://rpc.testnet.arc.io",
-  explorer: "https://explorer.testnet.arc.io",
+  rpc: NETWORKS.testnet.arc.rpc,
+  explorer: NETWORKS.testnet.arc.explorer,
   registry: REGISTRY_FALLBACK,
   domain: { name: "ReactiveEventProtocol", version: "1" },
 } as const;
 
-export const explorerTx = (hash: string): string => `${ARC.explorer}/tx/${hash}`;
-export const explorerAddress = (address: string): string => `${ARC.explorer}/address/${address}`;
+/** The same view for the network the visitor picked. */
+export function arcFor(network: NetworkName) {
+  const def = NETWORKS[network].arc;
+  return {
+    chainId: def.chainId,
+    chainName: def.name,
+    rpc: def.rpc,
+    explorer: def.explorer,
+    registry: NETWORKS[network].registry.address,
+    domain: { name: "ReactiveEventProtocol", version: "1" },
+  } as const;
+}
+
+export const explorerTx = (hash: string, network: NetworkName = selectedNetwork()): string =>
+  `${arcFor(network).explorer}/tx/${hash}`;
+export const explorerAddress = (address: string, network: NetworkName = selectedNetwork()): string =>
+  `${arcFor(network).explorer}/address/${address}`;
 
 export type FieldKind = "tx" | "address" | "hash" | "amount" | "text" | "block";
 
