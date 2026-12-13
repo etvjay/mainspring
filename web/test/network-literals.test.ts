@@ -16,7 +16,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { applyNetwork } from "../src/scripts/network-ui";
-import { HttpError } from "../src/scripts/app-record";
+import { HttpError, MissingServiceError } from "../src/scripts/app-record";
 import { apiFailure } from "../src/scripts/app-viewer";
 
 /** The site root: vitest runs from `web/`, and `import.meta.url` is an http URL under jsdom. */
@@ -175,8 +175,9 @@ describe("the demo, which stays on testnet", () => {
 });
 
 describe("a lookup the service does not answer", () => {
-  it("tells a 404 on this network from a service that is down", () => {
+  it("tells a 404, a build with no service, and a service that is down apart", () => {
     expect(apiFailure(new HttpError(404, "404 Not Found"))).toBe("missing");
+    expect(apiFailure(new MissingServiceError("mainnet"))).toBe("unconfigured");
     expect(apiFailure(new HttpError(502, "502 Bad Gateway"))).toBe("unreachable");
     expect(apiFailure(new TypeError("Failed to fetch"))).toBe("unreachable");
     expect(apiFailure(null)).toBeNull();
