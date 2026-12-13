@@ -9,6 +9,8 @@
  * than filled with a plausible hash.
  */
 
+import { REGISTRY_FALLBACK } from "./settled";
+
 export interface WatchCitation {
   ref: string;
   excerpt: string;
@@ -101,7 +103,7 @@ export const RECORDED_RUN: WatchRun = {
   agreementId: "0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e",
   runId: "demo_c50e42b197bd",
   chainId: 5042002,
-  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+  registry: REGISTRY_FALLBACK,
   explorer: "https://explorer.testnet.arc.io",
   escrowUsdc: "0.02",
   releasedUsdc: "0.02",
@@ -323,6 +325,8 @@ const percent = (bps: number): string => `${(bps / 100).toFixed(bps % 100 === 0 
 /** The seven frames, in the order the chain enforces them. */
 export function watchFrames(run: WatchRun): WatchFrame[] {
   const storePending = run.pending.find((entry) => entry.step === "store");
+  const evidenceArtifact = run.pack?.artifacts.find((artifact) => artifact.name === "evidence");
+  const evidenceStored = evidenceArtifact?.status === "stored";
   const verdict = run.verdict;
   /**
    * Nothing after the countersignature can be shown as having happened before it did. A registry that
@@ -470,18 +474,31 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
     {
       id: "evidence",
       verb: "submit proof",
-      title: "The evidence is committed, its ciphertext would go to Walrus",
+      title: "The evidence is committed, and the stored copy says what it is",
       actor: "Payee",
       actorRole: "payee",
       status: !signed ? "pending" : storePending ? "partial" : "done",
       narration: storePending
         ? `The payee submits a fingerprint of the evidence, so anyone can check that the text the juror read is the text that was committed. The storage leg stayed pending: ${storePending.reason}.`
-        : "The payee submits a fingerprint of the evidence to the registry, and the sealed ciphertext is written to Walrus under the agreement's retention window.",
+        : evidenceStored && evidenceArtifact?.sealed
+          ? "The payee submits a fingerprint of the evidence to the registry, and the sealed ciphertext is written to Walrus under the agreement's retention window."
+          : `The payee submits a fingerprint of the evidence to the registry, and the evidence is written to Walrus. The artifact reports these bytes are not a ciphertext: ${evidenceArtifact?.sealReason ?? "no seal result was reported"}.`,
       facts: [
         txFact(run, "Submit tx", run.txs.submit),
         ...(storePending
           ? [{ label: "Walrus", value: "pending", kind: "missing" as const, note: storePending.reason }]
-          : []),
+          : evidenceStored
+            ? [
+                {
+                  label: "Stored bytes",
+                  value: evidenceArtifact?.sealed ? "sealed ciphertext" : "plaintext",
+                  kind: "text" as const,
+                  note: evidenceArtifact?.sealed
+                    ? "the writer reported a seal result"
+                    : (evidenceArtifact?.sealReason ?? "no seal result was reported"),
+                },
+              ]
+            : []),
       ],
     },
     {

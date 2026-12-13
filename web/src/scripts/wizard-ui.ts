@@ -476,7 +476,11 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       fieldLabel("The evidence", "what the juror reads"),
       evidence,
       el("span", { class: "problem" }),
-      el("span", { class: "hint" }, "Only a fingerprint of this text is committed on Arc. The text is sealed before storage."),
+      el(
+        "span",
+        { class: "hint" },
+        "Only a fingerprint of this text is committed on Arc. Whether the stored copy is a ciphertext is reported per artifact after the run: a demo agreement has no Seal policy object, so its evidence is stored as plaintext and says so.",
+      ),
     );
 
     wrap.append(ruleField, evidenceField);

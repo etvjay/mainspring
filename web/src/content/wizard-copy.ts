@@ -29,14 +29,14 @@ export const STEP_COPY: Record<WizardStepId, StepExplanation> = {
     intro: "Name the two sides. Your connected wallet pays; the counterparty is the person who signs and does the work.",
     what: "The payer funds the escrow. The counterparty signs the terms, then opens the stage and submits the evidence.",
     who: "The payer registers. The counterparty's signature is what starts the work: until they sign, the registry refuses every action on this agreement.",
-    where: "Both addresses become public on Arc. The clause text and the evidence do not: they are pinned to storage, and the evidence is sealed.",
+    where: "Both addresses become public on Arc. The clause text and the evidence do not: they are pinned to storage, and the evidence is encrypted under the agreement policy where a Seal policy object exists.",
     failure: "An address that is not 0x followed by 40 hex characters is refused before anything is sent.",
   },
   proof: {
     intro: "Say what the counterparty must hand over, then paste the evidence this run should grade.",
     what: "The evidence rule becomes part of the agreement, so the juror grades against the rule the agreement states, not one it invents.",
     who: "The counterparty submits. The juror reads only what was submitted, and cites the lines it relied on.",
-    where: "The evidence is sealed before storage. Only its hash is committed on Arc, and the pack hash reaches the sealed copy.",
+    where: "Only the evidence hash is committed on Arc. The stored copy is encrypted when the agreement has a Seal policy object, and the artifact reports separately whether the bytes it stored were a ciphertext.",
     failure:
       "Walrus testnet writes are failing, so the storage leg is shown as pending with its reason while the commitment on Arc stays real.",
   },

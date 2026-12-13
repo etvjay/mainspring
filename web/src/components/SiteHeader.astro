@@ -232,4 +232,19 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
       display: block;
     }
   }
+
+  /* At the narrowest phones the wordmark, the network switch and the menu have to share 320px. */
+  @media (max-width: 380px) {
+    .header-side {
+      gap: 0.5rem;
+    }
+
+    .header-menu {
+      padding: 0.4rem 0.5rem;
+    }
+
+    .header-menu span {
+      display: none;
+    }
+  }
 </style>
