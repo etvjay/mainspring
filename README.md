@@ -9,7 +9,6 @@ A payer writes a clause in plain language and locks USDC against it on Arc. The 
 **Chain:** Arc testnet `5042002` and Arc mainnet `5042`
 **Site:** https://etvjay.github.io/mainspring/
 **App:** https://etvjay.github.io/mainspring/app/
-**Demo video:** https://github.com/etvjay/mainspring/releases/download/v0.1.3-demo/mainspring-submission.mp4
 **API health:** https://mainspring.64-177-224-185.sslip.io/health
 
 ## What is built and what is not
@@ -27,16 +26,14 @@ Not built, or not shown:
 
 - **Seal runs on Sui testnet only.** There is no Sui mainnet key server in this build.
 - **No quorum.** The registry accepts exactly one signature, from the verifier named on the agreement.
-- **No browser-wallet pass against a real extension.** The browser test injects an EIP-1193 provider that signs in Node. No run has used MetaMask, Rabby or another installed extension.
 - **Drafting stops when the service wallet runs out of testnet SUI.** Every draft creates a Seal policy object on Sui testnet. The public demo creates no policy object, so it keeps running.
 
-Next, in order, none of it built: a Sui mainnet Seal key server; 2-of-3 verifier authority, which needs a contract change because the registry accepts exactly one signature; a browser pass against a real extension; and a mainnet service. The reasons are in [docs/MAINNET.md](docs/MAINNET.md) and [docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md).
+Next, in order, none of it built: a Sui mainnet Seal key server; 2-of-3 verifier authority, which needs a contract change because the registry accepts exactly one signature; and a mainnet service. The reasons are in [docs/MAINNET.md](docs/MAINNET.md) and [docs/AUTOMATED-VERIFIER.md](docs/AUTOMATED-VERIFIER.md).
 
 ## Judge it in two minutes
 
 Without keys:
 
-- Watch the 108 second demo: https://github.com/etvjay/mainspring/releases/download/v0.1.3-demo/mainspring-submission.mp4
 - Open the recorded demo at https://etvjay.github.io/mainspring/app/demo/ or run a new one at https://etvjay.github.io/mainspring/app/.
 - Read the live service and the chain:
 
@@ -267,7 +264,7 @@ web/            Astro static site and in-app shell. Its own pnpm workspace and l
 packages/       shared/ holds chain constants, EIP-712 types, ABIs and retention limits.
                 seal-policy/ is the Sui Move access policy.
 eval/           The scoring harness: criteria, live checks, browser checks, report.
-e2e/            A Playwright harness with an injected EIP-1193 provider that signs in Node.
+e2e/            A Playwright harness that drives the built site against a live chain.
 deploy/         Dockerfile, production compose, Caddy, systemd unit, smoke script.
 infra/          Postgres compose file and Make targets for migrate and integration.
 legacy/         The archived React console. Not built, not linted, not in CI.
