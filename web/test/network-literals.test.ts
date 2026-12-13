@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+/**
+ * A deployment value is never written into a page as a literal.
+ *
+ * Three separate defects have come from the same mistake: the testnet registry address and chain id
+ * copied into markup the network switch could not repaint. The wizard payload, the footer, the sidebar
+ * and then the juror's "This deployment" card each shipped a stale testnet value to a mainnet reader.
+ *
+ * So the guard is on the built artefact, not on a component: build the site, load each page that
+ * follows the switch, paint it for the other network the way `applyNetwork` does on load, and fail if
+ * any element still shows the other network's registry or chain. A second check reads the `.astro`
+ * sources, so a new literal is caught even on a page nobody thought to add to the list here.
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { applyNetwork } from "../src/scripts/network-ui";
+
+/** The site root: vitest runs from `web/`, and `import.meta.url` is an http URL under jsdom. */
+const SITE = process.cwd();
+
+const TESTNET = {
+  registry: "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+  chainId: "5042002",
+  explorer: "explorer.testnet.arc.io",
+};
+const MAINNET = {
+  registry: "0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7",
+  chainId: "5042",
+  explorer: "explorer.arc.io",
+};
+
+/**
+ * Pages whose deployment values must follow the switch. The demo pages are deliberately absent: they
+ * play back a run wired to testnet's funded wallets and are asserted separately below. The settings
+ * table and the viewer's no-JavaScript record are marked `data-fixed-network`, because they name the
+ * other network on purpose.
+ */
+const FOLLOWS_SWITCH = [
+  "",
+  "app",
+  "app/juror",
+  "app/settings",
+  "app/create",
+  "app/agreements",
+  "app/viewer",
+  "app/lab",
+];
+
+const page = (route: string): string => join(SITE, "dist", route, "index.html");
+
+/** The build once, before any page is read: a stale `dist/` would let this guard pass on old markup. */
+beforeAll(() => {
+  execFileSync(process.execPath, [join(SITE, "node_modules/astro/astro.js"), "build"], {
+    cwd: SITE,
+    stdio: "pipe",
+    env: { ...process.env, SITE_BASE: "/" },
+    timeout: 300_000,
+  });
+}, 300_000);
+
+/** Load a built page into the test document, without running its scripts. */
+function load(route: string, network: "testnet" | "mainnet"): Document {
+  const html = readFileSync(page(route), "utf8").replace(/<script\b[\s\S]*?<\/script>/gi, "");
+  document.open();
+  document.write(html);
+  document.close();
+  applyNetwork(document, network);
+  return document;
+}
+
+type Leaf = { html: string };
+
+/** Every element with no children that prints one of the given values, outside the marked comparison. */
+function staleLeaves(mine: Document, stale: { registry: string; chainId: string; explorer: string }): Leaf[] {
+  const leaves = [...mine.querySelectorAll<HTMLElement>("body *")].filter((node) => node.children.length === 0);
+  return leaves
+    .filter((node) => !node.closest("[data-fixed-network]"))
+    .map((node) => ({
+      node,
+      shown: `${node.textContent ?? ""} ${node.getAttribute("href") ?? ""} ${node.getAttribute("title") ?? ""}`,
+    }))
+    .filter(
+      ({ shown }) =>
+        shown.includes(stale.registry) ||
+        shown.includes(stale.explorer) ||
+        new RegExp(`\\b${stale.chainId}\\b`).test(shown),
+    )
+    .map(({ node }) => ({ html: node.outerHTML.replace(/\s+/g, " ").slice(0, 180) }));
+}
+
+describe("a page repainted for mainnet", () => {
+  for (const route of FOLLOWS_SWITCH) {
+    it(`/ ${route || "/"} shows no testnet registry or chain id`, () => {
+      const mine = load(route, "mainnet");
+      expect(staleLeaves(mine, TESTNET)).toEqual([]);
+      const text = mine.body.textContent ?? "";
+      expect(text).toContain(MAINNET.registry.slice(0, 10));
+      expect(new RegExp(`\\b${MAINNET.chainId}\\b`).test(text)).toBe(true);
+    });
+  }
+
+  it("the juror's deployment card reads the selected network, address and explorer together", () => {
+    const mine = load("app/juror", "mainnet");
+    const card = mine.querySelector("[data-deployment-card]");
+    expect(card, "the juror deployment card is no longer marked data-deployment-card").not.toBeNull();
+    expect(card?.querySelector('[data-registry="full"]')?.textContent).toBe(MAINNET.registry);
+    expect(card?.querySelector<HTMLAnchorElement>('[data-registry="full"]')?.getAttribute("href")).toBe(
+      `https://${MAINNET.explorer}/address/${MAINNET.registry}`,
+    );
+    expect(card?.querySelector("[data-chain-id-text]")?.textContent).toBe(MAINNET.chainId);
+  });
+});
+
+describe("a page put back on testnet", () => {
+  for (const route of FOLLOWS_SWITCH) {
+    it(`/ ${route || "/"} shows no mainnet registry or chain id`, () => {
+      const mine = load(route, "testnet");
+      expect(staleLeaves(mine, MAINNET)).toEqual([]);
+    });
+  }
+
+  it("the juror's deployment card puts the testnet pair back", () => {
+    const mine = load("app/juror", "testnet");
+    const card = mine.querySelector("[data-deployment-card]");
+    expect(card?.querySelector('[data-registry="full"]')?.textContent).toBe(TESTNET.registry);
+    expect(card?.querySelector<HTMLAnchorElement>('[data-registry="full"]')?.getAttribute("href")).toBe(
+      `https://${TESTNET.explorer}/address/${TESTNET.registry}`,
+    );
+    expect(card?.querySelector("[data-chain-id-text]")?.textContent).toBe(TESTNET.chainId);
+  });
+});
+
+describe("the demo, which stays on testnet", () => {
+  const main = (route: string, network: "testnet" | "mainnet"): string =>
+    load(route, network).querySelector("main")?.textContent ?? "";
+
+  it("names its own chain in both modes instead of claiming the switched one", () => {
+    // The shell around the page (top bar, footer) follows the switch; the demo's own copy does not,
+    // because the wallets it describes live on testnet.
+    for (const network of ["testnet", "mainnet"] as const) {
+      expect(main("app/demo", network)).toContain(`chain ${TESTNET.chainId}`);
+    }
+  });
+
+  it("links the recorded settlement on the explorer that holds it, while the shell follows the switch", () => {
+    const mine = load("app/demo/watch", "mainnet");
+    const record = mine.querySelector("[data-record]");
+    expect(record?.querySelector("a.mono-link")?.getAttribute("href")).toContain(TESTNET.explorer);
+    expect(record?.textContent).toContain(TESTNET.chainId);
+    // The app chrome is the deployment's, so it reads the network the visitor picked.
+    expect(mine.querySelector("[data-network-footer]")?.textContent).toContain("Mainnet");
+    expect(mine.querySelector("[data-chain-id-text]")?.textContent).toBe(MAINNET.chainId);
+  });
+});
+
+describe("the sources", () => {
+  const astroFiles = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return astroFiles(path);
+      return path.endsWith(".astro") ? [path] : [];
+    });
+
+  it("write no registry address or chain id into markup as a literal", () => {
+    const offenders = astroFiles(join(SITE, "src")).flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .map((line, index) => ({ line, at: `${relative(SITE, file)}:${index + 1}` }))
+        .filter(
+          ({ line }) =>
+            /0x2d5fc950|0x1ec189ca/i.test(line) || /\b5042002\b|\b5042\b/.test(line),
+        )
+        .map(({ line, at }) => `${at}: ${line.trim()}`),
+    );
+    // Read the table (`content/networks.ts`) instead: it is the one place a network value is written.
+    expect(offenders).toEqual([]);
+  });
+});

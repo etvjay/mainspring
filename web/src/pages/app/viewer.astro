@@ -60,7 +60,7 @@ const short = (value: string): string =>
 
       <div data-viewer-out></div>
 
-      <noscript>
+      <noscript data-fixed-network>
         <div class="record-grid">
           <div class="stage-card">
             <p class="stage-name">Without JavaScript</p>
@@ -116,7 +116,7 @@ const short = (value: string): string =>
         manifest, and the file stays closed to everyone the agreement's Seal policy does not name.
         {EVENT_CHAIN.length} envelopes are recorded per settled stage, each one chained to the last, and
         the registry is at
-        <a class="field-link" href={explorerAddress(ARC.registry)} target="_blank" rel="noreferrer">
+        <a class="field-link" data-registry="short" href={explorerAddress(ARC.registry)} target="_blank" rel="noreferrer">
           {short(ARC.registry)}
         </a>.
       </p>

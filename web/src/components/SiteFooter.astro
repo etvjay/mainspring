@@ -1,8 +1,19 @@
 ---
 import { copy } from "../content/copy";
+import { NETWORKS } from "../content/networks";
 import { ARC } from "../content/settled";
 
 const { wordmark, meta, status, social, columns, note, legal, copyright } = copy.footer;
+
+/**
+ * A link into an Arc explorer is a deployment value, not copy: the note in `copy.ts` names the testnet
+ * host, and `applyNetwork` swaps the host for the network the visitor picked. The link is recognised by
+ * its host so the copy stays readable prose.
+ */
+const explorerHosts = [NETWORKS.testnet.arc.explorer, NETWORKS.mainnet.arc.explorer].map(
+  (url) => new URL(url).host,
+);
+const isExplorerLink = (href: string): boolean => explorerHosts.some((host) => href.includes(host));
 
 const icons: Record<string, string> = {
   GitHub:
@@ -107,7 +118,9 @@ const icons: Record<string, string> = {
             <ul>
               {column.links.map((link) => (
                 <li>
-                  <a href={link.href}>{link.label}</a>
+                  <a href={link.href} data-explorer-link={isExplorerLink(link.href) ? "" : undefined}>
+                    {link.label}
+                  </a>
                 </li>
               ))}
             </ul>

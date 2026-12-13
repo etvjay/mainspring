@@ -339,7 +339,13 @@ export const DEMO_STEPS: DemoStep[] = [
       { label: "Verifier", value: a.verifier, kind: "address", note: "signs every settlement" },
       { label: "releaseBps", value: String(a.releaseBps), kind: "text", note: "inside the signature" },
       { label: "Action sequence", value: String(a.actionSequence), kind: "text", note: "one per settlement" },
-      { label: "Domain", value: `${ARC.domain.name} v${ARC.domain.version} · ${ARC.chainId}`, kind: "text" },
+      // The EIP-712 domain separator is per chain, so the chain id printed here is the one the
+      // signature was made for, never the build's testnet default.
+      {
+        label: "Domain",
+        value: `${ARC.domain.name} v${ARC.domain.version} · ${arcFor(selectedNetwork()).chainId}`,
+        kind: "text",
+      },
     ],
   },
   {

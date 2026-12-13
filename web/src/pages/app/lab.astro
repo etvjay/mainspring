@@ -164,8 +164,8 @@ const requests = [
         <a class="field-link mono" href={`${withBase("/app/viewer/")}?id=${FLAGSHIP.id}`}>
           {FLAGSHIP.id.slice(0, 10)}…{FLAGSHIP.id.slice(-6)}
         </a>
-        on chain {ARC.chainId}, registry
-        <span class="mono">{ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</span>. The
+        on chain <span data-chain-id-text>{ARC.chainId}</span>, registry
+        <span class="mono" data-registry="short">{ARC.registry.slice(0, 10)}…{ARC.registry.slice(-4)}</span>. The
         <a class="field-link" href={withBase("/app/demo/")}>guided demo</a> walks the same five steps on that
         finished agreement.
       </p>

@@ -2,9 +2,13 @@
 import InAppLayout from "../../../layouts/InAppLayout.astro";
 import { withBase } from "../../../lib/url";
 import { RECORDED_RUN } from "../../../content/watch-demo";
+import { NETWORKS } from "../../../content/networks";
 
 const { releasedUsdc, refundedUsdc, escrowUsdc, releaseBps, agreementId } = RECORDED_RUN;
 const released = `${(releaseBps / 100).toFixed(2)}%`;
+// The demo is wired to testnet on both sides of the switch: its funded wallets, its registry and this
+// recorded run all live there, so the chain named here is the demo's, not the one the visitor picked.
+const DEMO_ARC = NETWORKS.testnet.arc;
 ---
 
 <InAppLayout
@@ -19,8 +23,9 @@ const released = `${(releaseBps / 100).toFixed(2)}%`;
       <span class="page-eyebrow">Same seven phases, two modes</span>
       <h1 class="page-title">See it settle, or do it yourself.</h1>
       <p class="page-lede">
-        Both modes settle on Arc testnet with real transactions. Watching needs nothing. Participating
-        needs a wallet on chain 5042002 and runs the same steps as creating an agreement.
+        Both modes settle on {DEMO_ARC.name} with real transactions, whichever network the switch is
+        set to. Watching needs nothing. Participating needs a wallet on chain {DEMO_ARC.chainId} and
+        runs the same steps as creating an agreement.
       </p>
     </div>
   </section>
@@ -45,11 +50,11 @@ const released = `${(releaseBps / 100).toFixed(2)}%`;
       <span class="chip" data-tone="live">wallet</span>
       <h2 class="mode-title">Participate in a demo</h2>
       <p class="mode-copy">
-        Connect a wallet on Arc testnet, choose a template and walk the agreement through registration,
+        Connect a wallet on {DEMO_ARC.name}, choose a template and walk the agreement through registration,
         evidence, the juror's grade and settlement. The escrow is the demo's funded testnet money.
       </p>
       <ul class="mode-list">
-        <li>Wallet on Arc testnet, chain 5042002.</li>
+        <li>Wallet on {DEMO_ARC.name}, chain {DEMO_ARC.chainId}.</li>
         <li>Escrow up to 0.05 USDC per run, four runs an hour.</li>
         <li>Your evidence, your clause, a real payout.</li>
       </ul>
