@@ -266,7 +266,7 @@ export const copy = {
     wordmark: "Mainspring",
     meta: {
       title: "Mainspring Protocol",
-      line: "Arc testnet, chain 5042002",
+      line: "Arc · testnet or mainnet, your choice",
       // The address is not copy: it is read from the service at runtime (lib/registry.ts).
       registryLabel: "Registry",
     },
@@ -299,7 +299,7 @@ export const copy = {
         title: "Settlement",
         links: [
           { label: "Arc", href: "https://arc.io" },
-          { label: "Arc explorer", href: "https://testnet.arcscan.app" },
+          { label: "Arc explorer", href: "https://explorer.testnet.arc.io" },
           { label: "Live juror", href: "https://mainspring.64-177-224-185.sslip.io/health" },
         ],
       },
@@ -313,7 +313,7 @@ export const copy = {
       },
     ],
     note: "Escrow, evidence and adjudication on Arc × Walrus.",
-    legal: "Testnet software. No mainnet funds are at risk.",
+    legal: "Testnet: practice USDC, no real value. Mainnet: real USDC from your own wallet.",
     copyright: "2026 Mainspring. All rights reserved.",
   },
 } as const;

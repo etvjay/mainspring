@@ -1,5 +1,6 @@
 ---
 import { copy } from "../content/copy";
+import NetworkSwitch from "./NetworkSwitch.astro";
 import { withBase } from "../lib/url";
 
 const href = (value: string): string => (value.startsWith("#") ? value : withBase(value));
@@ -19,7 +20,10 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
       }
     </nav>
 
-    <p class="header-status eyebrow">{copy.header.status}</p>
+    <div class="header-side">
+      <p class="header-status eyebrow" data-chain-tag>{copy.header.status}</p>
+      <NetworkSwitch variant="site" />
+    </div>
   </div>
 </header>
 
@@ -83,8 +87,14 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
     color: var(--color-tusk);
   }
 
-  .header-status {
+  .header-side {
     justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .header-status {
     font-size: 0.625rem;
     color: var(--color-ink-400);
     white-space: nowrap;
@@ -96,7 +106,7 @@ const href = (value: string): string => (value.startsWith("#") ? value : withBas
     }
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 640px) {
     .header-status {
       display: none;
     }

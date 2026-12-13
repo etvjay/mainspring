@@ -48,6 +48,12 @@ jobs:
         env:
           SITE_URL: https://etvjay.github.io
           SITE_BASE: /mainspring/
+          # Optional: a value here turns the switch's other side live without a code change. The base
+          # URL is not secret; the drafting tokens are public by design and rate limited.
+          PUBLIC_API_BASE: ${{ vars.MAINSPRING_API_BASE }}
+          PUBLIC_API_BASE_MAINNET: ${{ vars.MAINSPRING_MAINNET_API_BASE }}
+          PUBLIC_API_TOKEN: ${{ secrets.MAINSPRING_PUBLIC_TOKEN }}
+          PUBLIC_API_TOKEN_MAINNET: ${{ secrets.MAINSPRING_PUBLIC_TOKEN_MAINNET }}
         run: pnpm build
 
       - name: Assemble the published artefact

@@ -37,18 +37,25 @@ export interface TxResult {
 }
 
 const chain = {
-  id: ARC_CHAIN.id,
+  id: config.arc.chainId,
   name: ARC_CHAIN.name,
   nativeCurrency: ARC_CHAIN.nativeCurrency,
   rpcUrls: { default: { http: [config.arc.rpc] } },
 };
+
+/**
+ * The block an agreement's history starts at. Testnet has a compiled deployment block; a mainnet
+ * registry is deployed by the owner, so the first read walks from genesis in bounded windows and the
+ * memo keeps what it has already covered.
+ */
+const FIRST_BLOCK = config.arc.network === "testnet" ? BigInt(REGISTRY_DEPLOYMENT.blockNumber) : 0n;
 
 export class ArcClient {
   readonly pub: PublicClient;
   readonly address: `0x${string}`;
   /** The same address by its role, for callers that speak in registry terms. */
   readonly registry: `0x${string}`;
-  readonly chainId: number = ARC_CHAIN.id;
+  readonly chainId: number = config.arc.chainId;
   readonly usdc: `0x${string}` = config.arc.usdc;
 
   constructor(registry: `0x${string}`) {
@@ -289,10 +296,7 @@ export class ArcClient {
    * since the first. The memo is invalidated by a changed block hash at its tip — a reorg — by a
    * caller asking for an earlier `fromBlock` than the memo covers, or by a process restart.
    */
-  async agreementLogs(
-    agreementId: `0x${string}`,
-    fromBlock = BigInt(REGISTRY_DEPLOYMENT.blockNumber),
-  ): Promise<ChainLog[]> {
+  async agreementLogs(agreementId: `0x${string}`, fromBlock = FIRST_BLOCK): Promise<ChainLog[]> {
     const id = agreementId.toLowerCase();
     const pending = this.logInflight.get(id);
     if (pending) await pending.catch(() => undefined);
@@ -315,7 +319,7 @@ export class ArcClient {
     let logs: ChainLog[] = [];
     let start = fromBlock;
 
-    if (memo && memo.chainId === ARC_CHAIN.id && memo.throughBlock >= fromBlock) {
+    if (memo && memo.chainId === config.arc.chainId && memo.throughBlock >= fromBlock) {
       const tipHash = await this.pub
         .getBlock({ blockNumber: memo.throughBlock })
         .then((block) => block.hash)
@@ -411,7 +415,7 @@ export class ArcClient {
         logIndex: Number(log.logIndex ?? 0),
         txHash: log.transactionHash as `0x${string}`,
         blockTimestamp: timestamp,
-        chainId: ARC_CHAIN.id,
+        chainId: config.arc.chainId,
       });
     }
     return out;
@@ -430,7 +434,7 @@ export class ArcClient {
     // Re-insert so the newest entry is last, then evict the oldest.
     this.logMemo.delete(id);
     this.logMemo.set(id, {
-      chainId: ARC_CHAIN.id,
+      chainId: config.arc.chainId,
       throughBlock: tip.block,
       throughHash: tip.hash,
       logs,
@@ -495,7 +499,7 @@ export class ArcClient {
     const policy = await this.policyOf(args.agreementId);
     const account = privateKeyToAccount(key);
     const signature = await account.signTypedData({
-      domain: eip712Domain(this.address),
+      domain: eip712Domain(this.address, config.arc.chainId),
       types: ATTESTATION_TYPES,
       primaryType: "EventAttestation",
       message: {

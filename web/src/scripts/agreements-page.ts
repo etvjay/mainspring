@@ -1,6 +1,6 @@
 /** The agreements list: rows this browser recorded, with a local clear. */
 import { clearRecent, loadRecent } from "../lib/runs";
-import { agreementPath } from "../lib/url";
+import { recordPath } from "../lib/runs";
 
 export function mountAgreements(shell: HTMLElement): void {
   const box = shell.querySelector<HTMLElement>("[data-agreements]");
@@ -31,7 +31,7 @@ export function mountAgreements(shell: HTMLElement): void {
     for (const row of rows) {
       const anchor = document.createElement("a");
       anchor.className = "row";
-      anchor.href = agreementPath(row.agreementId);
+      anchor.href = recordPath(row);
 
       const main = document.createElement("span");
       main.className = "row-main";

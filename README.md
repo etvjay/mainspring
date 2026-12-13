@@ -12,9 +12,13 @@ settled in USDC on **Arc**, evidenced on **Walrus**, encrypted with **Seal**. Sp
 [docs/spec.md](docs/spec.md); flows and the protocol/application split are in
 [docs/architecture.md](docs/architecture.md).
 
-Deployed registry: **`ReactiveEventRegistry` at `0xda9B33c3122f706EEc69c804ad920736C4499CBf`** on
-Arc testnet (chainId 5042002), EIP-712 domain `ReactiveEventProtocol` v1. Two-stage milestone split
-payments and a single-stage invoice have both settled against it, and the spec §6 conformance
+Deployed registries: **`0x1ec189ca82232dd60c6f4bb44d7d331db1a5b7b7`** on Arc mainnet (chainId 5042)
+and **`0x2d5fc950ebf9979e45cda6207af471df22c26089`** on Arc testnet (chainId 5042002), both
+`ReactiveEventRegistry`, EIP-712 domain `ReactiveEventProtocol` v1. Mainnet is not a testnet fork: the
+same bytecode, the same countersignature and graded settlement. What each leg runs on, the exact env for
+a mainnet service and the two remaining Seal items are in [docs/MAINNET.md](docs/MAINNET.md).
+
+Two-stage milestone split payments and a single-stage invoice have both settled against it, and the spec §6 conformance
 (rejection reopens, payment opens the next stage, completion is observable) is proved on chain.
 Previous deployment: `0xe061688ea455d9b13801f7b52b99407d9514ad62` (v1.1).
 

@@ -1,7 +1,8 @@
 ---
 import InAppLayout from "../../../layouts/InAppLayout.astro";
 import { withBase } from "../../../lib/url";
-import { ARC } from "../../../content/settled";
+import NetworkSwitch from "../../../components/NetworkSwitch.astro";
+import { NETWORKS } from "../../../content/networks";
 ---
 
 <InAppLayout
@@ -26,20 +27,21 @@ import { ARC } from "../../../content/settled";
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">Network</h2>
-        <span class="chip" data-tone="live">testnet only</span>
+        <span class="chip" data-tone="live">your choice</span>
       </div>
+      <NetworkSwitch variant="panel" />
       <dl class="kv">
-        <dt>Chain</dt>
-        <dd class="mono">{ARC.chainName} · {ARC.chainId}</dd>
-        <dt>Registry</dt>
-        <dd><a class="mono-link" href={`${ARC.explorer}/address/${ARC.registry}`} target="_blank" rel="noreferrer">{ARC.registry}</a></dd>
-        <dt>RPC</dt>
-        <dd class="mono">{ARC.rpc}</dd>
-        <dt>Explorer</dt>
-        <dd><a class="mono-link" href={ARC.explorer} target="_blank" rel="noreferrer">{ARC.explorer}</a></dd>
+        <dt>Testnet</dt>
+        <dd class="mono">chain {NETWORKS.testnet.arc.chainId} · {NETWORKS.testnet.arc.name}</dd>
+        <dt>Mainnet</dt>
+        <dd class="mono">chain {NETWORKS.mainnet.arc.chainId} · {NETWORKS.mainnet.arc.name}</dd>
+        <dt>Seal</dt>
+        <dd class="mono">{NETWORKS.testnet.seal.network} only · the policy package is not on Sui mainnet</dd>
       </dl>
       <p class="hint" style="margin-top:0.75rem">
-        Arc mainnet is never used by this build. No mainnet funds are at risk anywhere in the app.
+        Testnet is practice money. Mainnet moves real USDC on Arc, and the escrow comes from the wallet
+        you connect, never from a demo key. The switch changes the chain, the explorer links and the
+        service the page reads; a page reload applies it everywhere.
       </p>
     </section>
 
@@ -49,7 +51,8 @@ import { ARC } from "../../../content/settled";
       </div>
       <p class="prose">
         The wallet control sits in the top bar on every page. It connects to an injected EIP-1193 wallet,
-        shows the address and chain, and offers one switch when the wallet is on the wrong chain.
+        shows the address and chain, and offers one switch when the wallet is on the wrong chain. It
+        expects the chain picked above: a wallet on testnet cannot sign a mainnet agreement.
       </p>
       <p class="prose">
         No address is stored on a server. The connection is remembered in this browser only, so closing

@@ -1,13 +1,12 @@
 ---
 import InAppLayout from "../../layouts/InAppLayout.astro";
 import { withBase } from "../../lib/url";
-import { ARC } from "../../content/settled";
 
 const doors = [
   {
     n: "01",
     title: "Create an agreement",
-    copy: "Write the clause, set the evidence rule and the escrow, then run it on Arc testnet.",
+    copy: "Write the clause, set the evidence rule and the escrow, then run it on the network you picked.",
     href: "/app/create/",
     go: "Start the wizard",
   },
@@ -37,14 +36,14 @@ const rails = [
 
 <InAppLayout
   page="Overview"
-  subtitle="Arc testnet · chain 5042002"
+  subtitle="Testnet or mainnet · your choice"
   active="overview"
   title="Overview"
-  description="Create an agreement, watch one settle, or run a testnet settlement yourself. Every number on these pages comes from the service or the chain."
+  description="Create an agreement, watch one settle, or run a settlement yourself. Every number on these pages comes from the service or the chain."
 >
   <section class="page-head">
     <div>
-      <span class="page-eyebrow">Live on Arc testnet</span>
+      <span class="page-eyebrow">Live on Arc</span>
       <h1 class="page-title">Agreements that settle on their proof.</h1>
       <p class="page-lede">
         Write what is owed. The payee hands over evidence. A juror grades it against your words and a
@@ -91,7 +90,7 @@ const rails = [
     <section class="card" aria-labelledby="rails-title">
       <div class="card-head">
         <h2 class="card-title" id="rails-title">What runs where</h2>
-        <span class="chip" data-tone="live">testnet</span>
+        <span class="chip" data-tone="live">your network</span>
       </div>
       <dl class="kv">
         {
@@ -106,8 +105,9 @@ const rails = [
         }
       </dl>
       <p class="hint" style="margin-top:0.9rem">
-        Escrow and settlement are on Arc, chain {ARC.chainId}. Storage writes are testnet only, and the
-        page says so whenever a storage step is pending.
+        Escrow and settlement are on the Arc chain you picked. Storage writes go to Walrus mainnet. Seal
+        stays on Sui testnet until its policy package and a key server exist on mainnet, and every page
+        says so rather than implying otherwise.
       </p>
     </section>
   </div>

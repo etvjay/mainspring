@@ -6,7 +6,7 @@
  * - Receipt writeback is idempotent on the Arc eventId: one Walrus append per receipt, ever.
  * - Every poll is wrapped in bounded exponential-backoff retry so a dropped connection resumes.
  */
-import { ARC_CHAIN, REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
+import { REACTIVE_EVENT_REGISTRY_ABI, WALRUS_EVENTS } from "@mainspring/shared";
 import type { Receipt } from "@mainspring/shared";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { http, createPublicClient, decodeEventLog, formatUnits } from "viem";
@@ -81,14 +81,14 @@ export class Subscriber {
       arcPaceMs?: number;
     },
   ) {
-    this.sui = new SuiGrpcClient({ network: "testnet", baseUrl: config.sui.rpc });
+    this.sui = new SuiGrpcClient({ network: config.sui.network, baseUrl: config.sui.rpc });
     this.arcPub =
       deps.arcPub ??
       (createPublicClient({
         chain: {
-          id: ARC_CHAIN.id,
-          name: ARC_CHAIN.name,
-          nativeCurrency: ARC_CHAIN.nativeCurrency,
+          id: config.arc.chainId,
+          name: "Arc",
+          nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
           rpcUrls: { default: { http: [config.arc.rpc] } },
         },
         transport: http(config.arc.rpc),
@@ -238,7 +238,7 @@ export class Subscriber {
         applied += await this.applyLogs(logs);
         this.deps.store.setCursors({
           ...this.deps.store.cursors(),
-          arc: { chainId: ARC_CHAIN.id, blockNumber: Number(window.to), logIndex: 0 },
+          arc: { chainId: config.arc.chainId, blockNumber: Number(window.to), logIndex: 0 },
         });
         this.stats.lastArcBlock = Number(window.to);
       },
@@ -284,7 +284,7 @@ export class Subscriber {
       policyVersion: Number(args.policyVersion ?? 1),
       releaseOnApproval: (Number(args.flags ?? 0) & 1) === 1,
       rule: { all: [] },
-      seal: { packageId: config.sui.packageId, policyObjectId: "", commitment: `0x${"0".repeat(64)}` },
+      seal: { packageId: config.sui.packageId ?? "", policyObjectId: "", commitment: `0x${"0".repeat(64)}` },
       status: "FUNDED",
       createdAt: new Date().toISOString(),
       tx: { register: txHash, gasUsed },
