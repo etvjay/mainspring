@@ -64,6 +64,8 @@ contract GradedAttestationEncodingTest is Test {
         );
         vm.stopPrank();
 
+        vm.prank(payee);
+        registry.acceptAgreement(AGREEMENT, POLICY_HASH);
         vm.startPrank(payee);
         registry.openStage(AGREEMENT, 0);
         registry.submitEvidence(AGREEMENT, 0, EVIDENCE_HASH, uint64(block.timestamp + 40 days));

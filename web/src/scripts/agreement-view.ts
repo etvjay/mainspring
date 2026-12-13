@@ -14,7 +14,9 @@ import {
   agreementSteps,
   agreementSummary,
 } from "../lib/agreement-steps";
+import { counterpartyLink, sendAcceptance } from "../lib/acceptance";
 import { loadRecent } from "../lib/runs";
+import { walletStore } from "../lib/wallet-store";
 import { bpsPercent, money, shortHex } from "../lib/format";
 import { agreementPath, withBase } from "../lib/url";
 
@@ -114,20 +116,25 @@ function summaryCard(run: WatchRun): HTMLElement {
   const summary = agreementSummary(run);
   const card = el("div");
   const head = el("div", { class: "card-head" });
+  const waiting = run.awaitingAcceptance || run.acceptance?.state === "pending";
   head.append(
     el("h2", { class: "card-title" }, "The agreement"),
     el(
       "span",
       { class: "chip", "data-tone": summary.settled ? "live" : "warn" },
-      summary.settled ? "settled on Arc" : "not settled",
+      summary.settled ? "settled on Arc" : waiting ? "awaiting the counterparty" : "not settled",
     ),
   );
 
   const stats = el("div", { class: "stats" });
   for (const [label, value, note] of [
-    ["Escrow", money(summary.escrowUsdc), "held by the registry"],
-    ["Released", money(summary.releasedUsdc), `${bpsPercent(summary.releaseBps)} to the payee`],
-    ["Refunded", money(summary.refundedUsdc), `${bpsPercent(10_000 - summary.releaseBps)} to the payer`],
+    ["Escrow", money(summary.escrowUsdc), waiting ? "locked, waiting on the signature" : "held by the registry"],
+    summary.settled
+      ? (["Released", money(summary.releasedUsdc), `${bpsPercent(summary.releaseBps)} to the payee`] as const)
+      : (["Released", "nothing yet", "no grade has settled a stage"] as const),
+    summary.settled
+      ? (["Refunded", money(summary.refundedUsdc), `${bpsPercent(10_000 - summary.releaseBps)} to the payer`] as const)
+      : (["Refunded", "nothing yet", "nothing has been returned"] as const),
   ] as const) {
     const cell = el("div", { class: "card", style: "background:var(--shell-inset)" });
     cell.append(
@@ -147,10 +154,17 @@ function summaryCard(run: WatchRun): HTMLElement {
       {},
       summary.settleTx
         ? link(`${summary.explorer}/tx/${summary.settleTx}`, summary.settleTx, true)
-        : document.createTextNode("not published for this run"),
+        : document.createTextNode(summary.settled ? "not published for this run" : "no settlement yet"),
     ),
   );
-  rows.append(el("dt", {}, "Verdict hash"), el("dd", { class: "mono" }, summary.verdictHash));
+  rows.append(
+    el("dt", {}, "Verdict hash"),
+    el(
+      "dd",
+      { class: "mono" },
+      summary.verdictHash || (summary.settled ? "not published for this run" : "no verdict yet"),
+    ),
+  );
   rows.append(
     el("dt", {}, "Registry"),
     el("dd", {}, link(`${summary.explorer}/address/${summary.registry}`, summary.registry, true)),
@@ -160,12 +174,206 @@ function summaryCard(run: WatchRun): HTMLElement {
   return card;
 }
 
+/**
+ * The counterparty panel: what the terms are, who must sign them, and the one place a signature can
+ * honestly be produced. A page whose connected address is not the payee says so and offers no button
+ * that would fake one.
+ */
+function counterpartyPanel(run: WatchRun, onChanged: () => void): HTMLElement | null {
+  const acceptance = run.acceptance;
+  if (!acceptance) return null;
+
+  const card = el("div", { class: "card counterparty", "data-counterparty": acceptance.state });
+  const head = el("div", { class: "card-head" });
+  const chip = el(
+    "span",
+    { class: "chip", "data-tone": acceptance.state === "accepted" ? "live" : "warn" },
+    acceptance.state === "accepted"
+      ? "signed"
+      : acceptance.state === "declined"
+        ? "declined"
+        : acceptance.state === "unavailable"
+          ? "not enforced"
+          : "awaiting signature",
+  );
+  head.append(el("h2", { class: "card-title" }, "The counterparty"), chip);
+  card.append(head);
+
+  const facts = el("dl", { class: "facts" });
+  const fact = (label: string, value: string, note?: string): void => {
+    const row = el("div", { class: "fact" });
+    row.append(el("dt", {}, label), el("dd", {}, document.createTextNode(value)));
+    if (note) row.append(el("span", { class: "fact-note" }, note));
+    facts.append(row);
+  };
+
+  if (acceptance.state === "accepted") {
+    card.append(el("p", {}, "The counterparty signed these exact terms with their own account. The signature is what started the work."));
+    fact("Signed by", acceptance.signer, "the agreement's payee");
+    if (acceptance.at) fact("Signed at", new Date(acceptance.at).toISOString().replace(".000Z", "Z"));
+    fact("Terms hash", acceptance.termsHash, "the policy hash the payer registered");
+    if (acceptance.txHash) {
+      const link = el("a", { class: "mono", href: `${run.explorer}/tx/${acceptance.txHash}`, target: "_blank", rel: "noreferrer" });
+      link.textContent = acceptance.txHash;
+      const row = el("div", { class: "fact" });
+      row.append(el("dt", {}, "Signature tx"), el("dd", {}, link));
+      facts.append(row);
+    }
+    card.append(facts);
+    return card;
+  }
+
+  if (acceptance.state === "declined") {
+    card.append(
+      el(
+        "p",
+        {},
+        "The counterparty declined these terms. Their refusal is recorded and nothing started: the escrow is still locked and no stage opened. Only a new agreement, or their change of mind, moves this forward.",
+      ),
+    );
+    if (acceptance.at) fact("Declined at", new Date(acceptance.at).toISOString().replace(".000Z", "Z"));
+    fact("Signed by", acceptance.signer, "the agreement's payee");
+    card.append(facts);
+    return card;
+  }
+
+  if (acceptance.state === "unavailable") {
+    card.append(
+      el(
+        "p",
+        {},
+        "This registry was deployed before countersigning, so it did not require a signature before the payee could act. " +
+          (acceptance.reason ? `The run recorded it as unavailable for this reason: ${acceptance.reason}` : ""),
+      ),
+    );
+    card.append(facts);
+    return card;
+  }
+
+  // Awaiting the signature: show the terms, then exactly who can sign and how.
+  card.append(
+    el(
+      "p",
+      {},
+      `These terms are registered and the escrow is locked. Nothing has started: until ${acceptance.signer} signs, the registry refuses every action on this agreement.`,
+    ),
+  );
+
+  if (run.clause) {
+    card.append(
+      el("p", { class: "label", style: "margin-top:1rem" }, "The agreement they are signing"),
+      el("pre", { class: "pre", "data-terms": "" }, run.clause),
+    );
+  }
+
+  fact("Must sign", acceptance.signer, "the agreement's payee");
+  fact("Terms hash", acceptance.termsHash, "a hash of the text above and its rule");
+  card.append(facts);
+
+  const link = counterpartyLink(location.origin, import.meta.env.BASE_URL, run.agreementId);
+  const shareRow = el("div", { class: "share" });
+  const shareLabel = el("span", { class: "label" }, "Send this link to the counterparty");
+  const shareInput = el("input", { class: "inp mono", type: "text", readonly: "", "data-share-link": "" });
+  shareInput.value = link;
+  const copy = el("button", { type: "button", class: "btn" }, "Copy link");
+  copy.addEventListener("click", () => {
+    void navigator.clipboard?.writeText(link).then(
+      () => {
+        copy.textContent = "Copied";
+      },
+      () => {
+        shareInput.select();
+      },
+    );
+  });
+  shareRow.append(shareLabel, shareInput, el("div", { class: "step-nav" }, copy));
+  card.append(shareRow);
+
+  const wallet = walletStore.get();
+  const connected = wallet.status === "connected" ? (wallet.address ?? "") : "";
+  const isPayee = connected.toLowerCase() === acceptance.signer.toLowerCase();
+  const actions = el("div", { class: "step-nav" });
+  const status = el("p", { class: "hint", "data-sign-status": "" });
+
+  const post = async (body: Record<string, unknown>): Promise<void> => {
+    status.textContent = "Recording the signature…";
+    try {
+      await apiJson(`/api/demo/agreements/${run.agreementId}/acceptance`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }, 150_000);
+      status.textContent = "Recorded. Re-reading the agreement.";
+      onChanged();
+    } catch (error) {
+      status.textContent =
+        error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  if (isPayee && wallet.provider) {
+    const sign = el("button", { type: "button", class: "btn btn--solid", "data-sign-wallet": "" }, "Review and sign");
+    sign.addEventListener("click", () => {
+      void (async () => {
+        sign.disabled = true;
+        status.textContent = "Waiting for your wallet to send the countersignature…";
+        try {
+          const txHash = await sendAcceptance({
+            provider: wallet.provider as NonNullable<typeof wallet.provider>,
+            from: connected,
+            registry: run.registry,
+            agreementId: run.agreementId,
+            termsHash: acceptance.termsHash,
+          });
+          await post({ decision: "accept", signer: connected, txHash });
+        } catch (error) {
+          sign.disabled = false;
+          status.textContent = error instanceof Error ? error.message : String(error);
+        }
+      })();
+    });
+    const decline = el("button", { type: "button", class: "btn btn--quiet", "data-decline": "" }, "Decline");
+    decline.addEventListener("click", () => void post({ decision: "decline", signer: connected }));
+    actions.append(sign, decline);
+    card.append(
+      el(
+        "p",
+        { class: "hint" },
+        "You are the payee on this agreement. Signing sends one Arc transaction from this wallet: it names the agreement and the terms hash above, and the registry records it as your acceptance.",
+      ),
+      actions,
+    );
+  } else if (acceptance.enforced) {
+    const demoSign = el(
+      "button",
+      { type: "button", class: "btn", "data-sign-demo": "" },
+      "Sign as the counterparty (demo party key)",
+    );
+    demoSign.addEventListener("click", () => void post({ decision: "accept", signer: acceptance.signer }));
+    actions.append(demoSign);
+    card.append(
+      el(
+        "p",
+        { class: "hint" },
+        connected
+          ? `This wallet is ${connected}, not the agreement's payee, so it cannot sign. If the counterparty is the demo party this testnet build funds, the button below has that wallet sign; otherwise send them the link above.`
+          : "No wallet is connected here, so this page cannot sign. If the counterparty is the demo party this testnet build funds, the button below has that wallet sign; otherwise send them the link above.",
+      ),
+      actions,
+    );
+  }
+
+  card.append(status);
+  return card;
+}
+
 export async function mountAgreement(root: HTMLElement): Promise<void> {
   const stateBox = root.querySelector<HTMLElement>("[data-agr-state]");
   const view = root.querySelector<HTMLElement>("[data-agr]");
   const stepsBox = root.querySelector<HTMLElement>("[data-agr-steps]");
   const panelBox = root.querySelector<HTMLElement>("[data-agr-panel]");
   const summaryBox = root.querySelector<HTMLElement>("[data-agr-summary]");
+  const counterpartyBox = root.querySelector<HTMLElement>("[data-agr-counterparty]");
   const titleBox = root.querySelector<HTMLElement>("[data-agr-title]");
   const idBox = root.querySelector<HTMLElement>("[data-agr-id]");
   const sourceBox = root.querySelector<HTMLElement>("[data-agr-source]");
@@ -263,6 +471,14 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
 
   summaryBox.replaceChildren(...summaryCard(run).childNodes);
 
+  const panelCard = counterpartyPanel(run, () => {
+    window.location.reload();
+  });
+  if (counterpartyBox) {
+    if (panelCard) counterpartyBox.replaceChildren(panelCard);
+    else counterpartyBox.replaceChildren();
+  }
+
   let active = 0;
   const paint = (): void => {
     const step = steps[active];
@@ -312,6 +528,12 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
   stateBox.hidden = true;
   view.hidden = false;
   paint();
+
+  // A link with ?sign=1 is the counterparty's link: it opens on the panel they came to use.
+  if (new URLSearchParams(location.search).get("sign") === "1" && counterpartyBox) {
+    counterpartyBox.scrollIntoView({ behavior: "smooth", block: "start" });
+    counterpartyBox.classList.add("counterparty--focus");
+  }
 
   // A reader arriving from a link should be able to copy the canonical address for this agreement.
   if (agreementPath(run.agreementId) !== location.pathname) {

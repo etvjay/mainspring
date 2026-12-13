@@ -16,46 +16,42 @@ export interface StepExplanation {
 }
 
 export const STEP_COPY: Record<WizardStepId, StepExplanation> = {
-  kind: {
-    intro: "Start from a template that already contains a clause worth grading, or from blank.",
-    what: "You choose a starting point. Each template is a real clause with a real evidence rule built from the same shape.",
-    who: "The payer chooses first. Every field stays editable, so the final words are yours.",
-    where: "Nothing is written yet. The template only fills the form.",
-    failure: "Nothing can fail here. Switching template replaces the clause text, so choose before you edit.",
+  agreement: {
+    intro:
+      "Write the agreement the way you would say it to the other person, or paste one you already wrote together. This is the first step, and everything else follows from it.",
+    what: "The text you write here is what the other party reads and signs, and what the juror grades the evidence against.",
+    who: "The payer writes it. The counterparty reads it before signing, and signs the exact text; nothing is registered until it is ready.",
+    where: "The text is hashed into the policy hash the registry stores on Arc, and the full text is pinned to storage so it stays readable. Arc never holds the prose itself.",
+    failure:
+      "A clause too short to grade is refused before anything is sent. If storage is down, the hash still commits the terms and the pin is reported pending, never faked.",
   },
   parties: {
-    intro: "Name the two sides of the deal. The paying address funds the escrow. The paid address does the work.",
-    what: "A payer funds the escrow, a payee submits the evidence, and a verifier signs the juror's grade.",
-    who: "On this testnet build the demo's funded wallets sign both sides. Your connected address is recorded as the payer in the agreement text.",
-    where: "Both addresses go into the agreement record. The chain stores a hash of the policy, never the clause text itself.",
+    intro: "Name the two sides. Your connected wallet pays; the counterparty is the person who signs and does the work.",
+    what: "The payer funds the escrow. The counterparty signs the terms, then opens the stage and submits the evidence.",
+    who: "The payer registers. The counterparty's signature is what starts the work: until they sign, the registry refuses every action on this agreement.",
+    where: "Both addresses become public on Arc. The clause text and the evidence do not: they are pinned to storage, and the evidence is sealed.",
     failure: "An address that is not 0x followed by 40 hex characters is refused before anything is sent.",
   },
-  clause: {
-    intro: "Write what counts as done, the way you would say it to a person. The juror grades against this text.",
-    what: "The clause becomes the standard the evidence is judged by. Partial work can earn a partial release.",
-    who: "The payer writes it. The payee reads it before starting.",
-    where: "The clause text is hashed into the policy hash that is registered on Arc. The text itself stays with the service and in the evidence package.",
-    failure: "The service refuses a clause over 2000 characters, and a clause too vague to grade is refused by the juror rather than passed.",
-  },
-  evidence: {
-    intro: "Say what the payee must hand over, then paste the evidence this run should grade.",
-    what: "The evidence rule becomes part of the clause, so the juror grades against the rule the agreement states.",
-    who: "The payee submits. The juror reads only what was submitted, and cites the lines it relied on.",
-    where: "The evidence is encrypted with Seal before storage. Only its fingerprint is committed on Arc, and Walrus would hold the ciphertext.",
-    failure: "Walrus testnet writes are down, so the storage step is shown as pending with its reason while the commitment on Arc stays real.",
+  proof: {
+    intro: "Say what the counterparty must hand over, then paste the evidence this run should grade.",
+    what: "The evidence rule becomes part of the agreement, so the juror grades against the rule the agreement states, not one it invents.",
+    who: "The counterparty submits. The juror reads only what was submitted, and cites the lines it relied on.",
+    where: "The evidence is sealed before storage. Only its hash is committed on Arc, and the pack hash reaches the sealed copy.",
+    failure:
+      "Walrus testnet writes are failing, so the storage leg is shown as pending with its reason while the commitment on Arc stays real.",
   },
   escrow: {
     intro: "Set the amount the juror can release, and the date you are working to.",
-    what: "The escrow is the money in dispute. The juror's grade decides how much of it is released.",
-    who: "The payer funds it. The juror's grade and the verifier's signature decide the split.",
-    where: "USDC is held by the registry on Arc. The testnet runner registers a one day term, so the date below is written into the clause text and is not enforced on chain.",
+    what: "The escrow is the money in dispute. The juror's grade decides how much of it is released and how much returns.",
+    who: "The payer funds it. The counterparty's signature and the verifier's attestation decide the split.",
+    where: "USDC is held by the registry on Arc. The testnet runner registers a one day term, so the date below is written into the agreement text and is not enforced on chain.",
     failure: "A run over 0.05 USDC is refused. A refused proof pays nothing and reopens the stage for another submission.",
   },
   review: {
-    intro: "Read back the exact text the juror will grade, then run it.",
-    what: "One request registers the agreement, funds the escrow, opens the stage, commits the evidence and settles it.",
-    who: "The demo's funded testnet wallets sign the transactions. Your wallet proves who you are but is not asked to spend on this build.",
-    where: "Arc holds the escrow and settles it. The service writes the juror's verdict into the record, and the storage step reports itself honestly.",
-    failure: "If a step fails you get its error and no later step runs. The agreement view names the step that stopped.",
+    intro: "Read back the exact text the other party will sign, then register it.",
+    what: "Registering freezes the terms and moves the escrow into the registry. The agreement then waits for the counterparty's signature.",
+    who: "The payer registers and funds. The counterparty signs next, from the agreement page; only then does anything start.",
+    where: "Arc holds the escrow, the addresses, the policy hash and the pack hash. Storage holds the clause, the compiled policy and the evidence.",
+    failure: "If registration fails you get its error and nothing is left half done. A registered agreement that nobody signs simply stays at LOCKED.",
   },
 };

@@ -35,11 +35,16 @@ interface Recorded {
   registered?: { agreementId: string; policy: { policyHash: string; amounts: bigint[]; agreementEnd: bigint } };
   graded?: { att: Record<string, unknown>; signature: string };
   plain?: { att: Record<string, unknown>; signature: string };
+  accepts: Array<{ signer: string; agreementId: string; termsHash: string }>;
+  packed?: { agreementId: string; packHash: string };
+  /** Set when the payee's own transaction was recorded outside the runner. */
+  acceptedOnChain: boolean;
   withdraws: string[];
 }
 
-function fakeChain(options: { chainId?: number; graded?: boolean } = {}) {
-  const record: Recorded = { withdraws: [] };
+/** `acceptance` is the registry's capability, not the runner's: false is a registry built before the gate. */
+function fakeChain(options: { chainId?: number; graded?: boolean; acceptance?: boolean } = {}) {
+  const record: Recorded = { accepts: [], acceptedOnChain: false, withdraws: [] };
   let n = 0;
   const tx = () => {
     n += 1;
@@ -57,7 +62,24 @@ function fakeChain(options: { chainId?: number; graded?: boolean } = {}) {
       record.registered = { agreementId: args.agreementId, policy: args.policy };
       return tx();
     },
-    openStage: async () => tx(),
+    supportsAcceptance: async () => options.acceptance ?? true,
+    acceptedAt: async () => (record.acceptedOnChain || record.accepts.length > 0 ? 1 : 0),
+    acceptAgreement: async (key, agreementId, termsHash) => {
+      record.accepts.push({ signer: privateKeyToAccount(key).address, agreementId, termsHash });
+      return tx();
+    },
+    commitDocumentPack: async (_key, agreementId, packHash) => {
+      record.packed = { agreementId, packHash };
+      return tx();
+    },
+    openStage: async () => {
+      // The contract refuses every payee action until the countersignature lands. The fake enforces
+      // the same order so a run that skipped the acceptance step fails here, not on a live chain.
+      if ((options.acceptance ?? true) && record.accepts.length === 0 && !record.acceptedOnChain) {
+        throw new Error("NotAccepted");
+      }
+      return tx();
+    },
     submitEvidence: async () => {
       sequence = 2n;
       return tx();
@@ -78,7 +100,11 @@ function fakeChain(options: { chainId?: number; graded?: boolean } = {}) {
       return tx();
     },
   };
-  return { chain, record };
+  /** What the payee's own wallet does: the acceptance lands on chain without the runner sending it. */
+  const acceptOnChain = (): void => {
+    record.acceptedOnChain = true;
+  };
+  return { chain, record, acceptOnChain };
 }
 
 const verdict = (decision: "release_full" | "release_partial" | "reject", releaseBps: number) => ({
@@ -99,7 +125,7 @@ const verdict = (decision: "release_full" | "release_partial" | "reject", releas
 });
 
 const runner = (overrides: Partial<Parameters<typeof createDemoRunner>[1]> = {}, chainOptions = {}) => {
-  const { chain, record } = fakeChain(chainOptions);
+  const { chain, record, acceptOnChain } = fakeChain(chainOptions);
   const runner = createDemoRunner(
     {
       chain,
@@ -110,7 +136,7 @@ const runner = (overrides: Partial<Parameters<typeof createDemoRunner>[1]> = {},
     },
     overrides,
   );
-  return { runner, record };
+  return { runner, record, acceptOnChain };
 };
 
 describe("the demo runner", () => {
@@ -120,6 +146,8 @@ describe("the demo runner", () => {
 
     expect(result.steps.map((step) => step.step)).toEqual([
       "register",
+      "pack",
+      "accept",
       "open",
       "submit",
       "store",
@@ -127,6 +155,12 @@ describe("the demo runner", () => {
       "sign",
       "settle",
     ]);
+    // The payee's own account signed the terms hash the payer registered, before anything opened.
+    expect(record.accepts).toEqual([
+      { signer: ADDRESSES.payee, agreementId: result.agreementId, termsHash: result.policyHash },
+    ]);
+    expect(result.acceptance.state).toBe("accepted");
+    expect(result.acceptance.signer).toBe(ADDRESSES.payee);
     expect(result.steps.find((step) => step.step === "store")?.status).toBe("pending");
     expect(result.pending[0]?.step).toBe("store");
     expect(result.releaseBps).toBe(7_500);
@@ -230,6 +264,78 @@ describe("the demo runner", () => {
     await expect(r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "8.8.8.8" })).resolves.toBeTruthy();
   });
 
+  it("stops after funding when asked to wait for the counterparty", async () => {
+    const { runner: r, record } = runner();
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+
+    expect(waiting.awaitingAcceptance).toBe(true);
+    expect(waiting.settled).toBe(false);
+    expect(waiting.steps.map((step) => step.step)).toEqual(["register", "pack", "accept"]);
+    expect(waiting.steps.find((step) => step.step === "accept")?.status).toBe("pending");
+    expect(waiting.acceptance).toMatchObject({ state: "pending", enforced: true, signer: ADDRESSES.payee });
+    expect(waiting.termsHash).toBe(waiting.policyHash);
+    expect(waiting.verdictHash).toBeNull();
+    // Nothing signed, nothing opened, nothing paid.
+    expect(record.accepts).toEqual([]);
+    expect(record.withdraws).toEqual([]);
+
+    const done = await r.complete(waiting);
+    expect(done.awaitingAcceptance).toBe(false);
+    expect(done.settled).toBe(true);
+    expect(done.steps.map((step) => step.step)).toEqual([
+      "register",
+      "pack",
+      "accept",
+      "open",
+      "submit",
+      "store",
+      "verdict",
+      "sign",
+      "settle",
+    ]);
+    expect(record.accepts).toHaveLength(1);
+    // The agreement id is the one already registered: completing never registers a second time.
+    expect(done.agreementId).toBe(waiting.agreementId);
+    expect(record.registered?.agreementId).toBe(waiting.agreementId);
+  });
+
+  it("records the payee's own transaction when they signed from their wallet", async () => {
+    const { runner: r, record, acceptOnChain } = runner();
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    const ownTx = `0x${"5e".repeat(32)}` as `0x${string}`;
+    // A transaction id the chain does not back is refused, not recorded.
+    await expect(r.complete(waiting, { acceptedTxHash: ownTx })).rejects.toMatchObject({ status: 409 });
+    acceptOnChain();
+    const done = await r.complete(waiting, { acceptedTxHash: ownTx });
+
+    expect(done.acceptance.txHash).toBe(ownTx);
+    expect(done.acceptance.state).toBe("accepted");
+    const accept = done.steps.find((step) => step.step === "accept");
+    expect(accept?.txHash).toBe(ownTx);
+    expect(accept?.data?.sentByPayeeWallet).toBe(true);
+    // The service did not sign on the payee's behalf; it only relayed what the payee sent.
+    expect(record.accepts).toEqual([]);
+  });
+
+  it("says acceptance is not enforced when the registry predates it", async () => {
+    const { runner: r } = runner({}, { acceptance: false });
+    const result = await r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
+    expect(result.acceptance).toMatchObject({ state: "unavailable", enforced: false });
+    expect(result.acceptance.reason).toMatch(/predates payee acceptance/);
+    expect(result.steps.find((step) => step.step === "accept")?.status).toBe("pending");
+    // The rest of the run is unaffected: this is the live registry's path, not a broken one.
+    expect(result.settled).toBe(true);
+  });
+
+  it("refuses a second completion and a declined agreement", async () => {
+    const { runner: r } = runner();
+    const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });
+    const declined = { ...waiting, acceptance: { ...waiting.acceptance, state: "declined" as const } };
+    await expect(r.complete(declined)).rejects.toMatchObject({ status: 409 });
+    const done = await r.complete(await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }));
+    await expect(r.complete(done)).rejects.toMatchObject({ status: 409 });
+  });
+
   it("never returns key material", async () => {
     const made = runner();
     const result = await made.runner.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "1.2.3.4" });
@@ -300,6 +406,36 @@ describe("POST /api/demo/run", () => {
       expect(response.status).toBe(200);
       expect(seen).not.toBeNull();
       expect((seen!.body as Record<string, unknown>).clause).toBe(CLAUSE);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("opens the counterparty acceptance route and refuses a malformed agreement id", async () => {
+    const seen: Array<{ agreementId: string; body: Record<string, unknown> }> = [];
+    const { server, base: url } = await listen({
+      ...base,
+      demoAcceptance: async (agreementId: string, body: Record<string, unknown>) => {
+        seen.push({ agreementId, body });
+        return { ok: true, acceptance: { state: "accepted" } };
+      },
+    });
+    try {
+      const id = `0x${"ab".repeat(32)}`;
+      const response = await fetch(`${url}/api/demo/agreements/${id}/acceptance`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "accept", signer: ADDRESSES.payee }),
+      });
+      expect(response.status).toBe(200);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.agreementId).toBe(id);
+      expect(seen[0]?.body.signer).toBe(ADDRESSES.payee);
+
+      const malformed = await fetch(`${url}/api/demo/agreements/not-an-id/acceptance`, { method: "POST", body: "{}" });
+      expect(malformed.status).toBe(400);
+      // The malformed id never reached the handler.
+      expect(seen).toHaveLength(1);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

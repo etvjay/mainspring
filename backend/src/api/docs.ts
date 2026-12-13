@@ -59,7 +59,13 @@ export const ROUTES: RouteDoc[] = [
     method: "POST",
     path: "/api/demo/run",
     description:
-      "run the whole create-and-settle demo on Arc testnet {clause, evidence, releaseAmountUsdc? (default 0.02, max 0.05)}: the service registers a one-stage agreement with its escrow, the payee opens and submits the evidence hash, the LLM juror grades it, the verifier signs the graded attestation and the registry settles the split. No token: rate limited per IP and capped in escrow and concurrency. The Walrus storage leg is reported `pending` because testnet writes are unavailable; the evidence travels inline and its hash is committed on Arc.",
+      "run the whole create-and-settle demo on Arc testnet {clause, evidence, releaseAmountUsdc? (default 0.02, max 0.05), awaitSignature?} (`awaitSignature: true` registers and funds, then waits on the payee's signature instead of settling): the service registers a one-stage agreement with its escrow, the payee opens and submits the evidence hash, the LLM juror grades it, the verifier signs the graded attestation and the registry settles the split. No token: rate limited per IP and capped in escrow and concurrency. The Walrus storage leg is reported `pending` because testnet writes are unavailable; the evidence travels inline and its hash is committed on Arc.",
+  },
+  {
+    method: "POST",
+    path: "/api/demo/agreements/:agreementId/acceptance",
+    description:
+      "the payee's countersignature on an agreement awaiting it {decision: 'accept' | 'decline', signer, txHash?}: the signer must be the agreement's payee. Accepting submits the payee's acceptAgreement transaction (or records the payee's own txHash), then runs the rest of the settlement; declining records the refusal and starts nothing.",
   },
   {
     method: "GET",

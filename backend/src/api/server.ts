@@ -102,6 +102,11 @@ export interface ApiHandlers {
   getDemoRun?(runId: string): unknown | null;
   /** A recorded run looked up by the agreement it settled, for a deep link to the live agreement view. */
   getDemoRunByAgreement?(agreementId: string): unknown | null;
+  /**
+   * The payee's countersignature on a run that stopped awaiting it. The caller names the signer and
+   * the service checks it against the agreement's payee; a decline is recorded, not acted on.
+   */
+  demoAcceptance?(agreementId: string, body: Record<string, unknown>): Promise<unknown>;
   /** Whether the demo runner has keys, and which registry it targets. Never a key. */
   demoStatus?(): unknown;
   /**
@@ -401,6 +406,23 @@ export function createApi(
         return run;
       },
     },
+    {
+      method: "POST",
+      path: "/api/demo/agreements/:agreementId/acceptance",
+      // Open like the run itself: it spends the demo payee's own capped escrow and is guarded by the
+      // payee check below, not by a browser-held secret.
+      open: true,
+      handler: (p, body) => {
+        if (!handlers.demoAcceptance) {
+          throw Object.assign(new Error("this service does not record counterparty signatures"), { status: 503 });
+        }
+        const agreementId = String(p.agreementId ?? "");
+        if (!/^0x[0-9a-fA-F]{64}$/.test(agreementId)) {
+          throw Object.assign(new Error("an agreement id is a 32 byte hex value"), { status: 400 });
+        }
+        return handlers.demoAcceptance(agreementId, body);
+      },
+    },
     { method: "GET", path: "/api/walrus/clock", handler: () => handlers.walrusClock() },
     { method: "GET", path: "/api/receipts", handler: () => handlers.receipts() },
     { method: "GET", path: "/api/receipts/:eventId", handler: (p) => handlers.getReceipt(p.eventId as string) },
@@ -433,7 +455,8 @@ export function createApi(
         // Mutations need a token. Reads stay open. A party token drafts and uploads but never
         // attests; only the verifier token evaluates; the demo token is scoped to one agreement.
         // An open route (the demo runner) is exempt: it is public by design and guards itself.
-        const openRoute = req.method === "POST" && routes.some((route) => route.open && route.path === url.pathname);
+        const openRoute =
+          req.method === "POST" && routes.some((route) => route.open && match(route.path, url.pathname) !== null);
         if (req.method !== "GET" && configured && !openRoute) {
           const presentedToken = req.headers["x-api-token"];
           const tokenValue = Array.isArray(presentedToken) ? presentedToken[0] : presentedToken;

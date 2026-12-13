@@ -3,6 +3,7 @@ import {
   MAX_AMOUNT_USDC,
   WIZARD_STEPS,
   addRequirement,
+  applyPaste,
   back,
   composedClause,
   dateIn,
@@ -10,6 +11,7 @@ import {
   initialWizard,
   isStepComplete,
   next,
+  pastedTitle,
   removeRequirement,
   runPayload,
   setField,
@@ -20,11 +22,17 @@ import {
 
 const PAYER = "0x9E478941762e6B7B3B1713EE391342bd144fF9b1";
 const PAYEE = "0xf821d2a6d58466A374E04985497c8d08aD7eF51d";
+const CLAUSE =
+  "The checkout rebuild is complete when the mobile page does not scroll sideways at 390px and the form is usable one handed, evidenced by a staging link and one screenshot per screen.";
 
 /** Walk a wizard to a complete state, optionally overriding one field on the way. */
 function complete(overrides: Partial<Record<string, unknown>> = {}) {
   let state = initialWizard({ payer: PAYER });
+  state = setField(state, "title", "Mobile checkout rebuild");
+  state = setField(state, "clause", CLAUSE);
   state = setField(state, "payee", PAYEE);
+  state = setField(state, "requirements", ["A link to the staging build"]);
+  state = setField(state, "evidence", "Deployed to staging; no screen overflows at 390px.");
   for (const [key, value] of Object.entries(overrides)) {
     state = setField(state, key as never, value as never);
   }
@@ -32,30 +40,30 @@ function complete(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe("wizard steps", () => {
-  it("starts on the first of six steps with the service template prefilled", () => {
+  it("starts on the agreement, blank, with five steps and no kind to pick", () => {
     const state = initialWizard();
-    expect(state.step).toBe("kind");
-    expect(WIZARD_STEPS).toHaveLength(6);
-    expect(state.data.templateId).toBe("service");
-    expect(state.data.clause.length).toBeGreaterThan(80);
-    expect(state.data.requirements.length).toBeGreaterThan(1);
+    expect(state.step).toBe("agreement");
+    expect(WIZARD_STEPS).toHaveLength(5);
+    expect(WIZARD_STEPS.map((step) => step.id)).toEqual(["agreement", "parties", "proof", "escrow", "review"]);
+    expect(WIZARD_STEPS.some((step) => step.id === ("kind" as never))).toBe(false);
+    // A blank agreement is complete work in progress, not a template someone has to accept first.
+    expect(state.data.templateId).toBe("blank");
+    expect(state.data.clause).toBe("");
+    expect(state.data.title).toBe("");
   });
 
   it("will not advance past an incomplete step", () => {
-    const atParties = next(initialWizard());
-    expect(atParties.step).toBe("parties");
-    expect(next(atParties)).toBe(atParties);
+    const atAgreement = next(initialWizard());
+    expect(atAgreement.step).toBe("agreement");
+    expect(next(atAgreement)).toBe(atAgreement);
   });
 
   it("advances through every step once each is complete", () => {
-    let state = initialWizard({ payer: PAYER });
+    let state = complete();
     state = next(state);
     expect(state.step).toBe("parties");
-    state = setField(state, "payee", PAYEE);
     state = next(state);
-    expect(state.step).toBe("clause");
-    state = next(state);
-    expect(state.step).toBe("evidence");
+    expect(state.step).toBe("proof");
     state = next(state);
     expect(state.step).toBe("escrow");
     state = next(state);
@@ -65,13 +73,41 @@ describe("wizard steps", () => {
   });
 
   it("goes back one step and refuses to jump past the furthest visited", () => {
-    let state = initialWizard({ payer: PAYER });
+    let state = complete();
+    state = next(state);
+    const atParties = goTo(state, "proof");
+    expect(atParties.step).toBe("parties");
     state = setField(state, "payee", PAYEE);
     state = next(state);
-    const atParties = goTo(state, "clause");
-    expect(atParties.step).toBe("parties");
-    state = back(next(next(state)));
-    expect(state.step).toBe("clause");
+    expect(back(state).step).toBe("parties");
+  });
+});
+
+describe("pasting an agreement both parties already wrote", () => {
+  it("keeps their words verbatim and takes the title from the first line", () => {
+    const state = initialWizard();
+    const pasted = "Website terms\n\nThe site is delivered when every page loads in under two seconds.\n";
+    const applied = applyPaste(state, pasted);
+    expect(applied.data.clause).toBe("Website terms\n\nThe site is delivered when every page loads in under two seconds.");
+    expect(applied.data.title).toBe("Website terms");
+    expect(applied.step).toBe(state.step);
+  });
+
+  it("does not overwrite a title the visitor already wrote", () => {
+    const state = setField(initialWizard(), "title", "Our own title");
+    expect(applyPaste(state, "A heading\n\nbody text").data.title).toBe("Our own title");
+  });
+
+  it("leaves a long first line as body text rather than inventing a title", () => {
+    const long = "x".repeat(140);
+    expect(pastedTitle(long)).toBe("");
+    expect(pastedTitle("")).toBe("");
+    expect(pastedTitle("# Terms of work\nrest")).toBe("Terms of work");
+  });
+
+  it("normalises only what a textarea cannot keep", () => {
+    const applied = applyPaste(initialWizard(), "\n\nLine one\r\nLine two\n\n");
+    expect(applied.data.clause).toBe("Line one\nLine two");
   });
 });
 
@@ -80,7 +116,7 @@ describe("wizard validation", () => {
     const state = initialWizard();
     expect(validateStep("parties", state.data)).toContain("Enter the paying address.");
     const same = setField(setField(state, "payer", PAYER), "payee", PAYER.toLowerCase());
-    expect(validateStep("parties", same.data)).toContain("The payer and the payee cannot be the same address.");
+    expect(validateStep("parties", same.data)).toContain("The payer and the counterparty cannot be the same address.");
     const malformed = setField(same, "payee", "0x123");
     expect(validateStep("parties", malformed.data).some((problem) => problem.includes("40 hex"))).toBe(true);
   });
@@ -88,18 +124,18 @@ describe("wizard validation", () => {
   it("refuses a fragment for a clause and a run over the API's character cap", () => {
     const state = initialWizard({ payer: PAYER });
     const short = setField(state, "clause", "done");
-    expect(validateStep("clause", short.data).some((problem) => problem.includes("at least a sentence"))).toBe(true);
+    expect(validateStep("agreement", short.data).some((problem) => problem.includes("cannot grade a fragment"))).toBe(true);
 
-    const long = setField(state, "clause", "x".repeat(2_100));
-    expect(validateStep("clause", long.data).some((problem) => problem.includes("2000"))).toBe(true);
+    const long = setField(setField(state, "title", "Long"), "clause", "x".repeat(2_100));
+    expect(validateStep("agreement", long.data).some((problem) => problem.includes("2000"))).toBe(true);
   });
 
   it("needs one evidence rule and real evidence text", () => {
     const state = initialWizard({ payer: PAYER });
     const noRule = setField(state, "requirements", ["", "  "]);
-    expect(validateStep("evidence", noRule.data).some((problem) => problem.includes("at least one thing"))).toBe(true);
+    expect(validateStep("proof", noRule.data).some((problem) => problem.includes("at least one thing"))).toBe(true);
     const noEvidence = setField(state, "evidence", "abc");
-    expect(validateStep("evidence", noEvidence.data).some((problem) => problem.includes("five characters"))).toBe(true);
+    expect(validateStep("proof", noEvidence.data).some((problem) => problem.includes("five characters"))).toBe(true);
   });
 
   it("caps the escrow at the API's per run maximum and refuses a past due date", () => {
@@ -115,14 +151,13 @@ describe("wizard validation", () => {
   });
 
   it("reports every earlier problem at the review step", () => {
-    const state = initialWizard();
-    const problems = validateStep("review", state.data);
+    const problems = validateStep("review", initialWizard().data);
     expect(problems.length).toBeGreaterThan(1);
   });
 });
 
 describe("wizard data", () => {
-  it("keeps the parties when the template changes", () => {
+  it("keeps the parties when the example changes", () => {
     const state = complete();
     const switched = withTemplate(state, "freelance");
     expect(switched.data.templateId).toBe("freelance");
@@ -147,18 +182,26 @@ describe("wizard data", () => {
     const clause = composedClause(state.data);
     expect(clause.startsWith(state.data.title)).toBe(true);
     expect(clause).toContain("What the payee must submit:");
-    expect(clause).toContain("- A link to the rebuilt page running on staging");
+    expect(clause).toContain("- A link to the staging build");
     expect(clause).toContain("The stated deadline is 2027-01-31.");
     expect(clause).not.toContain("—");
   });
 
-  it("sends exactly the body POST /api/demo/run takes", () => {
+  it("sends exactly the body POST /api/demo/run takes, waiting for the signature in live mode", () => {
     const state = complete();
-    const payload = runPayload(state.data);
+    const payload = runPayload(state.data, { awaitSignature: true });
     expect(payload.clause).toBe(composedClause(state.data));
     expect(payload.evidence).toBe(state.data.evidence.trim());
     expect(payload.releaseAmountUsdc).toBe(0.02);
+    expect(payload.awaitSignature).toBe(true);
+    expect(payload.payee).toBe(PAYEE);
     expect(payload.clause.length).toBeLessThanOrEqual(2_000);
     expect(payload.evidence.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("names no counterparty when the demo party plays that part", () => {
+    const payload = runPayload(complete().data, { awaitSignature: false });
+    expect(payload.awaitSignature).toBe(false);
+    expect(Object.hasOwn(payload, "payee")).toBe(false);
   });
 });

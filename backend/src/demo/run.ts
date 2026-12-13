@@ -20,6 +20,7 @@ import { encodeAbiParameters, formatUnits, hashTypedData, keccak256, parseUnits,
 import { privateKeyToAccount } from "viem/accounts";
 import type { ChainLog } from "../events/envelope-history.ts";
 import { deriveAttestationEventId, deriveHistory, headOf } from "../events/envelope-history.ts";
+import { PACK_ARTIFACTS, PACK_VERSION, type PackArtifact, buildDocumentPack, packDocuments } from "../evidence/pack.ts";
 import { assertUnixSeconds } from "../evidence/retention.ts";
 import { assertEscrowAllowed } from "../guards.ts";
 import {
@@ -42,7 +43,57 @@ const DEADLINE_SECONDS = 60 * 60;
 const TERM_EPOCHS = 2;
 const MAX_CONCURRENT_RUNS = 2;
 
-export type DemoStepId = "register" | "open" | "submit" | "store" | "verdict" | "sign" | "settle";
+export type DemoStepId = "register" | "pack" | "accept" | "open" | "submit" | "store" | "verdict" | "sign" | "settle";
+
+/**
+ * The payee's countersignature, as the record holds it.
+ *
+ * `enforced` is a fact about the registry this run talks to, not about the source: a registry
+ * deployed before countersigning has no `acceptAgreement`, so a run against it reports
+ * `state: "unavailable"` rather than claiming a signature that never landed.
+ */
+export interface AcceptanceRecord {
+  state: "pending" | "accepted" | "declined" | "unavailable";
+  enforced: boolean;
+  /** The address whose signature counts. The contract checks it against the agreement's payee. */
+  signer: `0x${string}`;
+  /** The hash the payee signs: the policy hash the payer registered, read back from the chain. */
+  termsHash: `0x${string}`;
+  at: string | null;
+  txHash: `0x${string}` | null;
+  reason?: string;
+}
+
+/** One artifact of the document pack, as this service managed to store it. */
+export interface PackArtifactStatus {
+  name: PackArtifact;
+  hash: `0x${string}`;
+  status: "stored" | "pending";
+  via: string | null;
+  blobId: string | null;
+  /** True when the bytes are encrypted under the agreement's Seal policy. */
+  sealed: boolean;
+  reason: string | null;
+}
+
+/** The pack, its chain commitment, and exactly which artifacts are pinned. */
+export interface DocumentPackStatus {
+  version: number;
+  packHash: `0x${string}`;
+  committed: boolean;
+  commitTx: `0x${string}` | null;
+  commitReason: string | null;
+  artifacts: PackArtifactStatus[];
+}
+
+/** One entry in the agreement's change log: what happened, by whom, and the transaction that proves it. */
+export interface TimelineEntry {
+  at: string;
+  actor: "payer" | "payee" | "verifier" | "juror" | "arc" | "service";
+  action: string;
+  detail: string;
+  txHash?: `0x${string}`;
+}
 
 export interface DemoStep {
   step: DemoStepId;
@@ -63,12 +114,29 @@ export interface DemoRunResult {
   agreementId: `0x${string}`;
   actors: { payer: `0x${string}`; payee: `0x${string}`; verifier: `0x${string}` };
   clause: string;
+  /** The evidence this run submitted, so a two-phase run can be completed without re-sending it. */
+  evidence: string;
+  /** The terms hash the payee signs; equal to `policyHash`. */
+  termsHash: `0x${string}`;
+  acceptance: AcceptanceRecord;
+  /** True when the run stopped after registration and is waiting on the payee. */
+  awaitingAcceptance: boolean;
+  /**
+   * True when the payee has signed but is not the demo party: the next action is theirs, and this
+   * service holds no key that may take it.
+   */
+  awaitingPayeeAction: boolean;
+  /** The document pack: clause, compiled policy and evidence, with its chain commitment. */
+  pack: DocumentPackStatus;
+  /** The agreement's change log, in the order it happened. */
+  timeline: TimelineEntry[];
   evidenceHash: `0x${string}`;
   policyHash: `0x${string}`;
   policyVersion: number;
   escrowUsdc: string;
   releaseBps: number;
   split: { releasedUsdc: string; refundedUsdc: string };
+  /** Null until the juror has graded: an agreement awaiting its counterparty has no verdict. */
   verdict: {
     decision: string;
     releaseBps: number;
@@ -77,9 +145,9 @@ export interface DemoRunResult {
     confidence: number;
     model: string;
     promptVersion: string;
-  };
-  verdictHash: `0x${string}`;
-  eventId: `0x${string}`;
+  } | null;
+  verdictHash: `0x${string}` | null;
+  eventId: `0x${string}` | null;
   settled: boolean;
   steps: DemoStep[];
   pending: Array<{ step: DemoStepId; reason: string }>;
@@ -90,6 +158,18 @@ export interface DemoRunInput {
   clause: string;
   evidence: string;
   releaseAmountUsdc?: number;
+  /**
+   * The counterparty the agreement names. Defaults to the demo party's funded payee. When it is a
+   * different address, only that address can countersign and only it can act afterwards, so the run
+   * stops at the signed agreement rather than pretending the service can act for them.
+   */
+  payee?: string;
+  /**
+   * Stop after the payer registers and funds, so the agreement waits on the payee's signature.
+   * The counterparty panel then completes it through `complete`, which is the owner's model:
+   * create and register, the other party signs, then the run starts.
+   */
+  awaitSignature?: boolean;
 }
 
 interface TxLike {
@@ -124,6 +204,13 @@ export interface DemoChain {
       };
     },
   ): Promise<TxLike>;
+  /** True only on a registry that enforces payee acceptance (`isAccepted` exists). */
+  supportsAcceptance(): Promise<boolean>;
+  /** Unix seconds the payee accepted, or 0. Read back from the registry, never assumed. */
+  acceptedAt(agreementId: `0x${string}`): Promise<number>;
+  acceptAgreement(key: `0x${string}`, agreementId: `0x${string}`, termsHash: `0x${string}`): Promise<TxLike>;
+  /** Commits the document pack hash. A registry deployed before packs reverts, which is reported. */
+  commitDocumentPack(key: `0x${string}`, agreementId: `0x${string}`, packHash: `0x${string}`): Promise<TxLike>;
   openStage(key: `0x${string}`, agreementId: `0x${string}`, stageId: number): Promise<TxLike>;
   submitEvidence(
     key: `0x${string}`,
@@ -171,6 +258,17 @@ export interface DemoRunnerDeps {
   adjudicate(input: AdjudicateInput): Promise<Adjudication>;
   keys: { payer: `0x${string}`; payee: `0x${string}`; verifier: `0x${string}` };
   explorer: string;
+  /**
+   * Persist the clause text and report where it lives. A refusal is reported with its reason: a run
+   * must never claim a blob id it did not get back from storage.
+   */
+  storeDocument?(input: {
+    agreementId: `0x${string}`;
+    artifact: PackArtifact;
+    bytes: Uint8Array;
+    contentType: string;
+    sealed: boolean;
+  }): Promise<{ blobId: string; via: string }>;
   /** Wall clock in ms. Injected so a test never depends on today's date. */
   now?: () => number;
 }
@@ -197,6 +295,12 @@ export class DemoRefusal extends Error {
 
 export interface DemoRunner {
   run(input: DemoRunInput, meta?: { ip?: string }): Promise<DemoRunResult>;
+  /**
+   * Finish a run that stopped awaiting the payee's signature. `acceptedTxHash` is the payee's own
+   * transaction when they sent it themselves; without it the runner signs with the payee key it
+   * holds, which is only honest when that key is the agreement's payee.
+   */
+  complete(previous: DemoRunResult, options?: { acceptedTxHash?: `0x${string}` }): Promise<DemoRunResult>;
 }
 
 const trimText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -276,6 +380,103 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     }
   };
 
+  const describeError = (error: unknown): string =>
+    error instanceof Error ? (error.message.split("\n")[0] ?? error.message) : String(error);
+
+  /**
+   * Publish the pack's artifacts and commit its hash. Each artifact is reported separately: storage
+   * failing for one does not hide that another landed, and a refusal is never turned into a blob id.
+   */
+  const publishPack = async (args: {
+    agreementId: `0x${string}`;
+    clause: string;
+    evidence: string;
+    policyHash: `0x${string}`;
+    policyVersion: number;
+    names: PackArtifact[];
+  }): Promise<DocumentPackStatus> => {
+    const policyDocument = {
+      version: args.policyVersion,
+      registryPolicyHash: args.policyHash,
+      plainRule:
+        "The juror reads the evidence against the clause and returns a share of the escrow; the verifier signs that share.",
+      releaseOnApproval: true,
+      stages: [{ index: 0 }],
+    };
+    const built = buildDocumentPack({
+      agreementId: args.agreementId,
+      clause: args.clause,
+      policy: policyDocument,
+      evidence: args.evidence,
+    });
+    const documents = packDocuments({ clause: args.clause, policy: policyDocument, evidence: args.evidence });
+
+    const artifacts: PackArtifactStatus[] = [];
+    for (const name of PACK_ARTIFACTS) {
+      const document = documents[name];
+      const record: PackArtifactStatus = {
+        name,
+        hash: built.artifacts[name].hash,
+        status: "pending",
+        via: null,
+        blobId: null,
+        sealed: document.sealed,
+        reason: args.names.includes(name) ? null : "stored with the evidence submission",
+      };
+      if (args.names.includes(name)) {
+        if (deps.storeDocument) {
+          try {
+            const stored = await deps.storeDocument({
+              agreementId: args.agreementId,
+              artifact: name,
+              bytes: document.bytes,
+              contentType: document.contentType,
+              sealed: document.sealed,
+            });
+            record.status = "stored";
+            record.blobId = stored.blobId;
+            record.via = stored.via;
+            record.reason = null;
+          } catch (error) {
+            record.reason = describeError(error);
+          }
+        } else {
+          record.reason = "no storage writer is configured on this service";
+        }
+      }
+      artifacts.push(record);
+    }
+
+    let committed = false;
+    let commitTx: `0x${string}` | null = null;
+    let commitReason: string | null = null;
+    try {
+      const tx = await deps.chain.commitDocumentPack(deps.keys.payer, args.agreementId, built.packHash);
+      committed = true;
+      commitTx = tx.hash;
+    } catch (error) {
+      commitReason = describeError(error);
+    }
+
+    return { version: PACK_VERSION, packHash: built.packHash, committed, commitTx, commitReason, artifacts };
+  };
+
+  const packDetail = (status: DocumentPackStatus): string => {
+    const stored = status.artifacts.filter((artifact) => artifact.status === "stored").map((artifact) => artifact.name);
+    const pending = status.artifacts.filter((artifact) => artifact.status === "pending");
+    const parts = [
+      "The clause, the compiled policy and the evidence are hashed individually and folded into one pack hash.",
+      stored.length > 0 ? `Pinned: ${stored.join(", ")}.` : null,
+      pending.length > 0
+        ? `Not pinned yet: ${pending.map((artifact) => `${artifact.name} (${artifact.reason})`).join("; ")}.`
+        : null,
+      status.committed
+        ? "The pack hash is committed on Arc."
+        : `The pack hash is not on chain yet: ${status.commitReason ?? "unknown"}`,
+    ];
+    return parts.filter(Boolean).join(" ");
+  };
+
   const run = async (input: DemoRunInput, meta: { ip?: string } = {}): Promise<DemoRunResult> => {
     if (deps.chain.chainId !== DEMO_CHAIN_ID || ARC_CHAIN.id !== DEMO_CHAIN_ID) {
       throw new DemoRefusal(403, "the demo runs on Arc testnet only (chain 5042002)", {
@@ -288,6 +489,14 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     if (clause.length > 2_000) throw new DemoRefusal(400, "the clause must be under 2000 characters");
     if (evidence.length < 5) throw new DemoRefusal(400, "the evidence needs at least 5 characters");
     if (evidence.length > 8_000) throw new DemoRefusal(400, "the evidence must be under 8000 characters");
+
+    const counterparty = trimText(input.payee);
+    if (counterparty && !/^0x[0-9a-fA-F]{40}$/.test(counterparty)) {
+      throw new DemoRefusal(400, "payee must be 0x followed by 40 hex characters");
+    }
+    if (counterparty && counterparty.toLowerCase() === addresses.payer.toLowerCase()) {
+      throw new DemoRefusal(400, "the counterparty cannot be the payer");
+    }
 
     await assertGraded();
 
@@ -306,7 +515,14 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     active += 1;
     const startedAt = clock();
     try {
-      return await execute({ clause, evidence, units, startedAt });
+      return await execute({
+        clause,
+        evidence,
+        units,
+        startedAt,
+        ...(counterparty ? { payee: counterparty as `0x${string}` } : {}),
+        ...(input.awaitSignature === true ? { awaitSignature: true } : {}),
+      });
     } finally {
       active -= 1;
       dayCount += 1;
@@ -318,8 +534,18 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     evidence: string;
     units: bigint;
     startedAt: number;
+    /** Stop after registration: the agreement waits on the payee. */
+    awaitSignature?: boolean;
+    /** The counterparty named in the agreement; defaults to the demo party's payee. */
+    payee?: `0x${string}`;
+    /** Continue a run that stopped at that point, instead of registering again. */
+    resume?: DemoRunResult;
+    /** The payee's own acceptance transaction, when they sent it from their wallet. */
+    acceptedTxHash?: `0x${string}`;
   }): Promise<DemoRunResult> => {
     const { clause, evidence, units } = args;
+    const payeeAddress = args.resume?.actors.payee ?? args.payee ?? addresses.payee;
+    const payeeIsServiceKey = payeeAddress.toLowerCase() === addresses.payee.toLowerCase();
     const nowSec = Math.floor(clock() / 1000);
     const agreementEnd = BigInt(nowSec + AGREEMENT_TERM_SECONDS);
     const evidenceExpiresAt = BigInt(nowSec + AGREEMENT_TERM_SECONDS + DISPUTE_TAIL_SECONDS + 3_600);
@@ -328,48 +554,292 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     const clauseHash = keccak256(toBytes(clause));
     const policyHash = keccak256(toBytes(`ReactiveEventProtocol/demo-policy/v1:${clause}`));
     const policyVersion = 1;
-    const nonce = `0x${randomBytes(32).toString("hex")}` as `0x${string}`;
-    const agreementId = keccak256(
-      encodeAbiParameters(
-        [{ type: "address" }, { type: "address" }, { type: "address" }, { type: "bytes32" }, { type: "bytes32" }],
-        [addresses.payer, addresses.payee, addresses.verifier, clauseHash, nonce],
-      ),
-    );
     const evidenceHash = keccak256(toBytes(evidence));
 
     const steps: DemoStep[] = [];
+    const timeline: TimelineEntry[] = [];
+    let agreementId: `0x${string}`;
+    let pack: DocumentPackStatus = {
+      version: PACK_VERSION,
+      packHash: `0x${"0".repeat(64)}`,
+      committed: false,
+      commitTx: null,
+      commitReason: null,
+      artifacts: [],
+    };
+    let register: { hash: `0x${string}`; blockNumber: number };
 
-    const approve = await deps.chain.approveUsdc(deps.keys.payer, deps.chain.registry, units);
-    const register = await deps.chain.registerAgreement(deps.keys.payer, {
-      agreementId,
-      payee: addresses.payee,
-      verifier: addresses.verifier,
-      policy: {
+    if (args.resume) {
+      // A continued run keeps the registration it already has: re-registering would revert on the
+      // duplicate agreement id, and re-approving would move money for a second time.
+      agreementId = args.resume.agreementId;
+      const previous = args.resume.steps.find((entry) => entry.step === "register");
+      register = {
+        hash: String(previous?.data?.registerTx ?? `0x${"0".repeat(64)}`) as `0x${string}`,
+        blockNumber: Number(previous?.data?.blockNumber ?? 0),
+      };
+      steps.push(
+        ...args.resume.steps
+          .filter((entry) => entry.step === "register" || entry.step === "pack")
+          .map((entry) => ({ ...entry })),
+      );
+      timeline.push(...args.resume.timeline.filter((entry) => entry.action === "register"));
+    } else {
+      const nonce = `0x${randomBytes(32).toString("hex")}` as `0x${string}`;
+      agreementId = keccak256(
+        encodeAbiParameters(
+          [{ type: "address" }, { type: "address" }, { type: "address" }, { type: "bytes32" }, { type: "bytes32" }],
+          [addresses.payer, payeeAddress, addresses.verifier, clauseHash, nonce],
+        ),
+      );
+      const approve = await deps.chain.approveUsdc(deps.keys.payer, deps.chain.registry, units);
+      register = await deps.chain.registerAgreement(deps.keys.payer, {
+        agreementId,
+        payee: payeeAddress,
+        verifier: addresses.verifier,
+        policy: {
+          policyHash,
+          policyVersion,
+          termEpochs: TERM_EPOCHS,
+          agreementEnd,
+          flags: 1,
+          amounts: [units],
+        },
+      });
+      steps.push({
+        step: "register",
+        actor: "payer",
+        status: "done",
+        title: "The payer locks the money",
+        detail: `The clause becomes a one-stage agreement and ${formatUnits(units, 6)} USDC moves into the registry's escrow. From here the chain decides what may happen next.`,
+        txHash: register.hash,
+        data: {
+          approveTx: approve.hash,
+          registerTx: register.hash,
+          blockNumber: register.blockNumber,
+          escrowUsdc: formatUnits(units, 6),
+          payer: addresses.payer,
+        },
+      });
+      timeline.push({
+        at: new Date(clock()).toISOString(),
+        actor: "payer",
+        action: "register",
+        detail: `Registered the clause and escrowed ${formatUnits(units, 6)} USDC.`,
+        txHash: register.hash,
+      });
+
+      pack = await publishPack({
+        agreementId,
+        clause,
+        evidence,
         policyHash,
         policyVersion,
-        termEpochs: TERM_EPOCHS,
-        agreementEnd,
-        flags: 1,
-        amounts: [units],
-      },
-    });
-    steps.push({
-      step: "register",
-      actor: "payer",
-      status: "done",
-      title: "The payer locks the money",
-      detail: `The clause becomes a one-stage agreement and ${formatUnits(units, 6)} USDC moves into the registry's escrow. From here the chain decides what may happen next.`,
-      txHash: register.hash,
-      data: {
-        approveTx: approve.hash,
-        registerTx: register.hash,
-        blockNumber: register.blockNumber,
+        names: ["clause", "policy"],
+      });
+      steps.push({
+        step: "pack",
+        actor: "walrus",
+        status: pack.artifacts.every((artifact) => artifact.status === "stored") && pack.committed ? "done" : "pending",
+        title: "The agreement's documents are pinned",
+        detail: packDetail(pack),
+        data: { ...pack },
+      });
+      timeline.push({
+        at: new Date(clock()).toISOString(),
+        actor: "payer",
+        action: pack.committed ? "pack" : "pack-pending",
+        detail: pack.committed
+          ? `Committed the document pack ${pack.packHash} on Arc.`
+          : `The document pack ${pack.packHash} is not on chain yet: ${pack.commitReason ?? "unknown"}`,
+        ...(pack.commitTx ? { txHash: pack.commitTx } : {}),
+      });
+    }
+
+    // The payee's countersignature. A registry without `isAccepted` predates the gate, so the step is
+    // recorded pending with its reason instead of claiming a signature that never landed.
+    const enforced = await deps.chain.supportsAcceptance().catch(() => false);
+    const acceptance: AcceptanceRecord = args.resume?.acceptance ?? {
+      state: enforced ? "pending" : "unavailable",
+      enforced,
+      signer: payeeAddress,
+      termsHash: policyHash,
+      at: null,
+      txHash: null,
+      ...(enforced
+        ? {}
+        : {
+            reason:
+              "the deployed registry predates payee acceptance, so this agreement opened without a countersignature",
+          }),
+    };
+    acceptance.enforced = enforced;
+
+    if (args.awaitSignature) {
+      // Registered and funded, and nothing else: the payee has not signed, so the stage stays LOCKED
+      // and the rail cannot show a single later step as done.
+      steps.push({
+        step: "accept",
+        actor: "payee",
+        status: "pending",
+        title: "The payee countersigns the terms",
+        detail: enforced
+          ? `Waiting on the payee at ${payeeAddress}. No payee action can run until they sign.`
+          : (acceptance.reason ?? ""),
+        data: { status: "pending", signer: payeeAddress, termsHash: policyHash, payeeIsDemoParty: payeeIsServiceKey },
+      });
+      return {
+        ok: true,
+        runId: `demo_${randomBytes(6).toString("hex")}`,
+        chainId: deps.chain.chainId,
+        registry: deps.chain.registry,
+        explorer: deps.explorer,
+        agreementId,
+        actors: addresses,
+        clause,
+        evidence,
+        termsHash: policyHash,
+        acceptance,
+        awaitingAcceptance: true,
+        awaitingPayeeAction: false,
+        pack,
+        timeline,
+        evidenceHash,
+        policyHash,
+        policyVersion,
         escrowUsdc: formatUnits(units, 6),
-        payer: addresses.payer,
-      },
-    });
+        releaseBps: 0,
+        split: { releasedUsdc: "0", refundedUsdc: "0" },
+        verdict: null,
+        verdictHash: null,
+        eventId: null,
+        settled: false,
+        steps,
+        pending: [
+          {
+            step: "accept",
+            reason: enforced
+              ? "registered and funded; waiting on the payee's signature"
+              : (acceptance.reason ?? "acceptance is not enforced by this registry"),
+          },
+          {
+            step: "store",
+            reason:
+              "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
+          },
+        ],
+        durationMs: clock() - args.startedAt,
+      };
+    }
+
+    if (enforced) {
+      if (args.acceptedTxHash) {
+        // A caller-supplied "the payee signed" is a claim, and this is the read that settles it: the
+        // registry must show the acceptance before the run treats the terms as signed.
+        const onchain = await deps.chain.acceptedAt(agreementId);
+        if (onchain === 0) {
+          throw new DemoRefusal(
+            409,
+            "the registry shows no acceptance for this agreement; the payee's transaction either reverted or was not mined",
+            { agreementId, claimedTx: args.acceptedTxHash },
+          );
+        }
+      }
+      if (!args.acceptedTxHash && !payeeIsServiceKey) {
+        throw new DemoRefusal(
+          409,
+          `the counterparty at ${payeeAddress} has not signed, and this service holds no key for that address; send them the agreement link`,
+          { payee: payeeAddress },
+        );
+      }
+      const acceptTx =
+        args.acceptedTxHash ?? (await deps.chain.acceptAgreement(deps.keys.payee, agreementId, policyHash)).hash;
+      acceptance.state = "accepted";
+      acceptance.txHash = acceptTx;
+      acceptance.at = new Date(clock()).toISOString();
+      acceptance.reason = undefined;
+      steps.push({
+        step: "accept",
+        actor: "payee",
+        status: "done",
+        title: "The payee countersigns the terms",
+        detail: args.acceptedTxHash
+          ? "The payee signed from their own wallet. The transaction names the agreement and the terms hash the payer registered, and the registry checked that its sender is the payee."
+          : "The payee's own account signs the terms hash the payer registered. Until this landed, the registry refused every payee action on this agreement.",
+        txHash: acceptTx,
+        data: {
+          termsHash: policyHash,
+          signer: payeeAddress,
+          acceptedAt: acceptance.at,
+          sentByPayeeWallet: Boolean(args.acceptedTxHash),
+        },
+      });
+      timeline.push({
+        at: acceptance.at,
+        actor: "payee",
+        action: "accept",
+        detail: `Countersigned terms hash ${policyHash}.`,
+        txHash: acceptTx,
+      });
+    } else {
+      steps.push({
+        step: "accept",
+        actor: "payee",
+        status: "pending",
+        title: "The payee countersigns the terms",
+        detail: acceptance.reason ?? "",
+        data: { status: "pending", reason: acceptance.reason ?? "acceptance is not enforced by this registry" },
+      });
+    }
+
+    if (!payeeIsServiceKey) {
+      // Signed, and the rest is the counterparty's own work: opening the stage and submitting
+      // evidence are payee-only calls, so this service stops rather than failing one on their behalf.
+      return {
+        ok: true,
+        runId: `demo_${randomBytes(6).toString("hex")}`,
+        chainId: deps.chain.chainId,
+        registry: deps.chain.registry,
+        explorer: deps.explorer,
+        agreementId,
+        actors: { payer: addresses.payer, payee: payeeAddress, verifier: addresses.verifier },
+        clause,
+        evidence,
+        termsHash: policyHash,
+        acceptance,
+        awaitingAcceptance: false,
+        awaitingPayeeAction: true,
+        pack,
+        timeline,
+        evidenceHash,
+        policyHash,
+        policyVersion,
+        escrowUsdc: formatUnits(units, 6),
+        releaseBps: 0,
+        split: { releasedUsdc: "0", refundedUsdc: "0" },
+        verdict: null,
+        verdictHash: null,
+        eventId: null,
+        settled: false,
+        steps,
+        pending: [
+          {
+            step: "open",
+            reason: `the counterparty at ${payeeAddress} signs and submits from their own account; this service does not hold that key`,
+          },
+        ],
+        durationMs: clock() - args.startedAt,
+      };
+    }
 
     const open = await deps.chain.openStage(deps.keys.payee, agreementId, 0);
+    timeline.push({
+      at: new Date(clock()).toISOString(),
+      actor: "payee",
+      action: "open",
+      detail: "Opened the stage; the work starts here.",
+      txHash: open.hash,
+    });
     steps.push({
       step: "open",
       actor: "payee",
@@ -382,6 +852,13 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     });
 
     const submit = await deps.chain.submitEvidence(deps.keys.payee, agreementId, 0, evidenceHash, evidenceExpiresAt);
+    timeline.push({
+      at: new Date(clock()).toISOString(),
+      actor: "payee",
+      action: "submit",
+      detail: `Committed evidence hash ${evidenceHash}.`,
+      txHash: submit.hash,
+    });
     steps.push({
       step: "submit",
       actor: "payee",
@@ -399,16 +876,39 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       },
     });
 
+    // The evidence artifact joins the pack at submission: same collection, its own hash, its own
+    // status. A refusal here leaves the other two artifacts pinned and says which one is missing.
+    const evidencePack = await publishPack({
+      agreementId,
+      clause,
+      evidence,
+      policyHash,
+      policyVersion,
+      names: ["evidence"],
+    });
+    pack = {
+      ...pack,
+      artifacts: [
+        ...pack.artifacts.filter((a) => a.name !== "evidence"),
+        ...evidencePack.artifacts.filter((a) => a.name === "evidence"),
+      ],
+    };
+    const evidenceArtifact = pack.artifacts.find((artifact) => artifact.name === "evidence");
     steps.push({
       step: "store",
       actor: "walrus",
-      status: "pending",
-      title: "The sealed evidence would go to storage",
+      status: evidenceArtifact?.status === "stored" ? "done" : "pending",
+      title: "The evidence joins the document pack",
       detail:
-        "Walrus testnet writes are down, so this run passes the evidence to the juror inline instead of storing it. The step is shown as pending rather than pretended: no blob exists for this run.",
+        evidenceArtifact?.status === "stored"
+          ? `The evidence is stored at ${evidenceArtifact.blobId} in the same collection as the clause and the policy, so one pack hash reaches all three.`
+          : `The evidence was passed to the juror inline and its hash committed on Arc. The storage leg is pending: ${evidenceArtifact?.reason ?? "no reason reported"}. No blob is claimed for this run.`,
       data: {
-        status: "pending",
-        reason: "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
+        status: evidenceArtifact?.status ?? "pending",
+        blobId: evidenceArtifact?.blobId ?? null,
+        hash: evidenceArtifact?.hash ?? null,
+        sealed: evidenceArtifact?.sealed ?? true,
+        reason: evidenceArtifact?.reason ?? null,
       },
     });
 
@@ -579,6 +1079,15 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       }
     }
 
+    timeline.push({
+      at: new Date(clock()).toISOString(),
+      actor: "arc",
+      action: rejected ? "reject" : "settle",
+      detail: rejected
+        ? "The juror refused the proof; the stage reopened and the escrow stayed locked."
+        : `Released ${formatUnits(releasedUnits, 6)} USDC to the payee and returned ${formatUnits(refundedUnits, 6)} USDC to the payer.`,
+      txHash: settle.hash,
+    });
     steps.push({
       step: "settle",
       actor: "arc",
@@ -611,6 +1120,13 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       agreementId,
       actors: addresses,
       clause,
+      evidence,
+      termsHash: policy.hash,
+      acceptance,
+      awaitingAcceptance: false,
+      awaitingPayeeAction: false,
+      pack,
+      timeline,
       evidenceHash,
       policyHash: policy.hash,
       policyVersion: policy.version,
@@ -646,5 +1162,42 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     };
   };
 
-  return { run };
+  /**
+   * Finish an agreement that stopped awaiting its counterparty. The payee's acceptance is the first
+   * thing this does, and it is a real transaction from the payee's account (or the payee's own tx,
+   * passed in); everything after it is the same path a one-shot run takes.
+   */
+  const complete = async (
+    previous: DemoRunResult,
+    options: { acceptedTxHash?: `0x${string}` } = {},
+  ): Promise<DemoRunResult> => {
+    if (!previous.awaitingAcceptance) {
+      throw new DemoRefusal(409, "this agreement is not waiting on a signature", {
+        acceptance: previous.acceptance.state,
+      });
+    }
+    if (previous.acceptance.state === "declined") {
+      throw new DemoRefusal(409, "the payee declined this agreement; it cannot be started", {
+        acceptance: previous.acceptance.state,
+      });
+    }
+    if (deps.chain.chainId !== DEMO_CHAIN_ID) {
+      throw new DemoRefusal(403, "the demo runs on Arc testnet only (chain 5042002)", {
+        chainId: deps.chain.chainId,
+      });
+    }
+    const units = parseUnits(previous.escrowUsdc, 6);
+    const balance = await deps.chain.usdcBalance(addresses.payer);
+    assertEscrowAllowed({ total: units, payerBalance: balance, cap: maxEscrow });
+    return execute({
+      clause: previous.clause,
+      evidence: previous.evidence,
+      units,
+      startedAt: clock(),
+      resume: previous,
+      ...(options.acceptedTxHash ? { acceptedTxHash: options.acceptedTxHash } : {}),
+    });
+  };
+
+  return { run, complete };
 }

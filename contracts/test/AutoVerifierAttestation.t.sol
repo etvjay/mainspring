@@ -117,6 +117,8 @@ contract AutoVerifierAttestationTest is Test {
             })
         );
         vm.prank(payee);
+        registry.acceptAgreement(AGREEMENT_ID, POLICY_HASH);
+        vm.prank(payee);
         registry.openStage(AGREEMENT_ID, MILESTONE_ID);
         vm.prank(payee);
         registry.submitEvidence(AGREEMENT_ID, MILESTONE_ID, EVIDENCE_HASH, uint64(block.timestamp + 60 days));

@@ -102,6 +102,10 @@ contract GradedSettlementTest is Test {
     }
 
     function _submit(uint32 stageId, bytes32 evidenceHash) internal {
+        if (!registry.isAccepted(agreementId)) {
+            vm.prank(payee);
+            registry.acceptAgreement(agreementId, policyHash);
+        }
         vm.startPrank(payee);
         registry.openStage(agreementId, stageId);
         registry.submitEvidence(agreementId, stageId, evidenceHash, agreementEnd + 30 days);
@@ -333,6 +337,8 @@ contract GradedSettlementTest is Test {
         vm.stopPrank();
 
         bytes32 evidence = keccak256("evidence-round");
+        vm.prank(payee);
+        registry.acceptAgreement(id2, policyHash);
         vm.startPrank(payee);
         registry.openStage(id2, 0);
         registry.submitEvidence(id2, 0, evidence, agreementEnd + 30 days);

@@ -2115,3 +2115,118 @@ button.wiz-step:not(:disabled):hover {
     animation: none;
   }
 }
+
+/* Step one: paste is a first-class affordance, examples are a shortcut below it. */
+.paste {
+  margin-top: 1.1rem;
+  padding: 0.9rem 1rem 1rem;
+  border-radius: var(--shell-radius-sm);
+  border: 1px dashed var(--shell-line);
+  background: var(--shell-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.paste-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.ta--clause {
+  min-height: 12rem;
+}
+
+.examples {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* What goes on chain and what stays sealed. */
+.disclose {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+}
+
+.disclose-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "tag label" "tag detail";
+  gap: 0.1rem 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--shell-radius-sm);
+  border: 1px solid var(--shell-line);
+  background: var(--shell-inset);
+}
+
+.disclose-row dt {
+  grid-area: label;
+  font-size: 0.78rem;
+  color: var(--color-tusk);
+}
+
+.disclose-row dd {
+  grid-area: detail;
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--color-ink-400);
+  text-wrap: pretty;
+}
+
+.disclose-tag {
+  grid-area: tag;
+  align-self: start;
+  font-family: var(--font-code);
+  font-size: 0.5rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.34rem;
+  border-radius: 4px;
+  border: 1px solid var(--shell-line);
+  color: var(--color-ink-400);
+  margin-top: 0.15rem;
+}
+
+.disclose-row[data-state="sealed"] .disclose-tag {
+  color: rgba(152, 239, 228, 0.9);
+  border-color: rgba(152, 239, 228, 0.3);
+  background: rgba(152, 239, 228, 0.06);
+}
+
+/* The counterparty panel on the agreement page. */
+.counterparty {
+  border-color: rgba(152, 239, 228, 0.22);
+}
+
+.counterparty[data-counterparty="pending"] {
+  box-shadow: 0 0 0 1px rgba(152, 239, 228, 0.06) inset;
+}
+
+.counterparty--focus {
+  animation: counterparty-focus 1.6s var(--ease-out);
+}
+
+@keyframes counterparty-focus {
+  from {
+    box-shadow: 0 0 0 3px rgba(152, 239, 228, 0.22);
+  }
+  to {
+    box-shadow: 0 0 0 0 rgba(152, 239, 228, 0);
+  }
+}
+
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--shell-line);
+}

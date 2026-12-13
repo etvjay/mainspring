@@ -184,6 +184,26 @@ export class MorseStore {
     );
   }
 
+  /**
+   * Publish one artifact of an agreement's document pack: the clause, the compiled policy, or the
+   * evidence. Same collection as the evidence, so one reader path reaches all three.
+   */
+  async publishDocument(
+    args: { agreementId: string; artifact: string; bytes: Uint8Array; contentType: string; epochs: number },
+    options: Omit<MorseWriteOptions, "epochs"> = {},
+  ): Promise<MorseWrite> {
+    return this.publish(
+      {
+        name: `${args.agreementId}:${args.artifact}`,
+        bytes: args.bytes,
+        contentType: args.contentType,
+        collection: this.evidenceCollection,
+        epochs: args.epochs,
+      },
+      options,
+    );
+  }
+
   /** One bounded retry loop over `addEntryFromBytes`, for any collection. */
   async publish(
     request: {

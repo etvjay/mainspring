@@ -130,6 +130,43 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   },
   {
     "type": "function",
+    "name": "acceptAgreement",
+    "inputs": [
+      {
+        "name": "agreementId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "termsHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "acceptedAt",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "actionSequence",
     "inputs": [
       {
@@ -338,6 +375,24 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   },
   {
     "type": "function",
+    "name": "commitDocumentPack",
+    "inputs": [
+      {
+        "name": "agreementId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "packHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "completedAt",
     "inputs": [
       {
@@ -351,6 +406,25 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "documentPack",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "stateMutability": "view"
@@ -374,6 +448,25 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
     "inputs": [
       {
         "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "isAccepted",
+    "inputs": [
+      {
+        "name": "agreementId",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -629,6 +722,37 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   },
   {
     "type": "event",
+    "name": "AgreementAccepted",
+    "inputs": [
+      {
+        "name": "agreementId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "payee",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "termsHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "AgreementCompleted",
     "inputs": [
       {
@@ -715,6 +839,31 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DocumentPackCommitted",
+    "inputs": [
+      {
+        "name": "agreementId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "packHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "timestamp",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -937,6 +1086,16 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   },
   {
     "type": "error",
+    "name": "AlreadyAccepted",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "AlreadyCommitted",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "BadPolicy",
     "inputs": []
   },
@@ -972,7 +1131,17 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   },
   {
     "type": "error",
+    "name": "NotAccepted",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotPayee",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotPayer",
     "inputs": []
   },
   {
@@ -993,6 +1162,11 @@ export const REACTIVE_EVENT_REGISTRY_ABI = [
   {
     "type": "error",
     "name": "TermTooLong",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TermsMismatch",
     "inputs": []
   },
   {

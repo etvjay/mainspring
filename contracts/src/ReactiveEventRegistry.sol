@@ -121,6 +121,13 @@ contract ReactiveEventRegistry {
     mapping(bytes32 => uint32) public settledStages;
     /// @dev Unix seconds at which the final stage settled; 0 while the agreement is in flight.
     mapping(bytes32 => uint64) public completedAt;
+    /// @dev Unix seconds at which the payee countersigned the registered terms; 0 until then. Kept
+    ///      outside `Agreement` so the public `agreements(id)` getter keeps the tuple earlier
+    ///      consumers decode.
+    mapping(bytes32 => uint64) public acceptedAt;
+    /// @dev Commitment to the agreement's document pack: the original clause, the compiled policy and
+    ///      the evidence, each hashed and folded into one bytes32. Zero until the payer commits it.
+    mapping(bytes32 => bytes32) public documentPack;
 
     event AgreementRegistered(
         bytes32 indexed agreementId,
@@ -136,6 +143,11 @@ contract ReactiveEventRegistry {
         uint256 totalEscrow
     );
     event StageOpened(bytes32 indexed agreementId, uint32 indexed stageId);
+    /// @dev The payee's countersignature: the terms hash is the one the payer registered, and the
+    ///      signer is the payee's own account. Emitted once per agreement.
+    event AgreementAccepted(bytes32 indexed agreementId, address indexed payee, bytes32 termsHash, uint64 timestamp);
+    /// @dev The door from the chain to every document an agreement is made of.
+    event DocumentPackCommitted(bytes32 indexed agreementId, bytes32 packHash, uint64 timestamp);
     event EvidenceSubmitted(
         bytes32 indexed agreementId,
         uint32 indexed stageId,
@@ -179,6 +191,11 @@ contract ReactiveEventRegistry {
 
     error NotVerifier();
     error NotPayee();
+    error NotAccepted();
+    error NotPayer();
+    error AlreadyCommitted();
+    error AlreadyAccepted();
+    error TermsMismatch();
     error BadState();
     error BadPolicy();
     error StaleAttestation();
@@ -255,9 +272,45 @@ contract ReactiveEventRegistry {
         );
     }
 
+    /// @notice The payee countersigns the terms the payer registered.
+    /// @dev The acceptance is the payee's own transaction, so `msg.sender` is the signature: no
+    ///      third party can consent on the payee's behalf. `termsHash` is the value the caller
+    ///      believes it is signing, and it is checked against `a.policyHash` read from storage — a
+    ///      caller cannot accept terms that were never registered, and cannot accept a clause the
+    ///      payer changed afterwards, because the policy hash is frozen at registration.
+    ///      Every payee action is gated on this: `openStage` refuses until it lands.
+    function acceptAgreement(bytes32 agreementId, bytes32 termsHash) external {
+        Agreement storage a = agreements[agreementId];
+        if (a.payer == address(0)) revert BadState();
+        if (msg.sender != a.payee) revert NotPayee();
+        if (acceptedAt[agreementId] != 0) revert AlreadyAccepted();
+        if (termsHash != a.policyHash) revert TermsMismatch();
+        uint64 at = uint64(block.timestamp);
+        acceptedAt[agreementId] = at;
+        emit AgreementAccepted(agreementId, msg.sender, termsHash, at);
+    }
+
+    /// @notice Commits the hash of the agreement's document pack.
+    /// @dev Only the payer may commit, and only once. The pack hash covers the clause, the compiled
+    ///      policy and the evidence by their individual hashes, so the chain names one value a reader
+    ///      can walk from to each document.
+    function commitDocumentPack(bytes32 agreementId, bytes32 packHash) external {
+        Agreement storage a = agreements[agreementId];
+        if (msg.sender != a.payer) revert NotPayer();
+        if (documentPack[agreementId] != bytes32(0)) revert AlreadyCommitted();
+        documentPack[agreementId] = packHash;
+        emit DocumentPackCommitted(agreementId, packHash, uint64(block.timestamp));
+    }
+
+    /// @notice Whether the payee has countersigned this agreement's registered terms.
+    function isAccepted(bytes32 agreementId) external view returns (bool) {
+        return acceptedAt[agreementId] != 0;
+    }
+
     function openStage(bytes32 agreementId, uint32 stageId) external {
         Agreement storage a = agreements[agreementId];
         if (msg.sender != a.payee) revert NotPayee();
+        if (acceptedAt[agreementId] == 0) revert NotAccepted();
         Stage storage s = stages[agreementId][stageId];
         if (s.state != State.LOCKED) revert BadState();
         s.state = State.OPEN;

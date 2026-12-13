@@ -34,6 +34,10 @@ contract ReactiveEventRegistryTest is Test {
 
     event AgreementCompleted(bytes32 indexed agreementId, uint64 timestamp);
 
+    event AgreementAccepted(bytes32 indexed agreementId, address indexed payee, bytes32 termsHash, uint64 timestamp);
+
+    event DocumentPackCommitted(bytes32 indexed agreementId, bytes32 packHash, uint64 timestamp);
+
     event ExecutionReceipt(
         bytes32 indexed agreementId,
         uint32 indexed stageId,
@@ -89,7 +93,15 @@ contract ReactiveEventRegistryTest is Test {
         registry.registerAgreement(invoiceId, payee, verifier, _policy(amounts, RELEASE));
     }
 
+    /// The payee countersigns the registered terms. Every payee action is gated on this.
+    function _accept(bytes32 id) internal {
+        if (registry.isAccepted(id)) return;
+        vm.prank(payee);
+        registry.acceptAgreement(id, policyHash);
+    }
+
     function _submit(bytes32 id, uint32 stageId, bytes32 evidenceHash) internal {
+        _accept(id);
         vm.startPrank(payee);
         registry.openStage(id, stageId);
         registry.submitEvidence(id, stageId, evidenceHash, agreementEnd + 30 days);
@@ -300,6 +312,7 @@ contract ReactiveEventRegistryTest is Test {
 
     function testRejectsShortEvidenceExpiry() public {
         _registerTwoStage();
+        _accept(agreementId);
         vm.startPrank(payee);
         registry.openStage(agreementId, 0);
         vm.expectRevert(ReactiveEventRegistry.EvidenceExpiryTooShort.selector);
@@ -496,6 +509,7 @@ contract ReactiveEventRegistryTest is Test {
 
     function testRejectsDoubleOpen() public {
         _registerTwoStage();
+        _accept(agreementId);
         vm.startPrank(payee);
         registry.openStage(agreementId, 0);
         vm.expectRevert(ReactiveEventRegistry.BadState.selector);
@@ -508,6 +522,103 @@ contract ReactiveEventRegistryTest is Test {
         vm.prank(outsider);
         vm.expectRevert(ReactiveEventRegistry.NotPayee.selector);
         registry.openStage(agreementId, 0);
+    }
+
+    /// The payee countersigns the terms the payer registered, and only then may the stage open.
+    function testPayeeAcceptsRegisteredTermsAndThenOpens() public {
+        _registerTwoStage();
+        assertFalse(registry.isAccepted(agreementId));
+
+        vm.expectEmit(true, true, false, true, address(registry));
+        emit AgreementAccepted(agreementId, payee, policyHash, uint64(block.timestamp));
+        vm.prank(payee);
+        registry.acceptAgreement(agreementId, policyHash);
+
+        assertTrue(registry.isAccepted(agreementId));
+        assertEq(registry.acceptedAt(agreementId), uint64(block.timestamp));
+
+        vm.prank(payee);
+        registry.openStage(agreementId, 0);
+        assertEq(uint8(_stageState(agreementId, 0)), uint8(ReactiveEventRegistry.State.OPEN));
+    }
+
+    /// The signature is the payee's own account: the payer cannot consent for them.
+    function testPayerCannotAccept() public {
+        _registerTwoStage();
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.NotPayee.selector);
+        registry.acceptAgreement(agreementId, policyHash);
+        assertFalse(registry.isAccepted(agreementId));
+    }
+
+    /// An outsider cannot countersign either, and accepting for someone else leaves the flag clear.
+    function testOutsiderCannotAccept() public {
+        _registerTwoStage();
+        vm.prank(outsider);
+        vm.expectRevert(ReactiveEventRegistry.NotPayee.selector);
+        registry.acceptAgreement(agreementId, policyHash);
+        assertFalse(registry.isAccepted(agreementId));
+    }
+
+    /// The terms hash must be the one in storage: a caller cannot accept a clause nobody registered.
+    function testAcceptRejectsWrongTermsHash() public {
+        _registerTwoStage();
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.TermsMismatch.selector);
+        registry.acceptAgreement(agreementId, keccak256("policy:v1-amended"));
+        assertFalse(registry.isAccepted(agreementId));
+    }
+
+    /// No payee action can precede the countersignature.
+    function testOpenBeforeAcceptanceReverts() public {
+        _registerTwoStage();
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.NotAccepted.selector);
+        registry.openStage(agreementId, 0);
+        assertEq(uint8(_stageState(agreementId, 0)), uint8(ReactiveEventRegistry.State.LOCKED));
+    }
+
+    /// Acceptance is once: a second call cannot move the recorded instant.
+    function testAcceptTwiceReverts() public {
+        _registerTwoStage();
+        vm.prank(payee);
+        registry.acceptAgreement(agreementId, policyHash);
+        uint64 first = registry.acceptedAt(agreementId);
+        vm.warp(block.timestamp + 1 hours);
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.AlreadyAccepted.selector);
+        registry.acceptAgreement(agreementId, policyHash);
+        assertEq(registry.acceptedAt(agreementId), first);
+    }
+
+    /// An agreement that was never registered has no terms to accept.
+    function testAcceptUnknownAgreementReverts() public {
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.BadState.selector);
+        registry.acceptAgreement(keccak256("NEVER-REGISTERED"), policyHash);
+    }
+
+    /// The pack hash is the chain's door to the documents: the payer commits it once.
+    function testPayerCommitsTheDocumentPackOnce() public {
+        _registerTwoStage();
+        bytes32 packHash = keccak256("pack:v1");
+        vm.expectEmit(true, false, false, true, address(registry));
+        emit DocumentPackCommitted(agreementId, packHash, uint64(block.timestamp));
+        vm.prank(payer);
+        registry.commitDocumentPack(agreementId, packHash);
+        assertEq(registry.documentPack(agreementId), packHash);
+
+        vm.prank(payer);
+        vm.expectRevert(ReactiveEventRegistry.AlreadyCommitted.selector);
+        registry.commitDocumentPack(agreementId, keccak256("pack:v2"));
+    }
+
+    /// The payee, or anyone else, cannot name the documents.
+    function testOnlyPayerCommitsTheDocumentPack() public {
+        _registerTwoStage();
+        vm.prank(payee);
+        vm.expectRevert(ReactiveEventRegistry.NotPayer.selector);
+        registry.commitDocumentPack(agreementId, keccak256("pack:forged"));
     }
 
     function testEscrowTransferFailureReverts() public {
@@ -535,6 +646,8 @@ contract ReactiveEventRegistryTest is Test {
         broker.registerAgreement(agreementId, payee, verifier, _policy(amounts, RELEASE));
 
         bytes32 evidence = keccak256("a0");
+        vm.prank(payee);
+        broker.acceptAgreement(agreementId, policyHash);
         vm.startPrank(payee);
         broker.openStage(agreementId, 0);
         broker.submitEvidence(agreementId, 0, evidence, agreementEnd + 30 days);
@@ -564,6 +677,7 @@ contract ReactiveEventRegistryTest is Test {
         vm.prank(payer);
         registry.registerAgreement(agreementId, payee, verifier, p);
 
+        _accept(agreementId);
         vm.startPrank(payee);
         registry.openStage(agreementId, 0);
         vm.expectRevert(ReactiveEventRegistry.EvidenceExpiryTooShort.selector);
@@ -617,6 +731,7 @@ contract ReactiveEventRegistryTest is Test {
 
     function testRejectsAttestationOnUnsubmittedStage() public {
         _registerTwoStage();
+        _accept(agreementId);
         vm.prank(payee);
         registry.openStage(agreementId, 0);
         uint64 deadline = uint64(block.timestamp + 1 hours);

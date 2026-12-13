@@ -15,6 +15,8 @@ export interface RecentAgreement {
   releasedUsdc: string;
   refundedUsdc: string;
   createdAt: string;
+  /** True when the run stopped waiting for the counterparty's signature. */
+  awaitingAcceptance?: boolean;
 }
 
 const KEY = "mainspring.recent.v1";
