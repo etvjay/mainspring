@@ -45,6 +45,9 @@ assertRegularSecretFile(keyFile, {
 const keypair = Ed25519Keypair.fromSecretKey(readFileSync(keyFile, "utf8").trim());
 const writer = keypair.toSuiAddress();
 
+const packageId = config.sui.packageId;
+if (!packageId) throw new Error("SEAL_PACKAGE_ID is not configured; the ciphertext names the package it was sealed under");
+
 const blobId = arg("blob") ?? DEFAULT_BLOB;
 const identity = (arg("identity") ?? PROVE_IDENTITY) as string;
 const commitment = toBytes(keccak256(toBytes(identity)));
@@ -56,7 +59,7 @@ const balance = await seal.suiClient.core.getBalance({ owner: writer });
 const policyCost = async (): Promise<{ dryRunMist: number; budget: bigint }> => {
   const tx = new Transaction();
   tx.moveCall({
-    target: `${config.sui.packageId}::policy::new_policy`,
+    target: `${packageId}::policy::new_policy`,
     arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", [writer])],
   });
   tx.setGasBudget(120_000_000n);
@@ -103,7 +106,7 @@ if (BigInt(dryRunMist) + 100_000n > spendable) {
 
 const tx = new Transaction();
 tx.moveCall({
-  target: `${config.sui.packageId}::policy::new_policy`,
+  target: `${packageId}::policy::new_policy`,
   arguments: [tx.pure.vector("u8", Array.from(commitment)), tx.pure.vector("address", [writer])],
 });
 tx.setGasBudget(budget);
@@ -117,9 +120,10 @@ const created = (await seal.suiClient.core.signAndExecuteTransaction({
     effects?: { changedObjects?: Array<{ objectId: string; idOperation?: string; outputOwner?: { $kind?: string } }> };
   };
 };
-const policyObjectId = created.Transaction?.effects?.changedObjects?.find(
-  (object) => object.outputOwner?.$kind === "Shared" && object.idOperation === "Created",
-)?.objectId;
+const policyObjectId: string =
+  created.Transaction?.effects?.changedObjects?.find(
+    (object) => object.outputOwner?.$kind === "Shared" && object.idOperation === "Created",
+  )?.objectId ?? "";
 if (!policyObjectId) throw new Error("the policy transaction produced no shared EvidencePolicy object");
 
 const response = await fetch(`${config.storage.aggregator}/v1/blobs/${blobId}`);
@@ -128,7 +132,7 @@ const ciphertext = new Uint8Array(await response.arrayBuffer());
 const recovered = await seal.decrypt({
   principalAddress: writer,
   encryptedObject: ciphertext,
-  packageId: config.sui.packageId,
+  packageId,
   commitment,
   policyObjectId,
   keypair,
