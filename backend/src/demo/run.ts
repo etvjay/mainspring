@@ -65,6 +65,33 @@ export interface AcceptanceRecord {
 }
 
 /** One artifact of the document pack, as this service managed to store it. */
+/**
+ * The pack a resumed run continues from: the record this service kept, restored whole — the committed
+ * hash, its transaction and every artifact with its blob id, storage and read url.
+ *
+ * A record that does not carry the pack says so. It must never answer with zeros: a zero hash reads as
+ * "committed to nothing" on a run whose commitment is already on chain.
+ */
+function resumePack(kept: DocumentPackStatus | undefined): DocumentPackStatus {
+  if (!kept) {
+    return {
+      version: PACK_VERSION,
+      packHash: null,
+      reason:
+        "this service did not keep the pack for that run, so the pack hash is unknown here; the commitment is on Arc in the DocumentPackCommitted event",
+      committed: false,
+      commitTx: null,
+      commitReason: null,
+      artifacts: [],
+    };
+  }
+  return {
+    ...kept,
+    reason: kept.packHash ? null : (kept.reason ?? "the recorded run did not carry a pack hash"),
+    artifacts: kept.artifacts.map((artifact) => ({ ...artifact })),
+  };
+}
+
 /** An artifact the pack publishes later, with the evidence, rather than in this step. */
 const DEFERRED_TO_EVIDENCE = "stored with the evidence submission";
 
@@ -112,7 +139,10 @@ export interface PackArtifactStatus {
 /** The pack, its chain commitment, and exactly which artifacts are pinned. */
 export interface DocumentPackStatus {
   version: number;
-  packHash: `0x${string}`;
+  /** The committed pack hash, or `null` when the record does not carry it — never a zero hash. */
+  packHash: `0x${string}` | null;
+  /** Why `packHash` is unknown, when it is. Null when the hash is known. */
+  reason: string | null;
   committed: boolean;
   commitTx: `0x${string}` | null;
   commitReason: string | null;
@@ -521,7 +551,15 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       commitReason = describeError(error);
     }
 
-    return { version: PACK_VERSION, packHash: built.packHash, committed, commitTx, commitReason, artifacts };
+    return {
+      version: PACK_VERSION,
+      packHash: built.packHash,
+      reason: null,
+      committed,
+      commitTx,
+      commitReason,
+      artifacts,
+    };
   };
 
   const packDetail = (status: DocumentPackStatus): string => {
@@ -624,7 +662,8 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
     let agreementId: `0x${string}`;
     let pack: DocumentPackStatus = {
       version: PACK_VERSION,
-      packHash: `0x${"0".repeat(64)}`,
+      packHash: null,
+      reason: null,
       committed: false,
       commitTx: null,
       commitReason: null,
@@ -636,6 +675,10 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
       // A continued run keeps the registration it already has: re-registering would revert on the
       // duplicate agreement id, and re-approving would move money for a second time.
       agreementId = args.resume.agreementId;
+      // And it keeps the pack it already committed. Rebuilding the pack from the one artifact this call
+      // writes produced a zero pack hash and a pack naming neither the clause nor the policy, on a run
+      // whose pack was committed on Arc.
+      pack = resumePack(args.resume.pack);
       const previous = args.resume.steps.find((entry) => entry.step === "register");
       register = {
         hash: String(previous?.data?.registerTx ?? `0x${"0".repeat(64)}`) as `0x${string}`,
@@ -714,7 +757,7 @@ export function createDemoRunner(deps: DemoRunnerDeps, options: DemoRunnerOption
         action: pack.committed ? "pack" : "pack-pending",
         detail: pack.committed
           ? `Committed the document pack ${pack.packHash} on Arc.`
-          : `The document pack ${pack.packHash} is not on chain yet: ${pack.commitReason ?? "unknown"}`,
+          : `The document pack ${pack.packHash ?? "(hash unknown)"} is not on chain yet: ${pack.commitReason ?? "unknown"}`,
         ...(pack.commitTx ? { txHash: pack.commitTx } : {}),
       });
     }
