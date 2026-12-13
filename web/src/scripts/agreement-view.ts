@@ -18,7 +18,7 @@ import { counterpartyLink, sendAcceptance } from "../lib/acceptance";
 import { loadRecent } from "../lib/runs";
 import { walletStore } from "../lib/wallet-store";
 import { bpsPercent, money, shortHex } from "../lib/format";
-import { agreementPath, withBase } from "../lib/url";
+import { withBase } from "../lib/url";
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -535,7 +535,10 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
   }
 
   // A reader arriving from a link should be able to copy the canonical address for this agreement.
-  if (agreementPath(run.agreementId) !== location.pathname) {
-    history.replaceState(null, "", agreementPath(run.agreementId));
+  // The id is compared, not the whole URL: a `?sign=1` link keeps its parameter.
+  if (new URLSearchParams(location.search).get("id") !== run.agreementId.toLowerCase()) {
+    const params = new URLSearchParams(location.search);
+    params.set("id", run.agreementId.toLowerCase());
+    history.replaceState(null, "", `${withBase("/app/a/")}?${params.toString()}`);
   }
 }

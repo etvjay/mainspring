@@ -35,7 +35,7 @@ export function apiBaseFor(network: NetworkName): string | null {
  * `/health` at runtime and only shows this when that read fails. Mainnet has no compiled fallback: an
  * address there is the owner's deployment and is only ever read from the service.
  */
-export const REGISTRY_FALLBACK = "0x2d5fc950ebf9979e45cda6207af471df22c26089";
+export const REGISTRY_FALLBACK: string = NETWORKS.testnet.registry.address;
 export const REGISTRY_FALLBACK_MAINNET = NETWORKS.mainnet.registry.address;
 
 /** The testnet view, kept for the committed record and for callers that never leave testnet. */

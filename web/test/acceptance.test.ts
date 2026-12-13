@@ -27,11 +27,20 @@ describe("the countersignature calldata", () => {
 describe("the counterparty link", () => {
   it("opens the agreement on the signing panel, with the site's base path", () => {
     expect(counterpartyLink("https://example.com", "/mainspring/", AGREEMENT)).toBe(
-      `https://example.com/mainspring/app/a/${AGREEMENT}?sign=1`,
+      `https://example.com/mainspring/app/a/?id=${AGREEMENT}&sign=1`,
     );
   });
 
   it("does not double the slash when the base is empty or trailing", () => {
-    expect(counterpartyLink("https://example.com/", "/", AGREEMENT)).toBe(`https://example.com/app/a/${AGREEMENT}?sign=1`);
+    expect(counterpartyLink("https://example.com/", "/", AGREEMENT)).toBe(
+      `https://example.com/app/a/?id=${AGREEMENT}&sign=1`,
+    );
+  });
+
+  it("names the agreement in a query the static host serves, not a path it does not", () => {
+    const url = new URL(counterpartyLink("https://example.com", "/mainspring/", AGREEMENT));
+    expect(url.pathname).toBe("/mainspring/app/a/");
+    expect(url.searchParams.get("id")).toBe(AGREEMENT);
+    expect(url.searchParams.get("sign")).toBe("1");
   });
 });

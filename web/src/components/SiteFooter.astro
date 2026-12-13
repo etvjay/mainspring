@@ -68,7 +68,7 @@ const icons: Record<string, string> = {
   <div class="container-page footer-body">
     <div class="footer-identity">
       <p class="identity-title">{meta.title}</p>
-      <p class="identity-line">{meta.line}</p>
+      <p class="identity-line" data-chain-tag>{meta.line}</p>
       <p class="identity-registry">
         <span class="identity-key">{meta.registryLabel}</span>
         <a class="identity-value" data-registry="full" data-registry-href={ARC.explorer + "/address/"} href={ARC.explorer + "/address/" + ARC.registry}
@@ -76,8 +76,8 @@ const icons: Record<string, string> = {
       </p>
 
       <p class="footer-status">
-        <span class="status-dot" aria-hidden="true"></span>
-        <a href={status.href}>{status.label}</a>
+        <span class="status-dot" aria-hidden="true" data-status-dot></span>
+        <a href={status.href} data-status-label>{status.label}</a>
       </p>
 
       <ul class="footer-social">
@@ -243,18 +243,15 @@ const icons: Record<string, string> = {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--color-mint);
-    box-shadow: 0 0 10px rgba(152, 239, 228, 0.35);
-    animation: status-breathe 3.6s ease-in-out infinite alternate;
+    background: var(--color-ink-450);
   }
 
-  @keyframes status-breathe {
-    from {
-      opacity: 0.55;
-    }
-    to {
-      opacity: 1;
-    }
+  .status-dot[data-state="up"] {
+    background: var(--color-mint);
+  }
+
+  .status-dot[data-state="down"] {
+    background: var(--color-yellow);
   }
 
   .footer-social {
@@ -331,17 +328,13 @@ const icons: Record<string, string> = {
     color: var(--color-ink-400);
   }
 
-  .base-note {
-    color: var(--color-ink-300);
-  }
-
   .base-legal {
     margin-left: auto;
     font-family: var(--font-code);
     font-size: 0.625rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--color-ink-300);
+    color: var(--color-ink-400);
   }
 
   @media (min-width: 760px) {
