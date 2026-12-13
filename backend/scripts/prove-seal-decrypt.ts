@@ -46,7 +46,8 @@ const keypair = Ed25519Keypair.fromSecretKey(readFileSync(keyFile, "utf8").trim(
 const writer = keypair.toSuiAddress();
 
 const packageId = config.sui.packageId;
-if (!packageId) throw new Error("SEAL_PACKAGE_ID is not configured; the ciphertext names the package it was sealed under");
+if (!packageId)
+  throw new Error("SEAL_PACKAGE_ID is not configured; the ciphertext names the package it was sealed under");
 
 const blobId = arg("blob") ?? DEFAULT_BLOB;
 const identity = (arg("identity") ?? PROVE_IDENTITY) as string;
