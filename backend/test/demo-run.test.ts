@@ -264,6 +264,19 @@ describe("the demo runner", () => {
     await expect(r.run({ clause: CLAUSE, evidence: EVIDENCE }, { ip: "8.8.8.8" })).resolves.toBeTruthy();
   });
 
+  it("records the counterparty the agreement names, not the service's payee", async () => {
+    // The acceptance endpoint checks a signature against the run's payee. Recording the service's own
+    // address here would refuse the very wallet the agreement names, after it had already signed.
+    const { runner: r } = runner();
+    const visitor = "0x0163A6CaBf8a1Cff60c1bEfBD2b23A193399b6D5" as const;
+    const waiting = await r.run(
+      { clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true, payee: visitor },
+      { ip: "1.2.3.4" },
+    );
+    expect(waiting.actors.payee).toBe(visitor);
+    expect(waiting.acceptance.signer).toBe(visitor);
+  });
+
   it("stops after funding when asked to wait for the counterparty", async () => {
     const { runner: r, record } = runner();
     const waiting = await r.run({ clause: CLAUSE, evidence: EVIDENCE, awaitSignature: true }, { ip: "1.2.3.4" });

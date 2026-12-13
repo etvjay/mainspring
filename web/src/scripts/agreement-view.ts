@@ -471,13 +471,19 @@ export async function mountAgreement(root: HTMLElement): Promise<void> {
 
   summaryBox.replaceChildren(...summaryCard(run).childNodes);
 
-  const panelCard = counterpartyPanel(run, () => {
-    window.location.reload();
-  });
-  if (counterpartyBox) {
-    if (panelCard) counterpartyBox.replaceChildren(panelCard);
+  // The panel's whole job is to say who may sign, which depends on the wallet. A wallet that is
+  // still restoring when this page mounts would otherwise leave the payee looking at "no wallet is
+  // connected" on the one link that exists to be signed, so it is rebuilt whenever the wallet speaks.
+  const paintCounterparty = (): void => {
+    if (!counterpartyBox) return;
+    const card = counterpartyPanel(run as WatchRun, () => {
+      window.location.reload();
+    });
+    if (card) counterpartyBox.replaceChildren(card);
     else counterpartyBox.replaceChildren();
-  }
+  };
+  paintCounterparty();
+  walletStore.subscribe(paintCounterparty);
 
   let active = 0;
   const paint = (): void => {
