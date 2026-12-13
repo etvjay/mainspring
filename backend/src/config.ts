@@ -24,6 +24,33 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
 
+/** The two Walrus/Sui networks this service distinguishes. */
+export type SuiNetwork = "mainnet" | "testnet";
+
+/**
+ * The network the storage leg writes to.
+ *
+ * Writes moved to Walrus **mainnet** while Seal's policy package stays on Sui **testnet**, so this is
+ * deliberately independent of `sui.network`. `STORAGE_NETWORK=testnet` restores the single-network
+ * behaviour exactly (relay, aggregator, timeouts and all). Anything else is refused at boot: a typo that
+ * quietly resolved to a guess would write bytes to a chain nobody chose.
+ */
+export function storageNetwork(raw: string | undefined): SuiNetwork {
+  const value = (raw ?? "").trim().toLowerCase();
+  if (!value) return "mainnet";
+  if (value === "mainnet" || value === "testnet") return value;
+  throw new Error(`STORAGE_NETWORK must be "mainnet" or "testnet" (got "${raw}")`);
+}
+
+const suiRpc = process.env.SUI_RPC ?? "https://fullnode.testnet.sui.io:443";
+const walrusAggregator = process.env.WALRUS_AGGREGATOR ?? "https://aggregator.walrus-testnet.walrus.space";
+const walrusRelay = process.env.WALRUS_RELAY ?? "https://upload-relay.testnet.walrus.space";
+const walrusWriteTimeoutMs = positiveInt(process.env.WALRUS_WRITE_TIMEOUT_MS, 240_000);
+/** The mainnet upload relay, measured at 10.2s for a small blob from the API's machine. */
+const MAINNET_UPLOAD_RELAY = "https://upload-relay.mainnet.walrus.space";
+const storageNet = storageNetwork(process.env.STORAGE_NETWORK);
+const storageOnMainnet = storageNet === "mainnet";
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   /**
@@ -53,14 +80,46 @@ export const config = {
     /** Arc's mempool rejects anything under 20 Gwei; 30 Gwei keeps headroom. */
     maxFeePerGas: 30_000_000_000n,
   },
+  /**
+   * The Seal leg: threshold decryption runs `seal_approve` against a **testnet** policy package, so the
+   * client that reads Seal objects and key servers stays on testnet whatever the storage network is.
+   */
   sui: {
-    network: "testnet",
-    rpc: process.env.SUI_RPC ?? "https://fullnode.testnet.sui.io:443",
+    network: "testnet" as SuiNetwork,
+    rpc: suiRpc,
     packageId: process.env.SEAL_PACKAGE_ID ?? "0x9b5adb9c0d9ec20944014ebdf07eb7915a1471122c7a2c5b41574c2ce54e2af0",
   },
+  /**
+   * The storage leg: its own network, node, aggregator and writer key. Every byte this service stores —
+   * pack artifacts, the sealed evidence ciphertext, execution receipts — goes through a client built
+   * from this block, never through the Seal client. Mainnet has its own upload relay, which measured
+   * 10.2s for a small blob against 27.8s direct-to-node, and direct writes failed on one shard set
+   * entirely; `STORAGE_RELAY=` selects the direct path.
+   */
+  storage: {
+    network: storageNet,
+    rpc: process.env.STORAGE_SUI_RPC ?? (storageOnMainnet ? "https://fullnode.mainnet.sui.io:443" : suiRpc),
+    aggregator:
+      process.env.STORAGE_AGGREGATOR ??
+      (storageOnMainnet ? "https://aggregator.walrus-mainnet.walrus.space" : walrusAggregator),
+    /** A host means the upload relay; empty means direct-to-storage-node writes. */
+    relay: process.env.STORAGE_RELAY ?? (storageOnMainnet ? MAINNET_UPLOAD_RELAY : walrusRelay),
+    writeTimeoutMs: positiveInt(
+      process.env.STORAGE_WRITE_TIMEOUT_MS,
+      storageOnMainnet ? 180_000 : walrusWriteTimeoutMs,
+    ),
+    /** The key that signs storage writes. Unset means the same `SUI_KEY_FILE` writer holds the WAL. */
+    keyFile: process.env.STORAGE_KEY_FILE ?? null,
+    /**
+     * How long one demo document-pack write may take before that artifact is reported `pending` with its
+     * reason. A mainnet write takes tens of seconds (measured 27.8s for a small blob), so the old 12s cap
+     * would report a healthy write as a failure.
+     */
+    stepTimeoutMs: positiveInt(process.env.STORAGE_STEP_TIMEOUT_MS, storageOnMainnet ? 120_000 : 12_000),
+  },
   walrus: {
-    aggregator: process.env.WALRUS_AGGREGATOR ?? "https://aggregator.walrus-testnet.walrus.space",
-    relay: process.env.WALRUS_RELAY ?? "https://upload-relay.testnet.walrus.space",
+    aggregator: walrusAggregator,
+    relay: walrusRelay,
     epochs: RETENTION.maxTermEpochs,
     /**
      * The upload relay's own default is 30s (`@mysten/walrus` upload-relay client), and it aborts a

@@ -36,10 +36,14 @@ export class WalletStatus {
   private inflight: Promise<Omit<WalletSnapshot, "cached">> | null = null;
   private readonly warned = new Map<BalanceWarning["code"], number>();
 
-  constructor(reader: WalletReader, options: { ttlMs?: number; now?: () => number } = {}) {
+  /** What this wallet pays for, so a low-balance warning names the work it would block. */
+  private readonly suiPurpose: string | undefined;
+
+  constructor(reader: WalletReader, options: { ttlMs?: number; now?: () => number; suiPurpose?: string } = {}) {
     this.reader = reader;
     this.ttlMs = options.ttlMs ?? 30_000;
     this.now = options.now ?? Date.now;
+    this.suiPurpose = options.suiPurpose;
   }
 
   async get(): Promise<WalletSnapshot> {
@@ -74,7 +78,7 @@ export class WalletStatus {
         sui: { mist: sui.toString(), sui: formatSui(sui) },
         wal: { units: wal.toString(), wal: formatWal(wal) },
         draftGasBudgetMist: budgetMist.toString(),
-        warnings: balanceWarnings({ address, sui, wal }),
+        warnings: balanceWarnings({ address, sui, wal, suiPurpose: this.suiPurpose }),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

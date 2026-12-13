@@ -54,6 +54,10 @@ export interface WritebackRecord {
   endEpoch: number | null;
   via?: "walrus" | "morse";
   morse?: MorseWriteback;
+  /** `walrus-mainnet`, `walrus-testnet` or `morse-<network>`: the network the bytes are actually on. */
+  storage?: string;
+  /** The aggregator URL that serves `blobId` back, as written. */
+  readUrl?: string;
 }
 
 interface State {

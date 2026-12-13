@@ -52,6 +52,12 @@ const fakeFlow = (
 
 const keypair = () => Ed25519Keypair.generate();
 
+/**
+ * The relay path this suite is about: `STORAGE_NETWORK` defaults to mainnet now, and mainnet writes go
+ * direct to storage nodes. Pinning the network here keeps every case about the relay it names.
+ */
+const relayOptions = () => ({ network: "testnet" as const, relay: config.walrus.relay });
+
 describe("WalrusStore.write", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -64,6 +70,7 @@ describe("WalrusStore.write", () => {
     const flows = [first, second];
 
     const store = new WalrusStore(keypair(), {
+      ...relayOptions(),
       openFlow: (_blob, resume) => {
         resumes.push(resume);
         return flows.shift() as WalrusWriteFlow;
@@ -85,6 +92,7 @@ describe("WalrusStore.write", () => {
   it("reports the abort once the attempt budget is spent, naming the timeout", async () => {
     let opened = 0;
     const store = new WalrusStore(keypair(), {
+      ...relayOptions(),
       openFlow: () => {
         opened++;
         return fakeFlow([registered()], timeoutError(), "b1");
@@ -101,6 +109,7 @@ describe("WalrusStore.write", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const store = new WalrusStore(keypair(), {
+      ...relayOptions(),
       openFlow: () => fakeFlow([registered()], timeoutError(), "b1"),
     });
 
@@ -132,7 +141,10 @@ describe("WalrusStore.write", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     try {
-      const store = new WalrusStore(keypair(), { openFlow: () => fakeFlow([registered()], timeoutError(), "b1") });
+      const store = new WalrusStore(keypair(), {
+        ...relayOptions(),
+        openFlow: () => fakeFlow([registered()], timeoutError(), "b1"),
+      });
       const written = await store.write(new Uint8Array([1]), { attempts: 1, epochs: 5 });
 
       expect(written.via).toBe("publisher");
@@ -157,7 +169,10 @@ describe("WalrusStore.write", () => {
     );
 
     try {
-      const store = new WalrusStore(keypair(), { openFlow: () => fakeFlow([registered()], timeoutError(), "b1") });
+      const store = new WalrusStore(keypair(), {
+        ...relayOptions(),
+        openFlow: () => fakeFlow([registered()], timeoutError(), "b1"),
+      });
       await expect(store.write(new Uint8Array([1]), { attempts: 1 })).rejects.toThrow(/already holds old-blob/);
     } finally {
       walrusConfig.publisherFallback = previous;

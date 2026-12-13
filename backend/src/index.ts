@@ -19,6 +19,7 @@ import {
   validateRubric,
   verifyEnvelope,
 } from "@mainspring/shared";
+import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { hashTypedData, isAddress, keccak256, parseUnits, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -50,7 +51,7 @@ import { createSealPolicy } from "./seal/policy.ts";
 import { SealRegistry } from "./seal/principal.ts";
 import { SecretFileError, assertRegularSecretFile } from "./startup/secret-files.ts";
 import { Store } from "./store/index.ts";
-import { draftGasBudget } from "./sui/gas.ts";
+import { WAL_COIN_TYPE, WAL_COIN_TYPES, draftGasBudget } from "./sui/gas.ts";
 import { WalletStatus } from "./sui/wallet.ts";
 import { evaluateEvidence, readEvidence } from "./verifier/engine.ts";
 import { WalrusStore } from "./walrus/uploader.ts";
@@ -152,6 +153,21 @@ function loadSuiKeypairOrDie(): Ed25519Keypair {
   }
 }
 
+/**
+ * The key that signs storage writes. It is the same file as the Seal/writer key unless
+ * `STORAGE_KEY_FILE` names another, so a deployment can fund a mainnet writer without moving the Seal
+ * identity — but a half-configured path is fatal, exactly like the primary one.
+ */
+function loadStorageKeypair(keypair: Ed25519Keypair): Ed25519Keypair {
+  if (!config.storage.keyFile) return keypair;
+  const path = fromRoot(config.storage.keyFile);
+  assertRegularSecretFile(path, {
+    envVar: "STORAGE_KEY_FILE",
+    purpose: "Sui key that signs Walrus storage writes",
+  });
+  return Ed25519Keypair.fromSecretKey(readFileSync(path, "utf8").trim());
+}
+
 const registry = loadRegistry();
 const arc = new ArcClient(registry);
 
@@ -200,14 +216,19 @@ function demoRunnerFor(): DemoRunner | null {
         storeDocument: async ({ agreementId, artifact, bytes, contentType }) => {
           const write = morse
             ? morse.publishDocument({ agreementId, artifact, bytes, contentType, epochs: 2 }, { attempts: 1 })
-            : walrus.write(bytes, { epochs: 2, attempts: 1 });
+            : storage.write(bytes, { epochs: 2, attempts: 1 });
           const written = await Promise.race([
             write,
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error("the storage write did not complete within 12s")), 12_000).unref(),
+              setTimeout(
+                () => reject(new Error(`the storage write did not complete within ${config.storage.stepTimeoutMs}ms`)),
+                config.storage.stepTimeoutMs,
+              ).unref(),
             ),
           ]);
-          return { blobId: written.blobId, via: morse ? "morse" : "walrus" };
+          // The label names the path that ran: `walrus-mainnet` for a bare blob, `morse-<network>` when
+          // Morse published it. A mainnet write takes tens of seconds, so the demo's budget is its own.
+          return { blobId: written.blobId, via: written.storage, storage: written.storage, readUrl: written.readUrl };
         },
       },
       {
@@ -223,16 +244,40 @@ function demoRunnerFor(): DemoRunner | null {
   }
   return demoRunner;
 }
+// Seal stays on Sui testnet: its policy package is a testnet package and `seal_approve` runs there.
 const seal = new SealRegistry();
 const suiKeypair = loadSuiKeypairOrDie();
-const walrus = new WalrusStore(suiKeypair);
+/**
+ * The storage client: its own network, node, aggregator and key. Every byte this service stores goes
+ * through it — pack artifacts, the sealed evidence ciphertext, execution receipts — so storage can move
+ * to Walrus mainnet while Seal keeps its testnet identity.
+ */
+const storage = new WalrusStore(loadStorageKeypair(suiKeypair), {
+  network: config.storage.network,
+  suiRpc: config.storage.rpc,
+  aggregator: config.storage.aggregator,
+  relay: config.storage.relay,
+  timeoutMs: config.storage.writeTimeoutMs,
+});
 // Morse is the default receipt writer: the audit trail is a Morse entry on Walrus, not a bare blob.
-// Without a publication and publisher cap it stays off, and the raw Walrus path keeps working.
-const morse = morseConfigured() ? new MorseStore(suiKeypair) : null;
+// Without a publication and publisher cap it stays off, and the raw Walrus path keeps working. It can
+// only publish into a publication that exists on the network it was provisioned on, so a Morse config
+// that disagrees with the storage network is off too — the service says so rather than writing receipts
+// to a chain nobody asked for.
+const morseWanted = morseConfigured();
+const morse = morseWanted && config.morse.network === config.storage.network ? new MorseStore(suiKeypair) : null;
+if (morseWanted && !morse) {
+  console.warn(
+    `Morse is configured for ${config.morse.network} but storage writes to ${config.storage.network}; receipts use raw Walrus blobs`,
+  );
+}
 if (config.morse.publicationId && !config.morse.publisherCapId) {
   console.warn("MORSE_PUBLICATION_ID is set but MORSE_PUBLISHER_CAP_ID is not; receipts stay on the raw Walrus path");
 }
-const subscriber = new Subscriber({ arc, morse, walrus, store });
+if (config.walrus.publisherFallback && config.storage.network !== "testnet") {
+  console.warn("WALRUS_FALLBACK_PUBLISHER is a testnet service; it is ignored on mainnet storage");
+}
+const subscriber = new Subscriber({ arc, morse, walrus: storage, store });
 const actors = loadActors();
 
 /**
@@ -247,6 +292,27 @@ const wallet = new WalletStatus({
     return BigInt(balance.balance);
   },
 });
+
+/**
+ * The storage writer's funding, read on the storage network. It is a second status on purpose: the
+ * writer is funded on mainnet and nearly dry on testnet, and one number that mixed the two would report
+ * the leg that matters as broke. WAL is a different coin type per network, so the read swaps it.
+ */
+const storageReads = new SuiGrpcClient({ network: config.storage.network, baseUrl: config.storage.rpc });
+const storageWallet = new WalletStatus(
+  {
+    address: storage.address,
+    draftGasBudget,
+    balance: async (coinType) => {
+      const type = coinType === WAL_COIN_TYPE ? WAL_COIN_TYPES[config.storage.network] : coinType;
+      const { balance } = await storageReads.core.getBalance({ owner: storage.address, coinType: type });
+      return BigInt(balance.balance);
+    },
+  },
+  {
+    suiPurpose: `a ${config.storage.network} Walrus write pays SUI gas to register and books its epochs in WAL`,
+  },
+);
 
 /**
  * The evidence refs a milestone's committed manifest makes available to the juror.
@@ -271,6 +337,21 @@ const api = {
   // Which juror /adjudicate will use. A deployment with no juror model reports configured:false here.
   juror: () => describeJuror(),
   wallet: () => wallet.get(),
+  // Where bytes are written: the network, the aggregator a reader fetches them from, and the signer.
+  // Reported so an operator reads the live storage leg instead of inferring it from an env file.
+  storage: async () => ({
+    network: config.storage.network,
+    label: storage.storage,
+    rpc: config.storage.rpc,
+    aggregator: config.storage.aggregator,
+    relay: storage.relay || null,
+    address: storage.address,
+    writeTimeoutMs: config.storage.writeTimeoutMs,
+    stepTimeoutMs: config.storage.stepTimeoutMs,
+    // The Seal leg is a separate client on purpose: its policy package is a testnet package.
+    seal: { network: config.sui.network, rpc: config.sui.rpc },
+    wallet: await storageWallet.get(),
+  }),
   // Where receipts are published, so an operator reads the live path instead of inferring it from env.
   morse: () => ({
     enabled: morse !== null,
@@ -531,7 +612,14 @@ const api = {
     // The sealed evidence is the real content the challenge stores, so it goes through Morse as an entry
     // in the evidence collection (raw ciphertext bytes, no second encryption). Without Morse configured
     // it stays a raw Walrus blob. Either way the registry's commitment is the same evidenceHash.
-    let written: { blobId: string; blobObjectId: string; registeredEpoch: number; endEpoch: number };
+    let written: {
+      blobId: string;
+      blobObjectId: string;
+      registeredEpoch: number;
+      endEpoch: number;
+      storage: string;
+      readUrl: string;
+    };
     let morsePublish: {
       entryId: number;
       revisionId: number;
@@ -548,12 +636,14 @@ const api = {
       });
       // addEntryFromBytes reports the entry, not the blob's epochs; the expiry floor is computed from
       // them, so read the Blob object back and fail loudly rather than guess.
-      const storage = await morse.blobStorage(entry.blobObjectId);
+      const blobStorage = await morse.blobStorage(entry.blobObjectId);
       written = {
         blobId: entry.blobId,
         blobObjectId: entry.blobObjectId,
-        registeredEpoch: storage.registeredEpoch,
-        endEpoch: storage.endEpoch,
+        registeredEpoch: blobStorage.registeredEpoch,
+        endEpoch: blobStorage.endEpoch,
+        storage: entry.storage,
+        readUrl: entry.readUrl,
       };
       morsePublish = {
         entryId: entry.entryId,
@@ -563,7 +653,7 @@ const api = {
         txDigest: entry.digest,
       };
     } else {
-      written = await walrus.write(ciphertext, { epochs: agreement.termEpochs });
+      written = await storage.write(ciphertext, { epochs: agreement.termEpochs });
     }
 
     // The registry's field is uint64 unix SECONDS (EvidenceExpiryTooShort checks it against
@@ -605,9 +695,12 @@ const api = {
       evidenceHash,
       evidenceExpiresAt: Number(evidenceExpiresAt),
       manifest,
-      // Which content path stored the ciphertext, and the Morse entry when it went through Morse.
-      via: morse ? "morse" : "walrus",
+      // Which content path stored the ciphertext — `walrus-mainnet` for a bare blob — and the Morse entry
+      // when it went through Morse. `walrus` carries the blob id, its network and its read-back URL.
+      via: written.storage ?? (morse ? "morse" : "walrus"),
       morse: morsePublish,
+      storage: written.storage ?? null,
+      readUrl: written.readUrl ?? null,
       walrus: written,
       ciphertextBytes: ciphertext.length,
       plaintextBytes: bytes.length,
@@ -749,7 +842,7 @@ const api = {
       onChainEvidenceHash: evidenceHash as `0x${string}`,
       arc,
       seal,
-      walrus,
+      walrus: storage,
       suiAddress: suiKeypair.toSuiAddress(),
       suiKeypair,
       rubric,
@@ -812,7 +905,7 @@ const api = {
         blobId: milestone.blobId,
         onChainEvidenceHash: evidenceHash as `0x${string}`,
       },
-      { seal, walrus, suiAddress: suiKeypair.toSuiAddress(), suiKeypair },
+      { seal, walrus: storage, suiAddress: suiKeypair.toSuiAddress(), suiKeypair },
     );
 
     const committed = committedEvidenceRefs(manifest);
@@ -1045,7 +1138,8 @@ const api = {
       maxReleaseUsdc: "0.05",
       // How many recent runs a page can still replay. In memory, so a restart empties it.
       recordedRuns: runLedger.size(),
-      storage: "pending: Walrus testnet writes are unavailable, evidence travels inline",
+      // Where a demo's document pack is written. A bare Walrus blob on mainnet is labelled as one.
+      storage: morse ? `morse-${config.morse.network}` : storage.storage,
     };
   },
 
@@ -1054,7 +1148,7 @@ const api = {
       payer: actors.payer,
       payee: actors.payee,
       verifier: actors.verifier,
-      walrusWriter: suiKeypair.toSuiAddress(),
+      walrusWriter: storage.address,
       registry,
     };
   },
@@ -1114,7 +1208,8 @@ server.listen(config.port, () => {
     JSON.stringify({
       listening: config.port,
       registry,
-      walrusWriter: walrus.address,
+      storageWriter: storage.address,
+      storage: { network: storage.network, label: storage.storage, aggregator: storage.aggregator },
       morsePublication: morse?.publicationId ?? null,
       chainId: ARC_CHAIN.id,
       signs: false,

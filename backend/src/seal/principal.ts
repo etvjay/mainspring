@@ -11,7 +11,7 @@ import { SealClient, SessionKey } from "@mysten/seal";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import type { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
-import { config } from "../config.ts";
+import { type SuiNetwork, config } from "../config.ts";
 
 export interface DecryptRequest {
   principalAddress: string;
@@ -26,12 +26,18 @@ export class SealCapabilityError extends Error {}
 
 export class SealRegistry {
   readonly suiClient: SuiGrpcClient;
+  /**
+   * The network this client reads Seal objects and key servers on. It is testnet because the policy
+   * package is a testnet package; storage has its own client and its own network.
+   */
+  readonly network: SuiNetwork;
   private readonly clients = new Map<string, SealClient>();
   private readonly owners = new WeakMap<SealClient, string>();
   private readonly tokens = new WeakMap<SealClient, symbol>();
 
   constructor(suiClient?: SuiGrpcClient) {
-    this.suiClient = suiClient ?? new SuiGrpcClient({ network: "testnet", baseUrl: config.sui.rpc });
+    this.suiClient = suiClient ?? new SuiGrpcClient({ network: config.sui.network, baseUrl: config.sui.rpc });
+    this.network = config.sui.network;
   }
 
   private clientFor(principalAddress: string): SealClient {

@@ -111,6 +111,8 @@ export async function writeReceiptWithRetry(
           blobObjectId: written.blobObjectId,
           endEpoch: null,
           via: "morse",
+          storage: written.storage,
+          readUrl: written.readUrl,
           morse: {
             entryId: written.entryId,
             revisionId: written.revisionId,
@@ -150,6 +152,10 @@ export async function writeReceiptWithRetry(
           blobObjectId: written.blobObjectId,
           endEpoch: written.endEpoch,
           via: "walrus",
+          // Which network the record landed on, carried into the writeback so a reader is never left to
+          // infer it from whichever aggregator happens to be configured today.
+          storage: written.storage,
+          readUrl: written.readUrl,
         } satisfies WritebackRecord;
       },
       attempts,

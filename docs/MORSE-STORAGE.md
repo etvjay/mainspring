@@ -11,6 +11,15 @@ Each is a Morse **entry**: a publication → collection → entry → revision �
 content is addressable as content, not only as a content hash. This satisfies the Arc + Walrus
 Challenge requirement to store content on Walrus through Morse.
 
+## Morse is testnet-only here
+
+Morse publishes *into an existing publication*, and the service has no mainnet publication: creating one
+is a Move call this build does not make. So Morse is off whenever `MORSE_NETWORK` disagrees with
+`STORAGE_NETWORK` (`STORAGE_NETWORK` defaults to `mainnet`). On mainnet the same content is stored as a
+**raw Walrus blob** on the storage client, and every artifact says so — `storage: "walrus-mainnet"` with
+its blob id and read-back URL — rather than claiming a Morse entry that did not run. With
+`STORAGE_NETWORK=testnet` and a configured publication, the path below applies unchanged.
+
 ## What goes through Morse
 
 | Content | Morse call | Collection | Key |

@@ -16,6 +16,12 @@ const REQUIRED = [
   "DEMO_PAYEE_KEY",
   "DEMO_VERIFIER_KEY",
   "DEMO_REGISTRY_ADDRESS",
+  // Storage is its own network now: a deploy file that stopped forwarding these would write bytes to a
+  // chain nobody chose, and only /health would say so.
+  "STORAGE_NETWORK",
+  "STORAGE_SUI_RPC",
+  "STORAGE_AGGREGATOR",
+  "STORAGE_RELAY",
 ];
 
 /** The `environment:` mapping of one service, as name -> raw value. */
