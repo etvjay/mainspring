@@ -11,14 +11,19 @@ Each is a Morse **entry**: a publication → collection → entry → revision �
 content is addressable as content, not only as a content hash. This satisfies the Arc + Walrus
 Challenge requirement to store content on Walrus through Morse.
 
-## Morse is testnet-only here
+## Morse runs on the storage network
 
-Morse publishes *into an existing publication*, and the service has no mainnet publication: creating one
-is a Move call this build does not make. So Morse is off whenever `MORSE_NETWORK` disagrees with
-`STORAGE_NETWORK` (`STORAGE_NETWORK` defaults to `mainnet`). On mainnet the same content is stored as a
-**raw Walrus blob** on the storage client, and every artifact says so — `storage: "walrus-mainnet"` with
-its blob id and read-back URL — rather than claiming a Morse entry that did not run. With
-`STORAGE_NETWORK=testnet` and a configured publication, the path below applies unchanged.
+A Morse publication exists on exactly one chain, so the store talks to whatever node that chain is:
+`network`, `rpcUrl`, `relay`, `aggregator` and `timeoutMs` come from the **storage** config
+(`STORAGE_NETWORK`, `STORAGE_SUI_RPC`, `STORAGE_RELAY`, `STORAGE_AGGREGATOR`, `STORAGE_WRITE_TIMEOUT_MS`),
+never from the Seal client's testnet ones. A pair whose network and RPC host disagree is refused at boot:
+that mismatch used to surface as `Object 0x2134d52… not found` on the first write, which names neither
+the network nor the setting that was wrong.
+
+The service is configured for a **mainnet** publication. `MORSE_NETWORK` must name the network the
+publication was created on; when it disagrees with `STORAGE_NETWORK` the store stays off with one boot
+warning and receipts fall back to the raw Walrus blob path, which labels them `walrus-mainnet` rather
+than claiming a Morse entry that did not run.
 
 ## What goes through Morse
 

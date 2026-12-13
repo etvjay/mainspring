@@ -98,6 +98,42 @@ export interface MorseStoreOptions {
   readBlobStorage?: (blobObjectId: string) => Promise<BlobStorage>;
 }
 
+/**
+ * Where one Morse store talks: the network, the Sui node, the Walrus relay and the aggregator a reader
+ * fetches the entry back from.
+ *
+ * These travel together or not at all. A mainnet Morse publication read through a testnet node fails on
+ * its first write with "Object 0x2134d52… not found" — the mainnet Walrus system object asked of a
+ * testnet RPC — which names neither the network nor the setting that was wrong. So a pair whose network
+ * and RPC host disagree is refused here, before any write, rather than reported as a storage outage.
+ */
+export interface MorseEndpoints {
+  network: string;
+  rpcUrl: string;
+  relay: string;
+  aggregator: string;
+  timeoutMs: number;
+}
+
+export function morseEndpoints(options: MorseStoreOptions = {}): MorseEndpoints {
+  const network = options.network ?? config.storage.network;
+  const rpcUrl = options.rpcUrl ?? config.storage.rpc;
+  const rpcOnMainnet = /mainnet/i.test(rpcUrl);
+  if (network === "mainnet" && !rpcOnMainnet) {
+    throw new Error(`morse: network "mainnet" cannot use the RPC ${rpcUrl}; set STORAGE_SUI_RPC to a mainnet node`);
+  }
+  if (network !== "mainnet" && rpcOnMainnet) {
+    throw new Error(`morse: network "${network}" cannot use the mainnet RPC ${rpcUrl}`);
+  }
+  return {
+    network,
+    rpcUrl,
+    relay: options.relay ?? config.storage.relay,
+    aggregator: options.aggregator ?? config.storage.aggregator,
+    timeoutMs: options.timeoutMs ?? config.storage.writeTimeoutMs,
+  };
+}
+
 /** A receipt is publishable through Morse only when the service knows where to publish it. */
 export function morseConfigured(
   options: Pick<MorseStoreOptions, "publicationId" | "publisherCapId" | "entryWriter"> = {},
@@ -116,12 +152,10 @@ export class MorseStore {
   readonly publisherCapId: string;
   readonly collection: string;
   readonly evidenceCollection: string;
+  /** The network, node, relay and aggregator this store writes through. Read by `/health` and tests. */
+  readonly endpoints: MorseEndpoints;
   private readonly keypair: Ed25519Keypair;
-  private readonly rpcUrl: string;
-  private readonly relay: string;
-  private readonly aggregator: string;
   private readonly relayTipMaxMist: number;
-  private readonly timeoutMs: number;
   private writer: MorseEntryWriter | null;
   private client: WalrusClient | null = null;
   private readonly readBlobStorage: ((blobObjectId: string) => Promise<BlobStorage>) | null;
@@ -129,16 +163,14 @@ export class MorseStore {
   constructor(keypair: Ed25519Keypair, options: MorseStoreOptions = {}) {
     this.keypair = keypair;
     this.address = keypair.toSuiAddress();
-    this.network = options.network ?? config.morse.network;
+    // Storage endpoints, not the Seal client's: a Morse publication lives on the storage network.
+    this.endpoints = morseEndpoints(options);
+    this.network = this.endpoints.network;
     this.publicationId = options.publicationId ?? config.morse.publicationId ?? "";
     this.publisherCapId = options.publisherCapId ?? config.morse.publisherCapId ?? "";
     this.collection = options.collection ?? config.morse.collection;
     this.evidenceCollection = options.evidenceCollection ?? config.morse.evidenceCollection;
-    this.rpcUrl = options.rpcUrl ?? config.sui.rpc;
-    this.relay = options.relay ?? config.walrus.relay;
-    this.aggregator = options.aggregator ?? config.walrus.aggregator;
     this.relayTipMaxMist = options.relayTipMaxMist ?? config.morse.relayTipMaxMist;
-    this.timeoutMs = options.timeoutMs ?? config.walrus.writeTimeoutMs;
     this.writer = options.entryWriter ?? null;
     this.readBlobStorage = options.readBlobStorage ?? null;
   }
@@ -251,7 +283,7 @@ export class MorseStore {
           // Named after the path that actually ran: a Morse entry is content in a publication, not a
           // bare blob, so a reader is never told "walrus" about something Morse published.
           storage: `morse-${this.network}`,
-          readUrl: `${this.aggregator.replace(/\/+$/, "")}/v1/blobs/${written.blobId}`,
+          readUrl: `${this.endpoints.aggregator.replace(/\/+$/, "")}/v1/blobs/${written.blobId}`,
         };
       } catch (error) {
         lastError = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -320,8 +352,8 @@ export class MorseStore {
     morse: ReturnType<typeof morseConfig>;
     walrus: DefaultWalrusWriteAdapter;
   } {
-    const network = this.network as Network;
-    const morse = morseConfig({ network, rpcUrl: this.rpcUrl });
+    const network = this.endpoints.network as Network;
+    const morse = morseConfig({ network, rpcUrl: this.endpoints.rpcUrl });
     // @mysten/sui's client names only testnet/mainnet, so a localnet node is labelled testnet and reached
     // by its URL. Every deployment here is testnet; mainnet needs a fresh, explicit go.
     const suiNetwork: "mainnet" | "testnet" = network === "mainnet" ? "mainnet" : "testnet";
@@ -331,11 +363,11 @@ export class MorseStore {
       network: suiNetwork,
       suiClient: sui,
       uploadRelay: {
-        host: this.relay,
+        host: this.endpoints.relay,
         sendTip: { max: this.relayTipMaxMist },
-        timeout: this.timeoutMs,
+        timeout: this.endpoints.timeoutMs,
       },
-      storageNodeClientOptions: { timeout: this.timeoutMs },
+      storageNodeClientOptions: { timeout: this.endpoints.timeoutMs },
     });
     const walrus = new DefaultWalrusWriteAdapter({ client: this.client, signer: this.keypair });
     return { adapter, morse, walrus };

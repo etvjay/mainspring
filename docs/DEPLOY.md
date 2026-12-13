@@ -150,9 +150,10 @@ curl -fsS http://127.0.0.1:4000/health | jq '.storage'
 ```
 
 Every stored artifact records where it landed: `storage: "walrus-mainnet"`, its `blobId`, and the
-`readUrl` that serves it back from the mainnet aggregator. Morse is testnet-only for this service (there
-is no mainnet publication), so a receipt on mainnet is a **raw Walrus blob**, labelled as one — never
-reported as a Morse entry.
+`readUrl` that serves it back from the mainnet aggregator. Morse publishes into a publication on the
+storage network and uses that leg's node, relay and aggregator (`/health.morse` reports them); with no
+publication configured, receipts stay raw Walrus blobs and are labelled `walrus-mainnet`, never reported
+as Morse entries.
 
 ### If the host already runs a reverse proxy
 
