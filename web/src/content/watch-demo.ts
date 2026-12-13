@@ -14,6 +14,45 @@ export interface WatchCitation {
   excerpt: string;
 }
 
+/** The payee's countersignature, as the service recorded it. */
+export interface WatchAcceptance {
+  state: "pending" | "accepted" | "declined" | "unavailable";
+  enforced: boolean;
+  signer: string;
+  termsHash: string;
+  at: string | null;
+  txHash: string | null;
+  reason?: string;
+}
+
+/** One artifact of the document pack and whether storage holds it. */
+export interface WatchPackArtifact {
+  name: "clause" | "policy" | "evidence";
+  hash: string;
+  status: "stored" | "pending";
+  via: string | null;
+  blobId: string | null;
+  sealed: boolean;
+  reason: string | null;
+}
+
+export interface WatchPack {
+  version: number;
+  packHash: string;
+  committed: boolean;
+  commitTx: string | null;
+  commitReason: string | null;
+  artifacts: WatchPackArtifact[];
+}
+
+export interface WatchTimelineEntry {
+  at: string;
+  actor: string;
+  action: string;
+  detail: string;
+  txHash?: string;
+}
+
 export interface WatchRun {
   source: "service" | "committed";
   agreementId: string;
@@ -32,6 +71,16 @@ export interface WatchRun {
   txs: { register?: string; open?: string; submit?: string; settle?: string };
   verdict: { decision: string; rationale: string; citations: WatchCitation[]; model?: string } | null;
   pending: Array<{ step: string; reason: string }>;
+  /** The terms the parties are bound by, and who signed them. Null on a record taken before this. */
+  clause: string | null;
+  payer: string | null;
+  payee: string | null;
+  termsHash: string | null;
+  acceptance: WatchAcceptance | null;
+  awaitingAcceptance: boolean;
+  awaitingPayeeAction: boolean;
+  pack: WatchPack | null;
+  timeline: WatchTimelineEntry[];
 }
 
 /** READ FROM CHAIN: POST /api/demo/run on 2026-12-12, settled and recorded in the crew's context. */
@@ -59,6 +108,17 @@ export const RECORDED_RUN: WatchRun = {
       reason: "Walrus testnet writes are unavailable; the evidence was passed inline and its hash committed on Arc",
     },
   ],
+  // The recorded settlement predates countersigning: it is a record of what happened, not a template
+  // this page fills in. The phases it never had are absent rather than invented.
+  clause: null,
+  payer: null,
+  payee: null,
+  termsHash: null,
+  acceptance: null,
+  awaitingAcceptance: false,
+  awaitingPayeeAction: false,
+  pack: null,
+  timeline: [],
 };
 
 interface ApiStep {
@@ -89,10 +149,17 @@ export interface ApiRun {
     citations: Array<{ ref: string; excerpt: string }>;
     model?: string;
   };
-  verdictHash: string;
+  verdictHash?: string | null;
   settled?: boolean;
   steps?: ApiStep[];
   pending?: Array<{ step: string; reason: string }>;
+  actors?: { payer: string; payee: string; verifier: string };
+  termsHash?: string;
+  acceptance?: WatchAcceptance;
+  awaitingAcceptance?: boolean;
+  awaitingPayeeAction?: boolean;
+  pack?: WatchPack;
+  timeline?: WatchTimelineEntry[];
 }
 
 const str = (value: unknown): string | undefined =>
@@ -116,7 +183,7 @@ export function watchRunFromApi(run: ApiRun): WatchRun {
     releasedUsdc: run.split.releasedUsdc,
     refundedUsdc: run.split.refundedUsdc,
     releaseBps: run.releaseBps,
-    verdictHash: run.verdictHash,
+    verdictHash: run.verdictHash ?? "",
     settled: run.settled ?? true,
     blockNumber: num(settle.blockNumber) ?? num(register.blockNumber) ?? null,
     txs: {
@@ -134,6 +201,15 @@ export function watchRunFromApi(run: ApiRun): WatchRun {
         }
       : null,
     pending: run.pending ?? [],
+    clause: run.clause ?? null,
+    payer: run.actors?.payer ?? null,
+    payee: run.actors?.payee ?? null,
+    termsHash: run.termsHash ?? null,
+    acceptance: run.acceptance ?? null,
+    awaitingAcceptance: run.awaitingAcceptance === true,
+    awaitingPayeeAction: run.awaitingPayeeAction === true,
+    pack: run.pack ?? null,
+    timeline: run.timeline ?? [],
   };
 }
 
@@ -146,7 +222,7 @@ export interface WatchFact {
 }
 
 export interface WatchFrame {
-  id: "register" | "deposit" | "open" | "evidence" | "juror" | "signature" | "settle";
+  id: "register" | "deposit" | "pack" | "accept" | "open" | "evidence" | "juror" | "signature" | "settle";
   verb: string;
   title: string;
   actor: string;
@@ -176,6 +252,15 @@ const percent = (bps: number): string => `${(bps / 100).toFixed(bps % 100 === 0 
 export function watchFrames(run: WatchRun): WatchFrame[] {
   const storePending = run.pending.find((entry) => entry.step === "store");
   const verdict = run.verdict;
+  /**
+   * Nothing after the countersignature can be shown as having happened before it did. A registry that
+   * does not enforce acceptance counts as started: those runs really did proceed.
+   */
+  const signed =
+    run.acceptance === null || run.acceptance.state === "accepted" || run.acceptance.state === "unavailable";
+  const pack = run.pack;
+  const packStored = pack ? pack.artifacts.filter((artifact) => artifact.status === "stored") : [];
+  const packPending = pack ? pack.artifacts.filter((artifact) => artifact.status === "pending") : [];
   return [
     {
       id: "register",
@@ -210,15 +295,99 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
       ],
     },
     {
+      id: "pack",
+      verb: "pin documents",
+      title: "The agreement's documents are pinned to storage",
+      actor: "Storage",
+      actorRole: "arc",
+      status: pack ? (packStored.length === pack.artifacts.length && pack.committed ? "done" : "partial") : "pending",
+      narration: pack
+        ? `The clause text, the compiled policy and the evidence each get their own hash, and the three fold into one pack hash. ${packStored.length} of ${pack.artifacts.length} artifacts are stored.${
+            pack.committed
+              ? " The pack hash is committed on Arc, so the chain reaches every document."
+              : ` The pack hash is not on chain yet: ${pack.commitReason ?? "unknown"}`
+          }`
+        : "This record predates the document pack: it names the clause hash inside the policy, but the clause text itself was never pinned.",
+      facts: pack
+        ? [
+            {
+              label: "Pack hash",
+              value: pack.packHash,
+              kind: "hash",
+              note: pack.committed ? "committed on Arc" : "not committed",
+            },
+            ...(pack.commitTx
+              ? [{ label: "Pack tx", value: pack.commitTx, kind: "tx" as const, href: txHref(run, pack.commitTx) }]
+              : []),
+            ...pack.artifacts.map((artifact) => ({
+              label: `${artifact.name}${artifact.sealed ? " (sealed)" : ""}`,
+              value:
+                artifact.status === "stored"
+                  ? (artifact.blobId ?? "stored")
+                  : `pending: ${artifact.reason ?? "no reason reported"}`,
+              kind: artifact.status === "stored" ? ("hash" as const) : ("missing" as const),
+              note: artifact.via ? `via ${artifact.via}` : undefined,
+            })),
+          ]
+        : [{ label: "Document pack", value: "not part of this record", kind: "missing" as const }],
+    },
+    {
+      id: "accept",
+      verb: "counterparty signs",
+      title:
+        run.acceptance?.state === "accepted"
+          ? "The counterparty signs the terms"
+          : run.acceptance?.state === "declined"
+            ? "The counterparty declined the terms"
+            : "The counterparty signs the terms",
+      actor: "Counterparty",
+      actorRole: "payee",
+      status: run.acceptance?.state === "accepted" ? "done" : "pending",
+      narration: !run.acceptance
+        ? "This record predates the countersignature. It is the settlement as it happened, and this page does not add a signature it cannot show."
+        : run.acceptance.state === "accepted"
+          ? `The payee signed the terms hash the payer registered, in their own transaction. Without it the registry refused every payee action, so this signature is what started the work rather than a formality.`
+          : run.acceptance.state === "declined"
+            ? "The counterparty declined. Their refusal is recorded and nothing started: the escrow stays locked and no stage opened."
+            : run.acceptance.state === "unavailable"
+              ? `This registry was deployed before countersigning, so it did not require a signature. ${run.acceptance.reason ?? ""}`
+              : "The terms are registered and the escrow is locked. The counterparty has not signed yet, so nothing has started and every later phase below is still pending.",
+      facts: run.acceptance
+        ? [
+            { label: "Signer", value: run.acceptance.signer, kind: "address", href: addressHref(run, run.acceptance.signer) },
+            {
+              label: "Terms hash",
+              value: run.acceptance.termsHash,
+              kind: "hash",
+              note: "the policy hash the payer registered",
+            },
+            ...(run.acceptance.txHash
+              ? [
+                  {
+                    label: "Signature tx",
+                    value: run.acceptance.txHash,
+                    kind: "tx" as const,
+                    href: txHref(run, run.acceptance.txHash),
+                  },
+                ]
+              : []),
+            ...(run.acceptance.at
+              ? [{ label: "Signed at", value: run.acceptance.at, kind: "text" as const }]
+              : [{ label: "State", value: run.acceptance.state, kind: "text" as const }]),
+          ]
+        : [{ label: "Countersignature", value: "not part of this record", kind: "missing" as const }],
+    },
+    {
       id: "open",
       verb: "open",
       title: "The payee opens the stage",
       actor: "Payee",
       actorRole: "payee",
-      status: "done",
-      narration:
-        "Only the payee can open their own stage. That makes starting the work a signed act by the person doing it, rather than a checkbox the payer sets for them.",
-      facts: [txFact(run, "Open tx", run.txs.open)],
+      status: signed ? "done" : "pending",
+      narration: signed
+        ? "Only the payee can open their own stage, and only after their signature on the terms. That makes starting the work a signed act by the person doing it, rather than a checkbox the payer sets for them."
+        : "Not started: the counterparty has not signed the terms yet, so the stage is still LOCKED and the registry would refuse this call.",
+      facts: [txFact(run, "Open tx", signed ? run.txs.open : undefined)],
     },
     {
       id: "evidence",
@@ -226,7 +395,7 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
       title: "The evidence is committed, its ciphertext would go to Walrus",
       actor: "Payee",
       actorRole: "payee",
-      status: storePending ? "partial" : "done",
+      status: !signed ? "pending" : storePending ? "partial" : "done",
       narration: storePending
         ? `The payee submits a fingerprint of the evidence, so anyone can check that the text the juror read is the text that was committed. The storage leg stayed pending: ${storePending.reason}.`
         : "The payee submits a fingerprint of the evidence to the registry, and the sealed ciphertext is written to Walrus under the agreement's retention window.",
@@ -243,7 +412,7 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
       title: "The juror grades the proof",
       actor: "Juror",
       actorRole: "juror",
-      status: verdict ? "done" : "partial",
+      status: !signed ? "pending" : verdict ? "done" : "partial",
       narration: verdict
         ? verdict.rationale
         : `The juror read the evidence against the clause and returned a grade of ${percent(
@@ -267,7 +436,7 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
       title: "The verifier signs the grade",
       actor: "Verifier",
       actorRole: "verifier",
-      status: "done",
+      status: signed && verdict ? "done" : "pending",
       narration: `One signature covers the evidence hash, the ${percent(
         run.releaseBps,
       )} release and a hash of the juror's reasoning, under the registry's EIP-712 domain. The chain will act on that signature and on nothing else. The verifier is a named, trusted oracle, and this flow says so.`,
@@ -282,7 +451,7 @@ export function watchFrames(run: WatchRun): WatchFrame[] {
       title: run.settled ? "Arc pays out in one transaction" : "Arc refuses the proof",
       actor: "Arc",
       actorRole: "arc",
-      status: "done",
+      status: signed && run.settled ? "done" : "pending",
       narration: run.settled
         ? `${money(run.releasedUsdc)} is released to the payee and ${money(
             run.refundedUsdc,

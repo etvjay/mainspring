@@ -194,6 +194,21 @@ function demoRunnerFor(): DemoRunner | null {
         adjudicate: (input) => adjudicate(input, { model: requireJuror() }),
         keys,
         explorer: ARC_CHAIN.explorer,
+        // Pack artifacts go through the same content-addressed path the evidence uses: a Morse entry
+        // when Morse is configured, the raw Walrus writer otherwise. Testnet writes are failing, so
+        // each attempt is bounded and a refusal is reported with its reason. No blob id is invented.
+        storeDocument: async ({ agreementId, artifact, bytes, contentType }) => {
+          const write = morse
+            ? morse.publishDocument({ agreementId, artifact, bytes, contentType, epochs: 2 }, { attempts: 1 })
+            : walrus.write(bytes, { epochs: 2, attempts: 1 });
+          const written = await Promise.race([
+            write,
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error("the storage write did not complete within 12s")), 12_000).unref(),
+            ),
+          ]);
+          return { blobId: written.blobId, via: morse ? "morse" : "walrus" };
+        },
       },
       {
         runsPerIpPerHour: Number(process.env.DEMO_RUNS_PER_IP_HOUR ?? 4),
@@ -949,6 +964,71 @@ const api = {
 
   getDemoRunByAgreement(agreementId: string) {
     return runLedger.byAgreementId(agreementId);
+  },
+
+  /**
+   * The payee's answer on an agreement that is waiting for it. The signer is checked against the
+   * payee the run registered, so a page cannot sign for somebody else; a decline is recorded and
+   * nothing starts.
+   */
+  async demoAcceptance(agreementId: string, body: Record<string, unknown>) {
+    const run = runLedger.byAgreementId(agreementId);
+    if (!run) {
+      throw Object.assign(
+        new Error("no recent demo run settled that agreement; only runs this service recorded are replayable"),
+        { status: 404 },
+      );
+    }
+    if (!run.awaitingAcceptance) {
+      throw Object.assign(new Error("this agreement is not waiting on a signature"), { status: 409 });
+    }
+    const signer = typeof body.signer === "string" ? body.signer.trim() : "";
+    if (!/^0x[0-9a-fA-F]{40}$/.test(signer)) {
+      throw Object.assign(new Error("signer must be the 0x address whose signature this records"), { status: 400 });
+    }
+    if (signer.toLowerCase() !== run.actors.payee.toLowerCase()) {
+      throw Object.assign(
+        new Error(
+          `only the payee can sign this agreement; the payee is ${run.actors.payee}, not ${signer}. Nothing was recorded.`,
+        ),
+        { status: 403 },
+      );
+    }
+    const at = new Date().toISOString();
+    if (body.decision === "decline") {
+      const declined: DemoRunResult = {
+        ...run,
+        acceptance: {
+          ...run.acceptance,
+          state: "declined",
+          at,
+          txHash: null,
+          reason: "the payee declined the agreement",
+        },
+        timeline: [
+          ...run.timeline,
+          { at, actor: "payee", action: "decline", detail: "The payee declined the terms. Nothing started." },
+        ],
+      };
+      runLedger.record(declined);
+      return declined;
+    }
+    if (body.decision !== undefined && body.decision !== "accept") {
+      throw Object.assign(new Error('decision is either "accept" or "decline"'), { status: 400 });
+    }
+    const runner = demoRunnerFor();
+    if (!runner) {
+      throw Object.assign(new Error("the demo runner needs DEMO_PAYER_KEY, DEMO_PAYEE_KEY and DEMO_VERIFIER_KEY"), {
+        status: 503,
+      });
+    }
+    const txHash =
+      typeof body.txHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.txHash)
+        ? (body.txHash.toLowerCase() as `0x${string}`)
+        : undefined;
+    const completed = await runner.complete(run, txHash ? { acceptedTxHash: txHash } : {});
+    runLedger.record(completed);
+    return completed;
   },
 
   demoStatus() {

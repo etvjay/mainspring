@@ -9,10 +9,12 @@ import {
 describe("agreement phases", () => {
   const steps = agreementSteps(RECORDED_RUN);
 
-  it("has the seven phases, each with its own explanation", () => {
+  it("has every phase, each with its own explanation", () => {
     expect(steps.map((step) => step.id)).toEqual([
       "register",
       "deposit",
+      "pack",
+      "accept",
       "open",
       "evidence",
       "juror",

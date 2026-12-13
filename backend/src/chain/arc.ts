@@ -130,6 +130,72 @@ export class ArcClient {
     });
   }
 
+  /**
+   * The payee's countersignature. The tx sender is the signer, so the key passed here must be the
+   * agreement's payee; the contract reverts NotPayee otherwise.
+   */
+  acceptAgreement(key: `0x${string}`, agreementId: `0x${string}`, termsHash: `0x${string}`): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "acceptAgreement",
+      args: [agreementId, termsHash],
+    });
+  }
+
+  /** Commits the document pack hash: the payer's transaction, once per agreement. */
+  commitDocumentPack(key: `0x${string}`, agreementId: `0x${string}`, packHash: `0x${string}`): Promise<TxResult> {
+    return this.send(key, {
+      address: this.address,
+      abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+      functionName: "commitDocumentPack",
+      args: [agreementId, packHash],
+    });
+  }
+
+  /** The pack hash the registry stores, or zero. Reads the chain rather than the service's memory. */
+  async documentPackOf(agreementId: `0x${string}`): Promise<number> {
+    return Number(
+      await this.pub.readContract({
+        address: this.address,
+        abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+        functionName: "documentPack",
+        args: [agreementId],
+      }),
+    );
+  }
+
+  /**
+   * Whether this registry enforces payee acceptance. A registry deployed before countersigning has no
+   * `isAccepted`, so the call reverts and the answer is false — the run then says so instead of
+   * claiming an acceptance that never happened.
+   */
+  async supportsAcceptance(): Promise<boolean> {
+    try {
+      await this.pub.readContract({
+        address: this.address,
+        abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+        functionName: "isAccepted",
+        args: [`0x${"0".repeat(64)}`],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Unix seconds the payee accepted, or 0. Reads the registry, never the service's own memory. */
+  async acceptedAt(agreementId: `0x${string}`): Promise<number> {
+    return Number(
+      await this.pub.readContract({
+        address: this.address,
+        abi: REACTIVE_EVENT_REGISTRY_ABI as unknown as Abi,
+        functionName: "acceptedAt",
+        args: [agreementId],
+      }),
+    );
+  }
+
   openStage(key: `0x${string}`, agreementId: `0x${string}`, stageId: number): Promise<TxResult> {
     return this.send(key, {
       address: this.address,

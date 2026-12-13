@@ -1,18 +1,21 @@
 /**
  * The wizard as a state machine, with no DOM in it.
  *
+ * The order is the owner's: write the agreement first, name the parties second, then the money. There
+ * is no "kind" step: a template is a starting point inside step one, never something the flow demands
+ * before it will accept a blank agreement.
+ *
  * The form is the product here, so the rules live in one testable place: which step comes next, what
  * makes a step complete, and exactly what text a run will send. The UI only renders this state.
  */
 import { type Template, type TemplateId, templateById } from "../content/templates";
 
 export const WIZARD_STEPS = [
-  { id: "kind", label: "Kind", title: "Choose the kind of agreement" },
+  { id: "agreement", label: "Agreement", title: "Write the agreement" },
   { id: "parties", label: "Parties", title: "Who pays and who is paid" },
-  { id: "clause", label: "Clause", title: "Write the clause" },
-  { id: "evidence", label: "Evidence", title: "Set the evidence rule" },
+  { id: "proof", label: "Proof", title: "The proof this run will grade" },
   { id: "escrow", label: "Escrow", title: "Set the escrow and the deadline" },
-  { id: "review", label: "Review", title: "Read it back, then run it" },
+  { id: "review", label: "Register", title: "Read it back, then register" },
 ] as const;
 
 export type WizardStepId = (typeof WIZARD_STEPS)[number]["id"];
@@ -41,6 +44,8 @@ export const MAX_AMOUNT_USDC = 0.05;
 /** `POST /api/demo/run` refuses a clause over 2000 characters. */
 export const MAX_CLAUSE_CHARS = 2_000;
 export const MIN_EVIDENCE_CHARS = 5;
+/** A clause this short cannot be graded; it is a fragment, not an agreement. */
+export const MIN_CLAUSE_CHARS = 40;
 
 export const stepIndex = (id: WizardStepId): number => WIZARD_STEPS.findIndex((step) => step.id === id);
 
@@ -69,10 +74,15 @@ export function dataFromTemplate(template: Template, base?: Partial<WizardData>)
   };
 }
 
+/**
+ * A blank agreement is the default. The wizard starts on an empty clause, not on somebody else's
+ * example: the owner's model is that you write the agreement (or paste your own), and a template is
+ * only ever a shortcut you choose.
+ */
 export function initialWizard(options: { templateId?: TemplateId; payer?: string; dueDate?: string } = {}): WizardState {
-  const template = templateById(options.templateId ?? "service");
+  const template = templateById(options.templateId ?? "blank");
   return {
-    step: "kind",
+    step: "agreement",
     furthest: 0,
     data: dataFromTemplate(template, {
       ...(options.payer ? { payer: options.payer } : {}),
@@ -81,32 +91,56 @@ export function initialWizard(options: { templateId?: TemplateId; payer?: string
   };
 }
 
+/**
+ * The title a pasted agreement carries: its first non-empty line, when that line is short enough to
+ * be a title. Nothing is invented; when there is no usable first line the title stays as it was.
+ */
+export function pastedTitle(text: string): string {
+  const first = text
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!first) return "";
+  if (first.length < 3 || first.length > 120) return "";
+  // A heading marker ("# Terms") is markup, not part of the words the parties wrote.
+  return first.replace(/^#+\s*/, "").replace(/[.:;]$/, "").trim();
+}
+
+/**
+ * Paste an agreement both parties already wrote. Their words are kept verbatim: the only edits are
+ * the ones a textarea cannot hold (a trailing newline and surrounding blank lines).
+ */
+export function applyPaste(state: WizardState, pasted: string): WizardState {
+  const clause = pasted.replace(/\r\n/g, "\n").replace(/^\s*\n+/, "").trimEnd();
+  const title = state.data.title.trim().length > 0 ? state.data.title : pastedTitle(pasted);
+  return { ...state, data: { ...state.data, clause, title, templateId: "blank" } };
+}
+
 export function validateStep(step: WizardStepId, data: WizardData): string[] {
   const problems: string[] = [];
   switch (step) {
-    case "kind":
-      if (!data.templateId) problems.push("Choose a template to start from.");
+    case "agreement":
+      if (data.title.trim().length < 3) problems.push("Give the agreement a title of at least three characters.");
+      if (data.clause.trim().length < MIN_CLAUSE_CHARS) {
+        problems.push("Write the agreement in your own words, or paste one you already wrote. The juror cannot grade a fragment.");
+      }
+      if (composedClause(data).length > MAX_CLAUSE_CHARS) {
+        problems.push(`The agreement and the evidence rule together must stay under ${MAX_CLAUSE_CHARS} characters.`);
+      }
       break;
     case "parties": {
       if (!data.payer.trim()) problems.push("Enter the paying address.");
       else if (!isAddress(data.payer)) problems.push("The paying address must be 0x followed by 40 hex characters.");
-      if (!data.payee.trim()) problems.push("Enter the paid address.");
-      else if (!isAddress(data.payee)) problems.push("The paid address must be 0x followed by 40 hex characters.");
+      if (!data.payee.trim()) problems.push("Enter the counterparty address.");
+      else if (!isAddress(data.payee)) {
+        problems.push("The counterparty address must be 0x followed by 40 hex characters.");
+      }
       if (isAddress(data.payer) && isAddress(data.payee) && data.payer.toLowerCase() === data.payee.toLowerCase()) {
-        problems.push("The payer and the payee cannot be the same address.");
+        problems.push("The payer and the counterparty cannot be the same address.");
       }
       break;
     }
-    case "clause":
-      if (data.title.trim().length < 3) problems.push("Give the agreement a title of at least three characters.");
-      if (data.clause.trim().length < 40) {
-        problems.push("Write at least a sentence for the clause. The juror cannot grade a fragment.");
-      }
-      if (composedClause(data).length > MAX_CLAUSE_CHARS) {
-        problems.push(`The clause and the evidence rule together must stay under ${MAX_CLAUSE_CHARS} characters.`);
-      }
-      break;
-    case "evidence":
+    case "proof":
       if (data.requirements.filter((item) => item.trim().length > 0).length === 0) {
         problems.push("Name at least one thing the payee has to hand over.");
       }
@@ -165,7 +199,7 @@ export function goTo(state: WizardState, id: WizardStepId): WizardState {
   return { ...state, step: id };
 }
 
-/** Changing the template replaces the clause, the rule, the evidence and the amount, and keeps the parties. */
+/** Changing the example replaces the clause, the rule, the evidence and the amount, and keeps the parties. */
 export function withTemplate(state: WizardState, templateId: TemplateId): WizardState {
   const template = templateById(templateId);
   return {
@@ -220,14 +254,23 @@ export interface RunPayload {
   clause: string;
   evidence: string;
   releaseAmountUsdc: number;
+  /** The counterparty the agreement names. Absent means the demo party plays the counterparty. */
+  payee?: string;
+  /**
+   * True for a live agreement: register and fund, then stop until the counterparty signs. False when
+   * the demo party plays the counterparty and the run completes in one go.
+   */
+  awaitSignature: boolean;
 }
 
 /** Exactly the body `POST /api/demo/run` takes. The API re-validates all of it. */
-export function runPayload(data: WizardData): RunPayload {
+export function runPayload(data: WizardData, options: { awaitSignature: boolean }): RunPayload {
   return {
     clause: composedClause(data),
     evidence: data.evidence.trim(),
     releaseAmountUsdc: Number(Number(data.amountUsdc).toFixed(6)),
+    ...(options.awaitSignature && isAddress(data.payee) ? { payee: data.payee.trim() } : {}),
+    awaitSignature: options.awaitSignature,
   };
 }
 

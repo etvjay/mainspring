@@ -1,8 +1,12 @@
 /**
  * The guided wizard, rendered from the state machine in `lib/wizard.ts`.
  *
- * One step on screen at a time. Each step explains itself before it asks anything, the rail only lets
- * you revisit what you already reached, and the last step sends exactly the body the service takes.
+ * One step on screen at a time: the agreement first, then the parties, the proof, the money and the
+ * registration. Each step explains itself before it asks anything, the rail only lets you revisit what
+ * you already reached, and the last step sends exactly the body the service takes.
+ *
+ * A template is a shortcut inside step one, never a gate in front of it: the clause field is empty on
+ * arrival and a blank agreement can be written and registered without touching an example.
  */
 import { ApiError, apiJson } from "../lib/api";
 import { type TemplateId, TEMPLATES } from "../content/templates";
@@ -16,6 +20,7 @@ import {
   type WizardStepId,
   WIZARD_STEPS,
   addRequirement,
+  applyPaste,
   back,
   composedClause,
   goTo,
@@ -40,6 +45,7 @@ interface RunResult {
   agreementId: string;
   runId: string;
   settled: boolean;
+  awaitingAcceptance?: boolean;
   split: { releasedUsdc: string; refundedUsdc: string };
   [key: string]: unknown;
 }
@@ -75,20 +81,33 @@ const fieldLabel = (text: string, note?: string): HTMLElement => {
   return label;
 };
 
+/** One line of the "what Arc sees, what stays sealed" disclosure. */
+const disclosure = (state: "public" | "sealed", label: string, detail: string): HTMLElement => {
+  const row = el("div", { class: "disclose-row", "data-state": state });
+  row.append(el("span", { class: "disclose-tag" }, state === "public" ? "On Arc" : "Sealed"), el("dt", {}, label));
+  row.append(el("dd", {}, detail));
+  return row;
+};
+
 export function mountWizard(root: HTMLElement, mode: WizardMode): void {
   const railBox = root.querySelector<HTMLElement>("[data-wizard-rail]");
   const bodyBox = root.querySelector<HTMLElement>("[data-wizard-body]");
   const runBox = root.querySelector<HTMLElement>("[data-run-state]");
   if (!railBox || !bodyBox) return;
 
+  /** A live agreement is registered and then waits; the demo party plays the counterparty otherwise. */
+  const live = mode === "create";
+
   let state = initialWizard();
   let payerFromWallet = false;
   let busy = false;
+  /** The paste box is unsaved input, so it survives a re-render in a closure rather than in the state. */
+  let pasted = "";
+  let pasteNote = "";
+  let showExamples = false;
   /** A step only shows a problem for a field the visitor has edited, or after a failed attempt to move on. */
   const touched = new Set<string>();
   let attempted = false;
-
-  const matterOf = (data: WizardData): string => (data.title.trim() || "a testnet agreement");
 
   // A connected wallet is the default payer, and stops being the default once the visitor edits it.
   walletStore.subscribe((wallet) => {
@@ -102,13 +121,6 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     }
   });
 
-  const setProblem = (container: HTMLElement, problems: string[]): void => {
-    const line = container.querySelector<HTMLElement>(".problem");
-    if (!line) return;
-    line.textContent = problems[0] ?? "";
-    container.dataset.invalid = problems.length > 0 ? "true" : "false";
-  };
-
   const renderRail = (): void => {
     railBox.replaceChildren(
       ...WIZARD_STEPS.map((step, index) => {
@@ -116,7 +128,9 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
           type: "button",
           class: "wiz-step",
           "aria-current": step.id === state.step ? "step" : "false",
-          "data-done": String(index < state.furthest || (index < stepIndex(state.step) && isStepComplete(step.id, state.data))),
+          "data-done": String(
+            index < state.furthest || (index < stepIndex(state.step) && isStepComplete(step.id, state.data)),
+          ),
         });
         button.append(el("span", { class: "wiz-num" }, String(index + 1)), el("span", { class: "wiz-label" }, step.label));
         if (index <= state.furthest) {
@@ -149,7 +163,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     const primary = el("button", { type: "button", class: "btn btn--solid" });
 
     if (state.step === "review") {
-      primary.textContent = mode === "participate" ? "Run it on Arc testnet" : "Create and run";
+      primary.textContent = live ? "Register the agreement" : "Run it on Arc testnet";
       primary.disabled = busy;
       primary.addEventListener("click", () => void submit());
     } else {
@@ -191,40 +205,115 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
   const head = (): HTMLElement => {
     const copy = STEP_COPY[state.step];
     const step = WIZARD_STEPS[stepIndex(state.step)];
-    return el(
-      "div",
-      { class: "wiz-head" },
-      el("h2", {}, step?.title ?? ""),
-      el("p", {}, copy.intro),
-    );
+    return el("div", { class: "wiz-head" }, el("h2", {}, step?.title ?? ""), el("p", {}, copy.intro));
   };
 
-  const stepKind = (): HTMLElement => {
-    const grid = el("div", { class: "tpl-grid", role: "group", "aria-label": "Template" });
-    for (const template of TEMPLATES) {
-      const button = el(
-        "button",
-        {
-          type: "button",
-          class: "tpl",
-          "aria-pressed": String(state.data.templateId === template.id),
-        },
-        el("span", { class: "tpl-name" }, template.name),
-        el("span", { class: "tpl-copy" }, template.blurb),
-      );
-      button.addEventListener("click", () => {
-        state = withTemplate(state, template.id as TemplateId);
-        render();
-      });
-      grid.append(button);
-    }
-    const wrap = el("div", { class: "field" }, fieldLabel("Starting point"), grid);
-    const best = el(
-      "p",
-      { class: "hint" },
-      TEMPLATES.find((template) => template.id === state.data.templateId)?.bestFor ?? "",
+  /** Step one: the agreement itself, with paste as a first-class affordance and examples as a shortcut. */
+  const stepAgreement = (): HTMLElement => {
+    const wrap = el("div");
+
+    const titleField = el("div", { class: "field", "data-field": "title" });
+    const title = el("input", {
+      class: "inp",
+      type: "text",
+      "data-title": "",
+      maxlength: "120",
+      "aria-label": "Agreement title",
+    });
+    title.value = state.data.title;
+    title.placeholder = "What this agreement is for";
+    title.addEventListener("input", () => {
+      touched.add("title");
+      state = setField(state, "title", title.value);
+      refresh();
+    });
+    titleField.append(fieldLabel("Title"), title, el("span", { class: "problem" }));
+
+    const clauseField = el("div", { class: "field", "data-field": "clause" });
+    const clause = el("textarea", {
+      class: "ta ta--clause",
+      rows: "12",
+      "data-clause-text": "",
+      maxlength: "2000",
+      "aria-label": "The agreement, in plain language",
+      placeholder: "The work is complete when… Write it the way you would say it to the other person.",
+    });
+    clause.value = state.data.clause;
+    const count = el("span", { class: "hint", "data-count": "" });
+    clause.addEventListener("input", () => {
+      touched.add("clause");
+      state = setField(state, "clause", clause.value);
+      refresh();
+    });
+    clauseField.append(
+      fieldLabel("The agreement", "in plain language, the way you would say it"),
+      clause,
+      el("span", { class: "problem" }),
+      count,
     );
-    wrap.append(best);
+
+    // Paste, first class: their words go in unchanged.
+    const pasteBlock = el("div", { class: "paste" });
+    const pasteHead = el("div", { class: "paste-head" });
+    pasteHead.append(
+      el("span", { class: "label" }, "Paste an agreement we already wrote"),
+      el("span", { class: "label-note" }, "Keep their words. Nothing is rewritten."),
+    );
+    const pasteBox = el("textarea", {
+      class: "ta",
+      rows: "5",
+      "data-paste-text": "",
+      "aria-label": "Paste an agreement you already wrote",
+      placeholder: "Paste the agreement here, then use these words.",
+    });
+    pasteBox.value = pasted;
+    pasteBox.addEventListener("input", () => {
+      pasted = pasteBox.value;
+      const button = pasteBlock.querySelector<HTMLButtonElement>("[data-use-paste]");
+      if (button) button.disabled = pasted.trim().length === 0;
+    });
+    const usePaste = el("button", { type: "button", class: "btn", "data-use-paste": "" }, "Use these words");
+    usePaste.disabled = pasted.trim().length === 0;
+    usePaste.addEventListener("click", () => {
+      if (pasted.trim().length === 0) return;
+      state = applyPaste(state, pasted);
+      pasteNote = `Using the ${state.data.clause.length} characters you pasted, unchanged.`;
+      touched.add("clause");
+      touched.add("title");
+      render();
+    });
+    const pasteNoteLine = el("p", { class: "hint", "data-paste-note": "" }, pasteNote);
+    pasteBlock.append(pasteHead, pasteBox, el("div", { class: "step-nav" }, usePaste), pasteNoteLine);
+
+    // Examples are secondary: a shortcut for a blank page, never a requirement.
+    const examples = el("div", { class: "examples" });
+    const toggle = el("button", { type: "button", class: "btn btn--quiet", "aria-expanded": String(showExamples) });
+    toggle.textContent = showExamples ? "Hide the examples" : "Start from an example";
+    toggle.addEventListener("click", () => {
+      showExamples = !showExamples;
+      render();
+    });
+    examples.append(toggle);
+    if (showExamples) {
+      const grid = el("div", { class: "tpl-grid", role: "group", "aria-label": "Example agreements" });
+      for (const template of TEMPLATES) {
+        const button = el(
+          "button",
+          { type: "button", class: "tpl", "aria-pressed": String(state.data.templateId === template.id) },
+          el("span", { class: "tpl-name" }, template.name),
+          el("span", { class: "tpl-copy" }, template.blurb),
+        );
+        button.addEventListener("click", () => {
+          state = withTemplate(state, template.id as TemplateId);
+          pasteNote = `Started from "${template.name}". Every word below is yours to edit.`;
+          render();
+        });
+        grid.append(button);
+      }
+      examples.append(grid);
+    }
+
+    wrap.append(titleField, clauseField, pasteBlock, examples);
     return wrap;
   };
 
@@ -233,7 +322,14 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     const row = el("div", { class: "field-row" });
 
     const payerField = el("div", { class: "field", "data-field": "payer" });
-    const payer = el("input", { class: "inp mono", type: "text", "data-payer": "", spellcheck: "false", autocomplete: "off", "aria-label": "Paying address" });
+    const payer = el("input", {
+      class: "inp mono",
+      type: "text",
+      "data-payer": "",
+      spellcheck: "false",
+      autocomplete: "off",
+      "aria-label": "Payer address",
+    });
     payer.value = state.data.payer;
     payer.placeholder = "0x… the address that funds the escrow";
     payer.addEventListener("input", () => {
@@ -242,18 +338,25 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       state = setField(state, "payer", payer.value);
       refresh();
     });
-    payerField.append(fieldLabel("Payer", "funds the escrow"), payer, el("span", { class: "problem" }));
+    payerField.append(fieldLabel("Payer", "you, funding the escrow"), payer, el("span", { class: "problem" }));
 
     const payeeField = el("div", { class: "field", "data-field": "payee" });
-    const payee = el("input", { class: "inp mono", type: "text", "data-payee": "", spellcheck: "false", autocomplete: "off", "aria-label": "Paid address" });
+    const payee = el("input", {
+      class: "inp mono",
+      type: "text",
+      "data-payee": "",
+      spellcheck: "false",
+      autocomplete: "off",
+      "aria-label": "Counterparty address",
+    });
     payee.value = state.data.payee;
-    payee.placeholder = "0x… the address that is paid";
+    payee.placeholder = "0x… the counterparty who signs and does the work";
     payee.addEventListener("input", () => {
       touched.add("payee");
       state = setField(state, "payee", payee.value);
       refresh();
     });
-    payeeField.append(fieldLabel("Payee", "does the work"), payee, el("span", { class: "problem" }));
+    payeeField.append(fieldLabel("Counterparty", "signs, then does the work"), payee, el("span", { class: "problem" }));
 
     row.append(payerField, payeeField);
 
@@ -266,13 +369,21 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         {},
         wallet.status === "connected" && wallet.address
           ? isArc(wallet.chainId)
-            ? `Connected on Arc testnet as ${wallet.address}. It defaults to the payer field above. On this testnet build the demo's funded wallets sign both sides, so your wallet proves who you are rather than spending.`
-            : `Connected as ${wallet.address}, but on chain ${wallet.chainId ?? "?"}. Switch to Arc testnet before running; the escrow can only settle on chain 5042002.`
-          : "You can fill both addresses by hand. A wallet is not required to run a testnet agreement; it is required to participate in the demo.",
+            ? `Connected on Arc testnet as ${wallet.address}. It defaults to the payer above. On this testnet build the demo's funded wallet signs the registration; your wallet proves who you are.`
+            : `Connected as ${wallet.address}, but on chain ${wallet.chainId ?? "?"}. Switch to Arc testnet before registering; the escrow can only settle on chain 5042002.`
+          : "You can fill both addresses by hand. A wallet is not required to register a testnet agreement; it is required to participate in the demo.",
       ),
     );
 
-    wrap.append(row, banner);
+    const disclosureList = el("dl", { class: "disclose" });
+    disclosureList.append(
+      disclosure("public", "The two addresses", "Written to the registry on Arc, readable by anyone."),
+      disclosure("public", "The escrow and the policy hash", "The amount, the stage count and a hash of the terms."),
+      disclosure("sealed", "The agreement text", "Pinned to storage; Arc holds only its hash. Anyone holding the link can read it."),
+      disclosure("sealed", "The evidence", "Sealed under the agreement's policy before it is stored. Only its hash goes on chain."),
+    );
+
+    wrap.append(row, banner, el("p", { class: "label" }, "What becomes public, and what stays sealed"), disclosureList);
 
     if (wallet.status === "connected" && wallet.chainId !== null && !isArc(wallet.chainId)) {
       const switchButton = el("button", { type: "button", class: "btn" }, "Switch to Arc testnet");
@@ -284,47 +395,18 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     return wrap;
   };
 
-  const stepClause = (): HTMLElement => {
-    const wrap = el("div");
-    const titleField = el("div", { class: "field", "data-field": "title" });
-    const title = el("input", { class: "inp", type: "text", "data-title": "", maxlength: "120", "aria-label": "Agreement title" });
-    title.value = state.data.title;
-    title.placeholder = "What this agreement is for";
-    title.addEventListener("input", () => {
-      touched.add("title");
-      state = setField(state, "title", title.value);
-      refresh();
-    });
-    titleField.append(fieldLabel("Title"), title, el("span", { class: "problem" }));
-
-    const clauseField = el("div", { class: "field", "data-field": "clause" });
-    const clause = el("textarea", { class: "ta", rows: "8", "data-clause-text": "", maxlength: "2000", "aria-label": "The clause" });
-    clause.value = state.data.clause;
-    clause.placeholder = "The work is complete when…";
-    const count = el("span", { class: "hint", "data-count": "" });
-    clause.addEventListener("input", () => {
-      touched.add("clause");
-      state = setField(state, "clause", clause.value);
-      refresh();
-    });
-    clauseField.append(
-      fieldLabel("The clause", "the juror grades against this"),
-      clause,
-      el("span", { class: "problem" }),
-      count,
-    );
-
-    wrap.append(titleField, clauseField);
-    return wrap;
-  };
-
-  const stepEvidence = (): HTMLElement => {
+  const stepProof = (): HTMLElement => {
     const wrap = el("div");
     const ruleField = el("div", { class: "field", "data-field": "requirements" });
     const list = el("div", { class: "rule-list", "data-rules": "" });
     state.data.requirements.forEach((requirement, index) => {
       const row = el("div", { class: "rule-row" });
-      const input = el("input", { class: "inp", type: "text", "data-rule": String(index), "aria-label": `Evidence rule ${index + 1}` });
+      const input = el("input", {
+        class: "inp",
+        type: "text",
+        "data-rule": String(index),
+        "aria-label": `Evidence rule ${index + 1}`,
+      });
       input.value = requirement;
       input.placeholder = "e.g. a link to the staging build";
       input.addEventListener("input", () => {
@@ -332,7 +414,11 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         state = setRequirement(state, index, input.value);
         refresh();
       });
-      const remove = el("button", { type: "button", class: "icon-btn", "aria-label": `Remove evidence rule ${index + 1}` }, "×");
+      const remove = el(
+        "button",
+        { type: "button", class: "icon-btn", "aria-label": `Remove evidence rule ${index + 1}` },
+        "×",
+      );
       remove.addEventListener("click", () => {
         state = removeRequirement(state, index);
         render();
@@ -345,12 +431,18 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       state = addRequirement(state);
       render();
     });
-    ruleField.append(fieldLabel("What the payee must submit"), list, el("span", { class: "problem" }), add);
+    ruleField.append(fieldLabel("What the counterparty must submit"), list, el("span", { class: "problem" }), add);
 
     const evidenceField = el("div", { class: "field", "data-field": "evidence" });
-    const evidence = el("textarea", { class: "ta", rows: "7", "data-evidence-text": "", maxlength: "8000", "aria-label": "The evidence" });
+    const evidence = el("textarea", {
+      class: "ta",
+      rows: "7",
+      "data-evidence-text": "",
+      maxlength: "8000",
+      "aria-label": "The evidence",
+    });
     evidence.value = state.data.evidence;
-    evidence.placeholder = "The evidence this run should grade. Paste it here as the payee would submit it.";
+    evidence.placeholder = "The evidence this run should grade. Paste it here as the counterparty would submit it.";
     evidence.addEventListener("input", () => {
       touched.add("evidence");
       state = setField(state, "evidence", evidence.value);
@@ -360,7 +452,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       fieldLabel("The evidence", "what the juror reads"),
       evidence,
       el("span", { class: "problem" }),
-      el("span", { class: "hint" }, "Only a fingerprint of this text is committed on Arc. The text itself is what the juror reads."),
+      el("span", { class: "hint" }, "Only a fingerprint of this text is committed on Arc. The text is sealed before storage."),
     );
 
     wrap.append(ruleField, evidenceField);
@@ -372,7 +464,14 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     const row = el("div", { class: "field-row" });
 
     const amountField = el("div", { class: "field", "data-field": "amount" });
-    const amount = el("input", { class: "inp mono", type: "number", step: "0.001", min: "0.001", max: String(MAX_AMOUNT_USDC), "aria-label": "Escrow amount in USDC" });
+    const amount = el("input", {
+      class: "inp mono",
+      type: "number",
+      step: "0.001",
+      min: "0.001",
+      max: String(MAX_AMOUNT_USDC),
+      "aria-label": "Escrow amount in USDC",
+    });
     amount.value = state.data.amountUsdc;
     amount.addEventListener("input", () => {
       touched.add("amount");
@@ -399,7 +498,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       state = setField(state, "dueDate", date.value);
       refresh();
     });
-    dateField.append(fieldLabel("Due date", "written into the clause"), date, el("span", { class: "problem" }));
+    dateField.append(fieldLabel("Due date", "written into the agreement"), date, el("span", { class: "problem" }));
 
     row.append(amountField, dateField);
 
@@ -410,7 +509,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       el(
         "span",
         {},
-        "The testnet runner registers a one day term and a fixed window for evidence. The date above is part of the clause text the juror reads, and it is not enforced by the contract on this build.",
+        "The testnet runner registers a one day term and a fixed window for evidence. The date above is part of the agreement text the juror reads, and it is not enforced by the contract on this build.",
       ),
     );
 
@@ -425,22 +524,37 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     for (const [key, value] of [
       ["Title", data.title || "untitled"],
       ["Payer", data.payer || "not set"],
-      ["Payee", data.payee || "not set"],
+      ["Counterparty", data.payee || "not set"],
       ["Escrow", `${data.amountUsdc} USDC`],
       ["Due date", data.dueDate || "not set"],
-      ["Evidence", `${data.requirements.filter((item) => item.trim()).length} required items, ${data.evidence.trim().length} characters supplied`],
+      [
+        "Evidence",
+        `${data.requirements.filter((item) => item.trim()).length} required items, ${data.evidence.trim().length} characters supplied`,
+      ],
     ] as const) {
       pair.append(el("dt", {}, key), el("dd", { class: /^0x/.test(value) ? "mono" : "" }, value));
     }
 
     const clauseCard = el("div", { class: "card" });
     clauseCard.append(
-      el("div", { class: "card-head" }, el("h3", { class: "card-title" }, "The text the juror grades")),
-      el("pre", { class: "pre" }, runPayload(data).clause),
+      el("div", { class: "card-head" }, el("h3", { class: "card-title" }, "The text the counterparty signs")),
+      el("pre", { class: "pre" }, runPayload(data, { awaitSignature: live }).clause),
+    );
+
+    const next = el("div", { class: "banner", "data-tone": "live" });
+    next.append(
+      el("span", { class: "banner-title" }, live ? "What happens when you register" : "What happens when you run it"),
+      el(
+        "span",
+        {},
+        live
+          ? `The demo's funded payer registers the terms and escrows ${data.amountUsdc} USDC. The agreement then waits: the counterparty at ${data.payee || "the address above"} opens the link, reads this text, and signs. Nothing starts until they do.`
+          : "The demo's funded parties play both sides: the payer registers and escrows, the counterparty signs, the evidence is graded and the escrow settles. The counterparty's signature here is played by the demo party, and the page says so.",
+      ),
     );
 
     const failures = validateStep("review", data);
-    wrap.append(pair, clauseCard);
+    wrap.append(pair, clauseCard, next);
     if (failures.length > 0) {
       const banner = el("div", { class: "banner", "data-tone": "warn" });
       banner.append(el("span", { class: "banner-title" }, "Not ready yet"));
@@ -459,20 +573,20 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     if (state.step === "parties") {
       if (!data.payer.trim()) map.payer = "Enter the paying address.";
       else if (!isAddress(data.payer)) map.payer = "0x followed by 40 hex characters.";
-      if (!data.payee.trim()) map.payee = "Enter the paid address.";
+      if (!data.payee.trim()) map.payee = "Enter the counterparty address.";
       else if (!isAddress(data.payee)) map.payee = "0x followed by 40 hex characters.";
       else if (isAddress(data.payer) && data.payer.toLowerCase() === data.payee.toLowerCase()) {
-        map.payee = "The payee cannot be the payer.";
+        map.payee = "The counterparty cannot be the payer.";
       }
     }
-    if (state.step === "clause") {
+    if (state.step === "agreement") {
       if (data.title.trim().length < 3) map.title = "At least three characters.";
-      for (const problem of validateStep("clause", data)) {
-        if (problem.includes("at least a sentence")) map.clause = "Write the clause the juror will grade.";
+      for (const problem of validateStep("agreement", data)) {
+        if (problem.includes("Write the agreement")) map.clause = "Write the agreement, or paste one you already wrote.";
         else if (problem.includes("2000")) map.clause = problem;
       }
     }
-    if (state.step === "evidence") {
+    if (state.step === "proof") {
       if (data.requirements.filter((item) => item.trim()).length === 0) map.requirements = "Name at least one item.";
       if (data.evidence.trim().length < 5) map.evidence = "The evidence needs at least five characters.";
     }
@@ -525,13 +639,15 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       return;
     }
 
-    const payload = runPayload(state.data);
+    const payload = runPayload(state.data, { awaitSignature: live });
     busy = true;
     refresh();
     showRunState(
       "live",
-      "Running",
-      "Registering the agreement, funding the escrow, opening the stage, committing the evidence, grading it and settling. This takes about twenty seconds.",
+      live ? "Registering" : "Running",
+      live
+        ? "Registering the terms, pinning the agreement and funding the escrow. About twenty seconds; then it waits for the counterparty."
+        : "Registering the agreement, funding the escrow, pinning its documents, then the counterparty signs, the evidence is graded and the escrow settles. About twenty seconds.",
     );
 
     try {
@@ -555,8 +671,15 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
         releasedUsdc: result.split.releasedUsdc,
         refundedUsdc: result.split.refundedUsdc,
         createdAt: new Date().toISOString(),
+        awaitingAcceptance: result.awaitingAcceptance === true,
       });
-      showRunState("live", "Settled", "Opening the agreement. Every step, hash and payout is on the next page.");
+      showRunState(
+        "live",
+        result.awaitingAcceptance ? "Registered, waiting on the counterparty" : "Settled",
+        result.awaitingAcceptance
+          ? "Opening the agreement. It shows who must sign, the terms they will sign, and the link to send them."
+          : "Opening the agreement. Every step, hash and payout is on the next page.",
+      );
       location.href = agreementPath(result.agreementId);
     } catch (error) {
       busy = false;
@@ -579,17 +702,14 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     renderRail();
     bodyBox.replaceChildren(head(), explanation());
     switch (state.step) {
-      case "kind":
-        bodyBox.append(stepKind());
+      case "agreement":
+        bodyBox.append(stepAgreement());
         break;
       case "parties":
         bodyBox.append(stepParties());
         break;
-      case "clause":
-        bodyBox.append(stepClause());
-        break;
-      case "evidence":
-        bodyBox.append(stepEvidence());
+      case "proof":
+        bodyBox.append(stepProof());
         break;
       case "escrow":
         bodyBox.append(stepEscrow());

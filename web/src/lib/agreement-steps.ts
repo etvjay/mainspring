@@ -7,7 +7,16 @@
  */
 import { type WatchFact, type WatchRun, watchFrames } from "../content/watch-demo";
 
-export type AgreementPhaseId = "register" | "deposit" | "open" | "evidence" | "juror" | "signature" | "settle";
+export type AgreementPhaseId =
+  | "register"
+  | "deposit"
+  | "pack"
+  | "accept"
+  | "open"
+  | "evidence"
+  | "juror"
+  | "signature"
+  | "settle";
 
 export interface AgreementStep {
   id: AgreementPhaseId;
@@ -35,6 +44,18 @@ const COPY: Record<AgreementPhaseId, { what: string; who: string; stored: string
     who: "The payer's USDC, pulled by the registration call.",
     stored: "Held by the registry contract. Only a verifier-signed grade can release it.",
     next: "With money locked, the payee starts the work.",
+  },
+  pack: {
+    what: "The original clause, the compiled policy and the evidence are each hashed, folded into one pack hash, and stored. The pack hash is committed on Arc, so the chain leads to every document.",
+    who: "The service pins the documents and the payer commits the pack hash. Neither can substitute a different document afterwards without changing the hash.",
+    stored: "The documents themselves live in storage, addressable by their own hashes. Arc holds one pack hash and the policy hash it already froze.",
+    next: "A reader with the pack hash can fetch the exact text the parties signed, which is what makes the agreement traceable rather than only attested.",
+  },
+  accept: {
+    what: "The counterparty reads the agreement and the evidence rule, then signs the terms hash the payer registered. The signature is their own transaction, not a checkbox the payer sets.",
+    who: "The payee, whose address the registry checks. A payer cannot sign for them, and an outsider cannot sign at all.",
+    stored: "The acceptance time and the signed terms hash on Arc, plus the transaction. Until it lands, every payee action reverts.",
+    next: "With the terms signed, the work can start: the payee opens the stage.",
   },
   open: {
     what: "The payee opens the stage. Starting work is a signed act by the payee, not a setting the payer toggles.",

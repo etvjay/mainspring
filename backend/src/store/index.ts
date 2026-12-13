@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { AgreementRecord, EventEnvelope, Receipt, Rubric } from "@mainspring/shared";
 import { computeEventId, envelopeIdFields } from "@mainspring/shared";
 import { config } from "../config.ts";
+import { PgStore } from "./pg.ts";
 
 /**
  * Status is derived, never set by hand: a draft until the registration transaction is recorded,
@@ -83,6 +84,12 @@ bus.setMaxListeners(200);
 export class Store {
   private state: State = EMPTY();
   private file: string;
+  /**
+   * The compiled policies a policy hash names are documents, not a cache: Postgres keeps them when
+   * DATABASE_URL is set so a restart can still answer "what does this policy hash mean". The JSON
+   * file stays the operational store either way.
+   */
+  private rubrics: PgStore | null = null;
 
   constructor(dir: string = config.dataDir) {
     mkdirSync(dir, { recursive: true });
@@ -188,12 +195,50 @@ export class Store {
   putRubric(hash: string, rubric: Rubric): void {
     this.state.rubrics[hash.toLowerCase()] = rubric;
     this.persist();
+    const durable = this.durable();
+    if (durable) {
+      // A failed mirror is logged, not thrown: the agreement in hand is already written, and a
+      // missing table is an ops problem, not a reason to drop the call.
+      void durable.putRubric(hash, rubric).catch((error: unknown) => {
+        console.error(
+          `rubric ${hash} was not written to postgres: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    }
+  }
+
+  /** The Postgres mirror of the rubric table, or null when this service has no database. */
+  private durable(): PgStore | null {
+    if (this.rubrics) return this.rubrics;
+    if (!config.databaseUrl) return null;
+    try {
+      this.rubrics = new PgStore(config.databaseUrl);
+    } catch (error) {
+      console.error(`postgres rubric mirror unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+    return this.rubrics;
   }
 
   /** The rubric a policy hash names, or null when this agreement's policy was not compiled. */
   getRubric(hash: string | null | undefined): Rubric | null {
     if (!hash) return null;
     return this.state.rubrics[hash.toLowerCase()] ?? null;
+  }
+
+  /**
+   * The rubric, from memory or from Postgres. This is the read that survives a restart, so it is
+   * async: a caller that needs the document must await it rather than assume memory is complete.
+   */
+  async rubric(hash: string | null | undefined): Promise<Rubric | null> {
+    if (!hash) return null;
+    const cached = this.state.rubrics[hash.toLowerCase()];
+    if (cached) return cached;
+    const durable = this.durable();
+    if (!durable) return null;
+    const found = (await durable.getRubric(hash)) as Rubric | null;
+    if (found) this.state.rubrics[hash.toLowerCase()] = found;
+    return found;
   }
 
   /** The agreement's envelope history, ordered by `eventSequence` (stage 1 is index 0). */

@@ -59,6 +59,8 @@ describe("the recorded demo script", () => {
     expect(frames.map((frame) => frame.id)).toEqual([
       "register",
       "deposit",
+      "pack",
+      "accept",
       "open",
       "evidence",
       "juror",
@@ -73,8 +75,8 @@ describe("the recorded demo script", () => {
       expect(frame.narration).not.toContain("—");
     }
     expect(frames[0]?.narration).toContain("0.02 USDC");
-    expect(frames[6]?.narration).toContain("0.016666 USDC");
-    expect(frames[6]?.narration).toContain("0.003334 USDC");
+    expect(frames[8]?.narration).toContain("0.016666 USDC");
+    expect(frames[8]?.narration).toContain("0.003334 USDC");
   });
 
   it("keeps the split equal to the escrow", () => {
@@ -89,7 +91,7 @@ describe("the recorded demo script", () => {
     expect(register?.kind).toBe("missing");
     expect(register?.value).toBe("not published for this run");
 
-    const settle = frames[6]?.facts.find((fact) => fact.label === "Settle tx");
+    const settle = frames[8]?.facts.find((fact) => fact.label === "Settle tx");
     expect(settle?.kind).toBe("tx");
     expect(settle?.href).toBe(`${RECORDED_RUN.explorer}/tx/${RECORDED_RUN.txs.settle}`);
   });
@@ -97,6 +99,7 @@ describe("the recorded demo script", () => {
   it("reports the Walrus leg as pending with its reason, not as a blob", () => {
     const evidence = frames.find((frame) => frame.id === "evidence");
     expect(evidence?.status).toBe("partial");
+    expect(frames.find((frame) => frame.id === "pack")?.status).toBe("pending");
     const walrus = evidence?.facts.find((fact) => fact.label === "Walrus");
     expect(walrus?.value).toBe("pending");
     expect(walrus?.note).toContain("Walrus testnet writes are unavailable");
@@ -112,18 +115,67 @@ describe("a service run", () => {
     expect(run.txs.register).toBe(`0x${"01".repeat(32)}`);
     expect(run.txs.settle).toBe(`0x${"04".repeat(32)}`);
     expect(frames[0]?.facts[0]?.kind).toBe("tx");
-    expect(frames[2]?.facts[0]?.kind).toBe("tx");
+    expect(frames.find((frame) => frame.id === "open")?.facts[0]?.kind).toBe("tx");
     expect(run.blockNumber).toBe(76996345);
   });
 
   it("shows the juror's own rationale and cites it", () => {
-    expect(frames[4]?.narration).toContain("Four of five screens");
+    const juror = frames.find((frame) => frame.id === "juror");
+    expect(juror?.narration).toContain("Four of five screens");
     expect(run.verdict?.citations[0]?.excerpt).toBe("none scroll sideways");
-    expect(frames[4]?.facts.some((fact) => fact.label === "Model")).toBe(true);
+    expect(juror?.facts.some((fact) => fact.label === "Model")).toBe(true);
   });
 
   it("still reports the storage leg as pending", () => {
-    expect(frames[3]?.status).toBe("partial");
+    expect(frames.find((frame) => frame.id === "evidence")?.status).toBe("partial");
+  });
+});
+
+describe("the countersignature in the rail", () => {
+  const acceptance = {
+    state: "pending" as const,
+    enforced: true,
+    signer: PARTIES.payee,
+    termsHash: `0x${"ee".repeat(32)}`,
+    at: null,
+    txHash: null,
+  };
+  const waiting = watchRunFromApi({
+    ...API_RUN,
+    settled: false,
+    verdict: undefined,
+    verdictHash: undefined,
+    acceptance,
+    awaitingAcceptance: true,
+    steps: API_RUN.steps.filter((step) => step.step === "register" || step.step === "pack"),
+  });
+
+  it("shows nothing after the signature as having happened before it", () => {
+    const frames = watchFrames(waiting);
+    const accept = frames.find((frame) => frame.id === "accept");
+    expect(accept?.status).toBe("pending");
+    for (const id of ["open", "evidence", "juror", "signature", "settle"]) {
+      expect(frames.find((frame) => frame.id === id)?.status).toBe("pending");
+    }
+    expect(waiting.awaitingAcceptance).toBe(true);
+    expect(waiting.acceptance?.signer).toBe(PARTIES.payee);
+  });
+
+  it("shows the signature once it lands, and the phases it unlocked", () => {
+    const done = watchRunFromApi({ ...API_RUN, acceptance: { ...acceptance, state: "accepted", at: new Date(0).toISOString() } });
+    const frames = watchFrames(done);
+    expect(frames.find((frame) => frame.id === "accept")?.status).toBe("done");
+    expect(frames.find((frame) => frame.id === "open")?.status).toBe("done");
+  });
+
+  it("says the registry does not enforce a signature rather than faking one", () => {
+    const legacy = watchRunFromApi({
+      ...API_RUN,
+      acceptance: { ...acceptance, state: "unavailable", enforced: false, reason: "predates payee acceptance" },
+    });
+    const accept = watchFrames(legacy).find((frame) => frame.id === "accept");
+    expect(accept?.status).toBe("pending");
+    expect(accept?.narration).toContain("deployed before countersigning");
   });
 });
 

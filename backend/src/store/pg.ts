@@ -55,6 +55,20 @@ export class PgStore {
     );
   }
 
+  /** Content-addressed: the policy hash is the key, and an existing row is never overwritten. */
+  async putRubric(hash: string, rubric: unknown): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO rubrics (policy_hash, rubric) VALUES ($1,$2)
+       ON CONFLICT (policy_hash) DO NOTHING`,
+      [hash.toLowerCase(), JSON.stringify(rubric)],
+    );
+  }
+
+  async getRubric(hash: string): Promise<unknown | null> {
+    const { rows } = await this.pool.query("SELECT rubric FROM rubrics WHERE policy_hash = $1", [hash.toLowerCase()]);
+    return rows[0]?.rubric ?? null;
+  }
+
   async getAgreement(id: string): Promise<AgreementRecord | null> {
     const { rows } = await this.pool.query("SELECT payload FROM agreements WHERE agreement_id = $1", [id]);
     const found = rows[0]?.payload as AgreementRecord | undefined;
