@@ -25,6 +25,8 @@ const { title, description, page, subtitle, active, wallet = true, wide = false 
 ---
 
 <Base title={title ? `${title} · Mainspring` : "Mainspring app"} description={description}>
+  <a class="skip-link" href="#content">Skip to content</a>
+
   <div class="shell" data-shell>
     <ShellSidebar active={active} />
 

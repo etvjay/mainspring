@@ -22,4 +22,14 @@ export async function mountRegistryLabels(root: ParentNode = document): Promise<
     const href = node.dataset.registryHref;
     if (href) node.setAttribute("href", `${href}${read.address}`);
   }
+
+  // The footer's status line states what this read found, so it never claims a service state it did
+  // not measure. `api` means `/health` answered and named a registry.
+  const label = document.querySelector<HTMLElement>("[data-status-label]");
+  const dot = document.querySelector<HTMLElement>("[data-status-dot]");
+  if (label && dot) {
+    const up = read.source === "api";
+    label.textContent = up ? "Service answering" : "Service not answering";
+    dot.dataset.state = up ? "up" : "down";
+  }
 }

@@ -20,6 +20,7 @@ import { isArc } from "../lib/wallet";
 import { participationBlocked, walletStore } from "../lib/wallet-store";
 import {
   MAX_AMOUNT_USDC,
+  MAX_CLAUSE_CHARS,
   type WizardData,
   type WizardStepId,
   WIZARD_STEPS,
@@ -295,7 +296,11 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     usePaste.addEventListener("click", () => {
       if (pasted.trim().length === 0) return;
       state = applyPaste(state, pasted);
-      pasteNote = `Using the ${state.data.clause.length} characters you pasted, unchanged.`;
+      const pastedLength = state.data.clause.length;
+      pasteNote =
+        pastedLength > MAX_CLAUSE_CHARS
+          ? `Using the ${pastedLength} characters you pasted, unchanged. That is over the ${MAX_CLAUSE_CHARS} character limit, so the agreement cannot be registered until you shorten it.`
+          : `Using the ${pastedLength} characters you pasted, unchanged.`;
       touched.add("clause");
       touched.add("title");
       render();
@@ -647,6 +652,18 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
     }
   };
 
+  /** The service answers refusals in lowercase fragments; make them a sentence without changing the fact. */
+  const plainRefusal = (error: ApiError): string => {
+    const sentence = error.message.replace(/^./, (first) => first.toUpperCase());
+    return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+  };
+
+  /** Seconds are the service's unit, not a person's. */
+  const waitLabel = (seconds: number): string => {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    return minutes === 1 ? "Try again in about a minute." : `Try again in about ${minutes} minutes.`;
+  };
+
   const showRunState = (tone: "live" | "warn" | "bad", title: string, message: string): void => {
     if (!runBox) return;
     runBox.hidden = false;
@@ -656,7 +673,7 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
 
   const failureMessage = (error: unknown): string =>
     error instanceof ApiError
-      ? `${error.message}${error.retryAfterSeconds ? ` Try again in ${error.retryAfterSeconds}s.` : ""}`
+      ? `${plainRefusal(error)}${error.retryAfterSeconds ? ` ${waitLabel(error.retryAfterSeconds)}` : ""}`
       : error instanceof Error
         ? error.message
         : String(error);
@@ -830,8 +847,8 @@ export function mountWizard(root: HTMLElement, mode: WizardMode): void {
       "live",
       live ? "Registering" : "Running",
       live
-        ? "This build has no drafting token, so the testnet demo's funded payer registers the terms and escrows the money. The agreement then waits for the counterparty."
-        : "Registering the agreement, funding the escrow, pinning its documents, then the counterparty signs, the evidence is graded and the escrow settles. About twenty seconds.",
+        ? "This build has no drafting token, so the testnet demo's funded payer registers the terms and escrows the money. When it lands, the agreement opens and shows who must sign."
+        : "Registering the agreement, funding the escrow, pinning its documents, then the counterparty signs, the evidence is graded and the escrow settles. Each step is reported as it lands.",
     );
 
     try {

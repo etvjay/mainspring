@@ -44,7 +44,7 @@ export const STEP_COPY: Record<WizardStepId, StepExplanation> = {
     intro: "Set the amount the juror can release, and the date you are working to.",
     what: "The escrow is the money in dispute. The juror's grade decides how much of it is released and how much returns.",
     who: "The payer funds it. The counterparty's signature and the verifier's attestation decide the split.",
-    where: "USDC is held by the registry on Arc. The testnet runner registers a one day term, so the date below is written into the agreement text and is not enforced on chain.",
+    where: "USDC is held by the registry on Arc. The escrow and the deadline are both written into the agreement at registration.",
     failure: "A run over 0.05 USDC is refused. A refused proof pays nothing and reopens the stage for another submission.",
   },
   review: {

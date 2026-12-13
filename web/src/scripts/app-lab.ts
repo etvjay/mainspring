@@ -44,7 +44,7 @@ export function mountLab(root: HTMLElement): void {
     preflightOut.replaceChildren();
     if (!(health instanceof Object) || "message" in health) {
       preflightOut.append(
-        row("service", `unreachable — ${(health as Error).message ?? "no answer"}`, "bad"),
+        row("service", `unreachable: ${(health as Error).message ?? "no answer"}`, "bad"),
         row("endpoint", apiBase()),
       );
       return;
@@ -139,11 +139,11 @@ export function mountLab(root: HTMLElement): void {
       .then((response) => {
         draftOut.replaceChildren(
           row("service", "accepted the draft", "ok"),
-          row("agreement", String(response.agreementId ?? "—")),
-          row("policy hash", String(response.policyHash ?? "—")),
+          row("agreement", String(response.agreementId ?? "not set")),
+          row("policy hash", String(response.policyHash ?? "not set")),
           row(
             "seal policy",
-            String((response.seal as { policyObjectId?: string } | undefined)?.policyObjectId ?? "—"),
+            String((response.seal as { policyObjectId?: string } | undefined)?.policyObjectId ?? "not set"),
           ),
           row("next", "the payer signs the registration payload in their own wallet"),
         );
