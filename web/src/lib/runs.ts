@@ -5,8 +5,12 @@
  * runs are theirs, so the sidebar and the overview can point back at them. It never invents a state:
  * a row shows what was recorded when the run finished, and the agreement view re-reads the service.
  */
+import { agreementPath, withBase } from "./url";
+
 export interface RecentAgreement {
   agreementId: string;
+  /** Where the record lives: a recorded demo run, or a real agreement the visitor's wallet registered. */
+  source?: "demo" | "wallet";
   runId: string;
   title: string;
   templateId: string;
@@ -17,6 +21,13 @@ export interface RecentAgreement {
   createdAt: string;
   /** True when the run stopped waiting for the counterparty's signature. */
   awaitingAcceptance?: boolean;
+}
+
+/** The page that can show this row. A wallet registration has no demo run, so it opens the record lookup. */
+export function recordPath(row: Pick<RecentAgreement, "agreementId" | "source">): string {
+  return row.source === "wallet"
+    ? withBase(`/app/viewer/?id=${row.agreementId}`)
+    : agreementPath(row.agreementId);
 }
 
 const KEY = "mainspring.recent.v1";

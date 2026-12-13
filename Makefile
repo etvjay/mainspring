@@ -12,6 +12,7 @@ install:
 	$(PNPM) install --frozen-lockfile
 
 verify: contracts deploy-env
+	node --experimental-transform-types scripts/sync-networks.mjs --check
 	$(PNPM) -w lint
 	$(PNPM) -w typecheck
 	$(PNPM) -w test

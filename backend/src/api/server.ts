@@ -3,7 +3,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   AGREEMENT_TERMS_TYPEHASH,
   AGREEMENT_TERMS_TYPE_STRING,
-  ARC_CHAIN,
   ATTESTATION_TYPEHASH,
   ATTESTATION_TYPE_STRING,
   DOMAIN_TYPEHASH,
@@ -73,7 +72,17 @@ export interface ApiHandlers {
   morse?(): unknown;
   /** Which network storage writes land on, its funding, and which network Seal stays on. Never a key. */
   storage?(): unknown | Promise<unknown>;
+  /**
+   * What each network can do here, for the site's switch: `configured` for a live registry, and the
+   * exact reason when it is not. Never a guess and never a key.
+   */
+  networks?(): unknown;
   draftAgreement(body: Record<string, unknown>): Promise<unknown>;
+  /**
+   * Record the registration a payer's wallet sent for a draft, after checking the chain. Public like
+   * drafting: the service moves no money, and the receipt proves who paid.
+   */
+  markRegistered?(agreementId: string, body: Record<string, unknown>): Promise<unknown>;
   createAgreement(body: Record<string, unknown>): Promise<unknown>;
   uploadEvidence(params: { agreementId: string; milestoneId: number }, body: Record<string, unknown>): Promise<unknown>;
   submitEvidence(params: { id: string; m: string }, body: Record<string, unknown>): Promise<unknown>;
@@ -291,6 +300,18 @@ export function createApi(
     },
     {
       method: "POST",
+      path: "/api/agreements/:id/registered",
+      role: "party",
+      publicAllowed: true,
+      handler: (p, body) => {
+        if (!handlers.markRegistered) {
+          throw Object.assign(new Error("this service cannot record a registration"), { status: 501 });
+        }
+        return handlers.markRegistered(String(p.id ?? ""), body);
+      },
+    },
+    {
+      method: "POST",
       path: "/api/agreements",
       role: "party",
       publicAllowed: true,
@@ -474,8 +495,11 @@ export function createApi(
         if (req.method === "GET" && url.pathname === "/health") {
           send(res, 200, {
             ok: true,
-            chainId: ARC_CHAIN.id,
+            network: config.network,
+            chainId: config.arc.chainId,
             registry: handlers.registry,
+            explorer: config.arc.explorer,
+            networks: handlers.networks?.() ?? null,
             // Which compiler /api/policies/compile will use: the model, or the deterministic stub.
             compiler: handlers.compiler?.() ?? null,
             // Whether the create-and-settle demo can run here, and on which registry. Never a key.
@@ -510,16 +534,16 @@ export function createApi(
         if (req.method === "GET" && url.pathname === "/api/docs") {
           send(res, 200, {
             chain: {
-              chainId: ARC_CHAIN.id,
-              rpc: ARC_CHAIN.rpc,
-              usdc: ARC_CHAIN.usdc,
+              chainId: config.arc.chainId,
+              rpc: config.arc.rpc,
+              usdc: config.arc.usdc,
               registry: handlers.registry,
-              domain: eip712Domain(handlers.registry),
+              domain: eip712Domain(handlers.registry, config.arc.chainId),
             },
             // The exact preimages the contract hashes. A console that reconstructs these strings
             // by hand will get a different typehash and every attestation will revert.
             eip712: {
-              domain: eip712Domain(handlers.registry),
+              domain: eip712Domain(handlers.registry, config.arc.chainId),
               typeStrings: {
                 EventAttestation: { typeString: ATTESTATION_TYPE_STRING, typehash: ATTESTATION_TYPEHASH },
                 AgreementTerms: { typeString: AGREEMENT_TERMS_TYPE_STRING, typehash: AGREEMENT_TERMS_TYPEHASH },

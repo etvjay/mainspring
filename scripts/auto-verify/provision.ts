@@ -162,6 +162,11 @@ async function main(): Promise<void> {
   });
   console.log(JSON.stringify({ event: "register", tx: registered.hash, gasUsed: registered.gasUsed }));
 
+  // A descriptor names the Seal package its evidence is encrypted under, so provisioning needs one.
+  const sealPackageId = runtime.sui.packageId;
+  if (!sealPackageId) {
+    throw new Error(`Seal is not available on ${runtime.sui.network}: ${runtime.sui.unavailableReason}`);
+  }
   const descriptor: AutoVerifyConfig = {
     name: args.title,
     network: { chainId: runtime.arc.chainId, registry: args.registry },
@@ -172,7 +177,7 @@ async function main(): Promise<void> {
       contractor: contractor.address,
     },
     policy: { version: 1, hash: policyHash, rule },
-    seal: { packageId: runtime.sui.packageId, policyObjectId, commitment: `0x${commitment.toString("hex")}` },
+    seal: { packageId: sealPackageId, policyObjectId, commitment: `0x${commitment.toString("hex")}` },
     retention: { termEpochs: args.termEpochs, agreementEnd: Number(agreementEnd) },
     evidence: { paths: ["backend/src", "packages/shared/src", "contracts/src", "scripts/auto-verify"] },
   };

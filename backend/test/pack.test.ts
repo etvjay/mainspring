@@ -15,12 +15,12 @@ const policy = { version: 1, plainRule: "the juror grades the evidence against t
 describe("the document pack", () => {
   const built = buildDocumentPack({ agreementId: AGREEMENT, clause, policy, evidence });
 
-  it("names the three artifacts, and what is sealed", () => {
+  it("names the three artifacts, and which ones need sealing", () => {
     expect(PACK_ARTIFACTS).toEqual(["clause", "policy", "evidence"]);
-    expect(built.artifacts.clause.sealed).toBe(false);
-    expect(built.artifacts.policy.sealed).toBe(false);
-    // The evidence is sealed by default: its bytes are encrypted before storage.
-    expect(built.artifacts.evidence.sealed).toBe(true);
+    expect(built.artifacts.clause.sealRequired).toBe(false);
+    expect(built.artifacts.policy.sealRequired).toBe(false);
+    // The evidence must be sealed before storage; whether it was is reported by the storage path.
+    expect(built.artifacts.evidence.sealRequired).toBe(true);
   });
 
   it("hashes each artifact over its own bytes", () => {
@@ -72,6 +72,6 @@ describe("the document pack", () => {
     const documents = packDocuments({ clause, policy, evidence });
     expect(Buffer.from(documents.clause.bytes).toString("utf8")).toBe(clause);
     expect(documents.policy.contentType).toBe("application/json");
-    expect(documents.evidence.sealed).toBe(true);
+    expect(documents.evidence.sealRequired).toBe(true);
   });
 });

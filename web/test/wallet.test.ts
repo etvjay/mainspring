@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARC } from "../src/content/settled";
+import { NETWORKS } from "../src/content/networks";
+import { resetNetworkCache, setNetwork } from "../src/lib/network-store";
 import { ARC_WALLET_CHAIN, isArc, isUserRejection, parseAnnouncement, shortAddress } from "../src/lib/wallet";
 import { participationBlocked } from "../src/lib/wallet-store";
 
@@ -70,12 +72,26 @@ describe("the participation gate", () => {
   it("names the wrong chain instead of pretending the wallet is missing", () => {
     const blocked = participationBlocked({ ...base, status: "connected", chainId: 1 });
     expect(blocked).toContain("chain 1");
-    expect(blocked).toContain("switch to Arc testnet");
+    expect(blocked).toContain(`switch to ${NETWORKS.testnet.arc.name}`);
+    expect(blocked).toContain(String(NETWORKS.testnet.arc.chainId));
   });
 
   it("asks for a wallet when none is connected", () => {
     expect(participationBlocked({ ...base, address: null, status: "idle", chainId: null })).toContain(
-      "gated by a wallet on Arc testnet",
+      `gated by a wallet on ${NETWORKS.testnet.arc.name}`,
     );
+  });
+
+  it("asks for the selected network, not a hardcoded one", () => {
+    setNetwork("mainnet");
+    try {
+      const blocked = participationBlocked({ ...base, status: "connected", chainId: 5042002 });
+      expect(blocked).toContain(NETWORKS.mainnet.arc.name);
+      expect(blocked).toContain("5042");
+      expect(participationBlocked({ ...base, status: "connected", chainId: 5042 })).toBeNull();
+    } finally {
+      setNetwork("testnet");
+      resetNetworkCache();
+    }
   });
 });

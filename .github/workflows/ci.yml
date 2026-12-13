@@ -46,6 +46,8 @@ jobs:
       - run: pnpm -w lint
       # The deploy file, not a hand edit on the host, has to forward the optional policy compiler settings.
       - run: make deploy-env
+      # The site's copy of the network table must be the shared source, not a second hand edit.
+      - run: node --experimental-transform-types scripts/sync-networks.mjs --check
       - run: pnpm -w typecheck
       - run: pnpm -w test
       - run: pnpm -w build

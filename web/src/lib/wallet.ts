@@ -5,7 +5,8 @@
  * server. Every failure below is returned as a named state instead of a thrown guess, because "no
  * wallet installed" and "wallet on the wrong chain" need different words on screen.
  */
-import { ARC } from "../content/settled";
+import { NETWORKS, type NetworkName } from "../content/networks";
+import { selectedNetwork } from "./network-store";
 
 export interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] | Record<string, unknown> }): Promise<unknown>;
@@ -27,16 +28,24 @@ export type WalletState =
   | { status: "connected"; address: string; chainId: number; providerName: string }
   | { status: "error"; message: string; providerName: string };
 
-/** Arc testnet as a wallet needs it. USDC is the native gas token and uses 18 decimals natively. */
-export const ARC_WALLET_CHAIN = {
-  chainId: "0x4CEF52",
-  chainName: "Arc testnet",
-  nativeCurrency: { name: "USD Coin", symbol: "USDC", decimals: 18 },
-  rpcUrls: [ARC.rpc],
-  blockExplorerUrls: [ARC.explorer],
-} as const;
+/** One Arc network as a wallet needs it. USDC is the native gas token and uses 18 decimals natively. */
+export function walletChainFor(network: NetworkName) {
+  const arc = NETWORKS[network].arc;
+  return {
+    chainId: `0x${arc.chainId.toString(16)}`,
+    chainName: arc.name,
+    nativeCurrency: arc.nativeCurrency,
+    rpcUrls: [arc.rpc],
+    blockExplorerUrls: [arc.explorer],
+  } as const;
+}
 
-export const isArc = (chainId: number | null): boolean => chainId === ARC.chainId;
+/** The testnet parameters, kept as a named export for the console and its tests. */
+export const ARC_WALLET_CHAIN = walletChainFor("testnet");
+
+/** True when the wallet is on the network the visitor selected. */
+export const isArc = (chainId: number | null, network: NetworkName = selectedNetwork()): boolean =>
+  chainId === NETWORKS[network].arc.chainId;
 
 /** EIP-6963 announcements carry an inline SVG icon; only an image data URL is ever used. */
 export function parseAnnouncement(detail: unknown): ProviderInfo | null {
@@ -118,18 +127,22 @@ export async function connectProvider(provider: Eip1193Provider): Promise<Connec
 }
 
 /**
- * Move the wallet to Arc testnet: switch first, and only add the chain when the wallet says it does
- * not know it (4902). Any other refusal is returned with the wallet's own words.
+ * Move the wallet to the selected Arc network: switch first, and only add the chain when the wallet
+ * says it does not know it (4902). Any other refusal is returned with the wallet's own words.
  */
-export async function switchToArc(provider: Eip1193Provider): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function switchToArc(
+  provider: Eip1193Provider,
+  network: NetworkName = selectedNetwork(),
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const target = walletChainFor(network);
   try {
-    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: ARC_WALLET_CHAIN.chainId }] });
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: target.chainId }] });
     return { ok: true };
   } catch (error) {
     const code = error && typeof error === "object" ? (error as { code?: number }).code : undefined;
     if (code === 4902) {
       try {
-        await provider.request({ method: "wallet_addEthereumChain", params: [ARC_WALLET_CHAIN] });
+        await provider.request({ method: "wallet_addEthereumChain", params: [target] });
         return { ok: true };
       } catch (addError) {
         return { ok: false, message: messageOf(addError) };

@@ -35,17 +35,19 @@ export interface PackDocument {
   bytes: Uint8Array;
   contentType: string;
   /**
-   * True when the parties would not want the bytes public. The callers seal these before storage; the
-   * flag travels with the artifact so the UI can say which ones a reader needs a key for.
+   * True when the parties would not want these bytes public: a **requirement on the storage path**, not
+   * a fact about what happened. The storage path must seal these bytes or report that it did not; a
+   * record that says "sealed" only because this flag was set is the one overclaim this service cannot
+   * ship. `PackArtifactStatus.sealed` is the fact.
    */
-  sealed: boolean;
+  sealRequired: boolean;
 }
 
 export interface BuiltPack {
   agreementId: `0x${string}`;
   version: number;
   packHash: `0x${string}`;
-  artifacts: Record<PackArtifact, { hash: `0x${string}`; sealed: boolean; contentType: string }>;
+  artifacts: Record<PackArtifact, { hash: `0x${string}`; sealRequired: boolean; contentType: string }>;
 }
 
 const hashOf = (bytes: Uint8Array): `0x${string}` => keccak256(bytes) as `0x${string}`;
@@ -63,24 +65,28 @@ export function buildDocumentPack(args: {
     clause: {
       bytes: toBytes(args.clause),
       contentType: "text/plain; charset=utf-8",
-      sealed: args.sealClause ?? false,
+      sealRequired: args.sealClause ?? false,
     },
     policy: {
       bytes: toBytes(JSON.stringify(args.policy)),
       contentType: "application/json",
-      sealed: false,
+      sealRequired: false,
     },
     evidence: {
       bytes: toBytes(args.evidence),
       contentType: "text/plain; charset=utf-8",
-      sealed: args.sealEvidence ?? true,
+      sealRequired: args.sealEvidence ?? true,
     },
   };
 
   const artifacts = Object.fromEntries(
     PACK_ARTIFACTS.map((name) => [
       name,
-      { hash: hashOf(documents[name].bytes), sealed: documents[name].sealed, contentType: documents[name].contentType },
+      {
+        hash: hashOf(documents[name].bytes),
+        sealRequired: documents[name].sealRequired,
+        contentType: documents[name].contentType,
+      },
     ]),
   ) as BuiltPack["artifacts"];
 
@@ -101,12 +107,12 @@ export function packDocuments(args: {
   sealEvidence?: boolean;
 }): Record<PackArtifact, PackDocument> {
   return {
-    clause: { bytes: toBytes(args.clause), contentType: "text/plain; charset=utf-8", sealed: false },
-    policy: { bytes: toBytes(JSON.stringify(args.policy)), contentType: "application/json", sealed: false },
+    clause: { bytes: toBytes(args.clause), contentType: "text/plain; charset=utf-8", sealRequired: false },
+    policy: { bytes: toBytes(JSON.stringify(args.policy)), contentType: "application/json", sealRequired: false },
     evidence: {
       bytes: toBytes(args.evidence),
       contentType: "text/plain; charset=utf-8",
-      sealed: args.sealEvidence ?? true,
+      sealRequired: args.sealEvidence ?? true,
     },
   };
 }

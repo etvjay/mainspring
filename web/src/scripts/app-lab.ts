@@ -3,7 +3,8 @@
  * unlocks. Everything else is a request preview, because this build holds no key and must not fake a
  * write it cannot make.
  */
-import { API_BASE, AGREEMENTS } from "../content/settled";
+import { AGREEMENTS, apiBaseFor } from "../content/settled";
+import { selectedNetwork } from "../lib/network-store";
 import { getHealth, jsonFetch } from "./app-record";
 
 const row = (label: string, value: string, tone: "" | "ok" | "bad" = ""): HTMLElement => {
@@ -19,6 +20,11 @@ const row = (label: string, value: string, tone: "" | "ok" | "bad" = ""): HTMLEl
 };
 
 export function mountLab(root: HTMLElement): void {
+  const apiBase = (): string => {
+    const base = apiBaseFor(selectedNetwork());
+    if (!base) throw new Error(`no ${selectedNetwork()} service is configured`);
+    return base;
+  };
   const preflightButton = root.querySelector<HTMLButtonElement>("[data-preflight]");
   const preflightOut = root.querySelector<HTMLElement>("[data-preflight-out]");
   const form = root.querySelector<HTMLFormElement>("[data-draft]");
@@ -31,7 +37,7 @@ export function mountLab(root: HTMLElement): void {
     if (!preflightOut) return;
     preflightOut.replaceChildren(row("", "reading…"));
     const health = await getHealth().catch((error: unknown) => error);
-    const clock = await jsonFetch<Record<string, unknown>>(`${API_BASE}/api/walrus/clock`).catch(
+    const clock = await jsonFetch<Record<string, unknown>>(`${apiBase()}/api/walrus/clock`).catch(
       () => null,
     );
 
@@ -39,7 +45,7 @@ export function mountLab(root: HTMLElement): void {
     if (!(health instanceof Object) || "message" in health) {
       preflightOut.append(
         row("service", `unreachable — ${(health as Error).message ?? "no answer"}`, "bad"),
-        row("endpoint", API_BASE),
+        row("endpoint", apiBase()),
       );
       return;
     }
@@ -83,7 +89,7 @@ export function mountLab(root: HTMLElement): void {
     }
 
     preflightOut.append(
-      row("endpoint", API_BASE),
+      row("endpoint", apiBase()),
       row("read at", new Date().toISOString().slice(11, 19) + "Z"),
     );
   };
@@ -122,7 +128,7 @@ export function mountLab(root: HTMLElement): void {
     };
 
     void jsonFetch<Record<string, unknown>>(
-      `${API_BASE}/api/agreements/draft`,
+      `${apiBase()}/api/agreements/draft`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-token": token },
