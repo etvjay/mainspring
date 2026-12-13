@@ -198,7 +198,7 @@ cd web && pnpm install && pnpm build && pnpm test    # 13 pages, 80 tests
 cd contracts && forge test                           # 81 tests in 4 suites
 ```
 
-`make verify` exited `0` on this tree at `7e0feee` on 2026-12-13. I did not run `make audit`; it needs slither, semgrep and gitleaks on `PATH`.
+`make verify` exited `0` on this tree at `7e0feee` on 2026-12-13. The CI `audit` job runs `make audit`: slither, semgrep, gitleaks, the dependency audit, licences, pins and coverage. It passes on this tree. I did not run that gate locally.
 
 - The backend tests pin the EIP-712 type hashes, the policy evaluation rules, the spend guards, the demo ledger and the receipt chain.
 - `backend/test/deployed.test.ts` reads the live testnet registry and compares its `ATTESTATION_TYPEHASH()`, `domainSeparator()` and retention bounds with the source constants, so a rebuild cannot drift from what is deployed without failing.
