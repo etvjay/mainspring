@@ -1,0 +1,50 @@
+{
+  "_readme": "The deployment this source tree builds and this harness scores, read live on 2026-12-13. Public facts only: no token or key belongs in this file. The runner fills any empty token from EVAL_* env vars or the Captain's drive handoff, and keys from EVAL_KEYS. Previous deployments (0xda9B33c3…, 0xe061688…, 0x962e6219…) are retired and are never scored.",
+  "generated": "2026-12-13",
+  "product": "Mainspring",
+  "protocol": "Reactive Event Protocol",
+  "chain": {
+    "name": "Arc testnet",
+    "chainId": 5042002,
+    "rpc": "https://rpc.testnet.arc.io",
+    "ws": "wss://rpc.testnet.arc.io",
+    "explorer": "https://explorer.testnet.arc.io",
+    "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+    "usdc": "0x3600000000000000000000000000000000000000"
+  },
+  "registry": {
+    "address": "0x2d5fc950ebf9979e45cda6207af471df22c26089",
+    "contract": "ReactiveEventRegistry",
+    "note": "countersigning deployment: acceptAgreement, commitDocumentPack, attestGraded; bytecode carries 8dbe1a11 / 79e09a2a / 80accb1b"
+  },
+  "eip712": {
+    "domain": {
+      "name": "ReactiveEventProtocol",
+      "version": "1",
+      "chainId": 5042002,
+      "verifyingContract": "0x2d5fc950ebf9979e45cda6207af471df22c26089"
+    },
+    "domainSeparator": "0x3c08faea6c6d55fe53eab79a14f4bd7f062caa89852f672d809131dd6926ee32",
+    "attestationTypehash": "0xbd98049b22aa4d02df4b7ba3637fc2429ddadf184222859ef0f55f0808bfe984",
+    "gradedAttestationTypehash": "0xeae1b35c7153735ab254b2adfc21e470d28ecf8c642b9a5d213264f0047ec4d7"
+  },
+  "api": {
+    "baseUrl": "https://mainspring.64-177-224-185.sslip.io",
+    "auth": {
+      "header": "x-api-token",
+      "partyToken": "",
+      "verifierToken": "",
+      "publicToken": "",
+      "demoToken": "",
+      "demoScope": { "agreementId": "0x949b0c0b51eba6485c91116b6e8b08a4c54577dfb18f4464693de5e54d5ca62e" }
+    },
+    "storage": { "network": "mainnet", "label": "walrus-mainnet", "seal": "testnet" }
+  },
+  "site": "https://etvjay.github.io/mainspring/",
+  "wallets": {
+    "note": "the deployment's own demo actors, read from /api/demo/run; the eval's keys come from EVAL_KEYS, not from here",
+    "payer": "0x9E478941762e6B7B3B1713EE391342bd144fF9b1",
+    "payee": "0xf821d2a6d58466A374E04985497c8d08aD7eF51d",
+    "verifier": "0x27A4ea111c9E46Ef1b5D8fCaEa6c9C60Da7706b1"
+  }
+}

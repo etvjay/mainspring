@@ -10,7 +10,10 @@ import { createPublicClient, http, type PublicClient, type WalletClient, createW
 import { privateKeyToAccount } from "viem/accounts";
 
 const HOME = homedir();
-const DEFAULT_HANDOFF = join(HOME, ".capy/drive/captain-captain/handoffs/chain.json");
+/** The deployment this tree builds, committed beside the harness. Public facts only. */
+const DEFAULT_HANDOFF = join(import.meta.dirname, "..", "handoff.live.json");
+/** Tokens and keys are never committed; the Captain's drive handoff supplies them when present. */
+const CREDENTIAL_HANDOFF = join(HOME, ".capy/drive/captain-captain/handoffs/chain.json");
 const DEFAULT_KEYS = join(HOME, ".capy/drive/captain-captain/handoffs/demo-keys.json");
 
 export interface Deployment {
@@ -56,6 +59,11 @@ function readJson<T>(path: string, label: string): T {
 export function loadContext(evalDir: string, flags: Context["flags"]): Context {
   const root = dirname(evalDir);
   const handoffPath = resolve(process.env.EVAL_HANDOFF ?? DEFAULT_HANDOFF);
+  const credentials = !process.env.EVAL_HANDOFF && existsSync(CREDENTIAL_HANDOFF) ? readJson<Record<string, unknown>>(CREDENTIAL_HANDOFF, "credential handoff") : null;
+  const tokenFrom = (key: "partyToken" | "verifierToken" | "demoToken" | "publicToken"): string => {
+    const typed = credentials as { api?: { auth?: Record<string, string> } } | null;
+    return process.env[`EVAL_${key.replace(/Token$/, "").toUpperCase()}_TOKEN`] ?? typed?.api?.auth?.[key] ?? "";
+  };
   const handoff = readJson<{
     chain: { chainId: number; rpc: string; ws: string; explorer: string; usdc: `0x${string}` };
     registry: { address: `0x${string}` };
@@ -77,10 +85,10 @@ export function loadContext(evalDir: string, flags: Context["flags"]): Context {
     sandbox: (process.env.EVAL_SANDBOX_AGREEMENT ?? handoff.api.auth.demoScope?.agreementId ?? "0x") as `0x${string}`,
     explorer: handoff.chain.explorer,
     tokens: {
-      party: process.env.EVAL_PARTY_TOKEN ?? handoff.api.auth.partyToken,
-      verifier: process.env.EVAL_VERIFIER_TOKEN ?? handoff.api.auth.verifierToken,
-      demo: process.env.EVAL_DEMO_TOKEN ?? handoff.api.auth.demoToken,
-      public: process.env.EVAL_PUBLIC_TOKEN ?? (handoff.api.auth as { publicToken?: string }).publicToken ?? "",
+      party: handoff.api.auth.partyToken || tokenFrom("partyToken"),
+      verifier: handoff.api.auth.verifierToken || tokenFrom("verifierToken"),
+      demo: handoff.api.auth.demoToken || tokenFrom("demoToken"),
+      public: (handoff.api.auth as { publicToken?: string }).publicToken || tokenFrom("publicToken"),
       demoAgreementId: handoff.api.auth.demoScope?.agreementId ?? "",
     },
     wallets: handoff.wallets,

@@ -25,14 +25,14 @@ mkdirSync(out, { recursive: true });
 // The console lives under /app in the landing-page build; the legacy paths redirect.
 const routes = [
   { path: "", name: "landing" },
-  { path: "app", name: "dashboard" },
-  { path: "app/agreements/new", name: "new agreement" },
-  { path: `app/agreements/${sandbox}`, name: "agreement" },
-  { path: `app/agreements/${sandbox}/stages/0`, name: "stage" },
-  { path: `app/agreements/${sandbox}/stages/0/evidence`, name: "evidence upload" },
-  { path: `app/agreements/${sandbox}/stages/0/verify`, name: "verify" },
-  { path: "app/chain", name: "chain state" },
-  { path: "app/reviewers", name: "reviewers" },
+  { path: "app/", name: "overview" },
+  { path: "app/create/", name: "create wizard" },
+  { path: "app/demo/", name: "demo hub" },
+  { path: "app/demo/watch/", name: "recorded demo" },
+  { path: "app/demo/participate/", name: "participate" },
+  { path: "app/agreements/", name: "agreements" },
+  { path: "app/juror/", name: "juror" },
+  { path: "app/settings/", name: "settings" },
 ];
 
 interface PageProblem {

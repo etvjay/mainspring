@@ -27,7 +27,7 @@ export function buildChecklist(criteria: Criterion[], ctx: Context, flow: Flow):
     P1: {
       id: "P1",
       question: "Did two distinct parties create and authorize one agreement?",
-      look: `Open ${site}agreements/${sandbox} and read the parties card; then scan the agreement's events.`,
+      look: `Open ${site}app/agreements/ and the agreement view; read the parties card, then the agreement's events.`,
       yes: "Payer, payee and verifier addresses are all different, and the registration was signed by the payer while the attestation was signed by the verifier.",
       observed: flow.ran
         ? `runner drafted an agreement through the API, registered it with the payer key (tx ${flow.registerTx.slice(0, 12)}…), and the verifier key signed the attestation that settled stage 0`
@@ -43,14 +43,14 @@ export function buildChecklist(criteria: Criterion[], ctx: Context, flow: Flow):
     P6: {
       id: "P6",
       question: "Did the contractor submit stage evidence, and did its commitment land on chain?",
-      look: `Open ${site}agreements/${sandbox}/stages/0 — the stage timeline shows an EvidenceSubmitted step with a tx link.`,
+      look: `Open the agreement view and its stage timeline; the EvidenceSubmitted step carries a tx link.`,
       yes: "The stage is SUBMITTED, the evidence hash on chain equals the manifest commitment, and the blob id is shown.",
       observed: flow.ran && stage0 ? `stage 0 went ${STATE[stage0.stateAfterOpen]} -> ${STATE[stage0.stateAfterSubmit]} with evidence hash ${stage0.evidenceHash.slice(0, 14)}…` : undefined,
     },
     P8: {
       id: "P8",
       question: "Did the authorized verifier decrypt the evidence and evaluate the policy?",
-      look: `Open ${site}agreements/${sandbox}/stages/0/verify and run the evaluation as the verifier.`,
+      look: `Open the agreement's verify surface and run the evaluation as the verifier.`,
       yes: "The verifier sees the decrypted manifest and a rule verdict whose conditions name the metrics that were checked.",
       observed: flow.ran ? "the deployed /evaluate endpoint decrypted the blob and returned a verdict payload that the verifier then signed" : undefined,
     },
@@ -64,14 +64,14 @@ export function buildChecklist(criteria: Criterion[], ctx: Context, flow: Flow):
     P15: {
       id: "P15",
       question: "Did a second full cycle run and reach a terminal state?",
-      look: `Open ${site}agreements/${sandbox} and read stage 2's badge.`,
+      look: `Find an agreement with two or more stages on ${ctx.deployment.explorer}/address/${ctx.deployment.registry} and read its second stage's state.`,
       yes: "A second stage was opened, submitted, attested and reached SETTLED or REJECTED — the agreement is COMPLETE.",
       observed: flow.ran && stage1 ? `stage 1 went ${STATE[stage1.stateAfterSubmit]} -> ${STATE[stage1.stateAfterAttest]} from the same deployment and flow` : undefined,
     },
     S6: {
       id: "S6",
       question: "Does the product say plainly what is public on a public chain?",
-      look: `Open ${site}chain and the agreement page; find the sentence about what an observer can see.`,
+      look: `Open ${site}app/ and an agreement page; find the sentence about what an observer can see on a public chain.`,
       yes: "The UI/docs name what is public (addresses, amounts, commitments, timing) and what is private (manifest contents), without implying the chain hides anything.",
     },
     E2: {
@@ -83,7 +83,7 @@ export function buildChecklist(criteria: Criterion[], ctx: Context, flow: Flow):
     E5: {
       id: "E5",
       question: "Is evidence risk visible — blob id, expiry and countdown?",
-      look: `Open ${site}agreements/${sandbox}/stages/0 and find the evidence card.`,
+      look: `Open an agreement page and find the evidence card: blob id, storage network and hash.`,
       yes: "The stage shows the blob id, the retention expiry, and a countdown or 'expired' state; a judge can tell when the evidence lapses.",
     },
   };
