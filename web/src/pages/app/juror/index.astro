@@ -71,15 +71,22 @@ import { ARC } from "../../../content/settled";
         <h2 class="card-title">This deployment</h2>
         <span class="chip" data-juror-state>reading</span>
       </div>
-      <dl class="kv">
+      <dl class="kv" data-deployment-card>
         <dt>Model</dt>
         <dd class="mono" data-juror-model>not read yet</dd>
         <dt>Prompt version</dt>
         <dd class="mono" data-juror-prompt>not read yet</dd>
         <dt>Registry</dt>
-        <dd><a class="mono-link" href={`${ARC.explorer}/address/${ARC.registry}`} target="_blank" rel="noreferrer">{ARC.registry}</a></dd>
+        <dd>
+          <a
+            class="mono-link"
+            data-registry="full"
+            href={`${ARC.explorer}/address/${ARC.registry}`}
+            target="_blank"
+            rel="noreferrer">{ARC.registry}</a>
+        </dd>
         <dt>Chain</dt>
-        <dd class="mono">{ARC.chainId}</dd>
+        <dd class="mono" data-chain-id-text>{ARC.chainId}</dd>
       </dl>
       <p class="hint" style="margin-top:0.75rem" data-juror-note>
         Read from the service's health endpoint. If it cannot be reached, this card says so instead of
