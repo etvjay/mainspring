@@ -116,3 +116,40 @@ export async function poll<T>(fn: () => Promise<T | undefined>, timeoutMs: numbe
   }
   return { waitedMs: Date.now() - start };
 }
+
+/**
+ * Arc's public RPC refuses `eth_getLogs` over a wide range (a few thousand blocks) and rate-limits
+ * bursts. Every log read here is a bounded window sequence with a retry, never one unbounded call:
+ * an unbounded call fails, and a failure that is silently caught reads as "no events", which is how
+ * a verification criterion turns into a lie.
+ */
+export async function getLogsChunked<T>(
+  fetchWindow: (from: bigint, to: bigint) => Promise<T[]>,
+  fromBlock: bigint,
+  toBlock: bigint,
+  window = 8000n,
+): Promise<{ logs: T[]; windows: number; failures: string[] }> {
+  const logs: T[] = [];
+  const failures: string[] = [];
+  let windows = 0;
+  for (let from = fromBlock; from <= toBlock; from += window) {
+    const to = from + window - 1n > toBlock ? toBlock : from + window - 1n;
+    let attempt = 0;
+    for (;;) {
+      try {
+        logs.push(...(await fetchWindow(from, to)));
+        windows++;
+        break;
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        if (++attempt >= 4 || !/rate limit|too large|timed out|429|503/i.test(message)) {
+          failures.push(`window ${from}-${to}: ${message.slice(0, 160)}`);
+          break;
+        }
+        await sleep(600 * attempt);
+      }
+    }
+    await sleep(120);
+  }
+  return { logs, windows, failures };
+}

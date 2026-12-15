@@ -15,6 +15,7 @@ import { protocolChecks } from "./checks/protocol.ts";
 import { securityChecks } from "./checks/security.ts";
 import { experienceChecks } from "./checks/experience.ts";
 import { reproducibilityChecks } from "./checks/reproducibility.ts";
+import { liveFlowChecks, protocolCapabilityChecks, securityCapabilityChecks } from "./checks/capabilities.ts";
 import { needsHuman } from "./human.ts";
 import { applyAdjudications, loadAdjudications } from "./adjudications.ts";
 import { score, writeReports } from "./report.ts";
@@ -60,6 +61,12 @@ async function main(): Promise<void> {
     timings: {},
   };
 
+  // The workspace packages must be built before any gate reads them: migrations and the JSON store
+  // import @mainspring/shared/dist. A stranger runs install + build; so does the harness.
+  console.error("building workspace packages…");
+  const sharedBuild = await run("pnpm", ["--filter", "@mainspring/shared", "build"], { cwd: ctx.root, timeoutMs: 300_000 });
+  if (sharedBuild.code !== 0) console.error(`shared build failed (exit ${sharedBuild.code}): ${sharedBuild.stderr.slice(-400)}`);
+
   let flow = emptyFlow;
   if (!ctx.flags.skipE2e && ctx.actors) {
     console.error("running the live two-stage agreement on Arc testnet…");
@@ -69,14 +76,17 @@ async function main(): Promise<void> {
     flow = { ...emptyFlow, error: "no actor keys found (set EVAL_KEYS to a demo-keys.json with payer/payee/verifier private keys)" };
   }
 
-  const [protocol, security, reproducibility] = await Promise.all([
+  const [protocol, security, reproducibility, capabilities, liveFlow, capabilitySecurity] = await Promise.all([
     protocolChecks({ ctx, flow }),
     securityChecks(ctx),
     reproducibilityChecks(ctx),
+    protocolCapabilityChecks(ctx),
+    liveFlowChecks(ctx),
+    securityCapabilityChecks(ctx),
   ]);
   const experience = await experienceChecks(ctx);
 
-  const results: CriterionResult[] = [...protocol, ...security, ...experience, ...reproducibility];
+  const results: CriterionResult[] = [...protocol, ...capabilities, ...liveFlow, ...security, ...capabilitySecurity, ...experience, ...reproducibility];
   // A criterion the browser suite now answers must not also appear as a needs-human row.
   const answered = new Set(results.map((r) => r.id));
   const human = needsHuman(criteria.criteria.filter((c) => !answered.has(c.id)), ctx, flow);

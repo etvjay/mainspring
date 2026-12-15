@@ -92,6 +92,17 @@ function renderMarkdown(report: Report, criteria: Criterion[], ctx: Context, flo
       " A criteria counts for this score only when the runner observed it; blocked and needs-human count as not passed.",
   );
   lines.push("");
+  lines.push("## Method notes");
+  lines.push("");
+  lines.push("Rubric v2026-12-13. Changes from the 2026-12-09 rubric, all made before this run was taken:");
+  lines.push("");
+  lines.push("- Seven criteria added: **P19** payee countersignature enforced by contract, **P20** a clause is the policy commitment, **P21** document pack pinned with a pack hash on Arc, **P22** rubrics durable across a restart, **P23** Walrus mainnet storage with Seal on testnet, **S7** evidence sealed before public storage, **E6** the clause-first wizard.");
+  lines.push("- **P1, P5, P6, P8 and P11** are now machine-read from a live create-and-settle run instead of being a human checklist item.");
+  lines.push("- **E5** was rewritten: the stage-page/blobId/expiry screen it described no longer exists, so it now checks the recorded settlement's provenance against the chain.");
+  lines.push("- **E2, E3, E4 and E6** walk the current information architecture (`/app/…`); the retired `/agreements/…` console is no longer scored.");
+  lines.push("- Every adjudication measured against the retired registry `0xe061688…` was moved to `adjudications.json#retired` and is not applied. No criterion in this report passes on a previous run.");
+  lines.push("- The live demo settlement that P1/P5/P6/P8/P11/P19/P21/S7 read is rate-limited by the service to four runs an hour; when the limit is hit the harness reuses the run it recorded in this session and says so in the evidence. Every chain read and artifact fetch is made fresh.");
+  lines.push("");
   lines.push("## Deployment under test");
   lines.push("");
   lines.push("| | |");

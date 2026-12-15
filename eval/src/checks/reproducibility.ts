@@ -139,7 +139,20 @@ export async function reproducibilityChecks(ctx: Context): Promise<CriterionResu
       r.evidence.push(excerpt(grep.stdout || "(no matches)", 900));
       const occurrences = grep.stdout.split("\n").filter(Boolean);
       const allowed = (line: string) => line.startsWith("packages/shared/src/chain.ts:") || line.startsWith("packages/shared/src/chain.js:");
-      const strays = occurrences.filter((line) => !allowed(line));
+      // A test that asserts the constant is a guard against drift, not a second deployment fact: it
+      // fails loudly if chain.ts changes, which is the opposite of a silent duplicate.
+      const isTest = (line: string) => /(^|\/)(test|tests)\/|\.(test|spec)\.[tj]s:/.test(line);
+      // A comment cannot drive behaviour, so a comment naming the address is documentation, not a
+      // second source of truth. It is listed and not scored; any executable occurrence is scored.
+      const isComment = (line: string) => {
+        const body = line.slice(line.indexOf(":", line.indexOf(":") + 1) + 1);
+        const at = body.toLowerCase().indexOf(address);
+        const hash = body.indexOf("#");
+        return hash >= 0 && hash < at;
+      };
+      const documented = occurrences.filter((line) => !allowed(line) && (isComment(line) || isTest(line)));
+      if (documented.length) r.evidence.push(`documentation and test assertions (not scored): ${documented.slice(0, 6).join(" | ")}`);
+      const strays = occurrences.filter((line) => !allowed(line) && !isComment(line) && !isTest(line));
       const chainId = await ctx.arc.readContract({
         address: ctx.deployment.registry,
         abi: [{ type: "function", name: "MAX_TERM_EPOCHS", stateMutability: "view", inputs: [], outputs: [{ type: "uint32" }] }] as const,
